@@ -2,6 +2,11 @@ package com.lala360.app
 
 import android.content.Context
 import android.os.Bundle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -30,6 +35,8 @@ import java.util.Locale
 private const val PREFS = "lala360_local_data"
 private const val CHAT = "chat_messages"
 private const val MEMORY = "saved_memories"
+private const val GATEWAY_URL = "gateway_url"
+private const val CLIENT_TOKEN = "client_token"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,17 +56,34 @@ class MainActivity : ComponentActivity() {
             var memories by remember {
                 mutableStateOf<List<MemoryItem>>(loadMemories(store))
             }
+            var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
+            var clientToken by remember { mutableStateOf(store.getString(CLIENT_TOKEN, "") ?: "") }
             LalaApp(
-                messages, memories,
+                messages, memories, gatewayUrl, clientToken,
                 onSend = { text ->
-                    val reply = try {
-                        localReply(text, memories)
-                    } catch (_: Exception) {
-                        "Mesajını aldım. Yanıtı oluştururken beklenmeyen bir sorun oluştu. Tekrar deneyebilir misin?"
+                    val withUserMessage = messages + ChatMessage(text, true)
+                    messages = withUserMessage
+                    store.edit().putString(CHAT, encodeMessages(withUserMessage)).apply()
+                    lifecycleScope.launch {
+                        val reply = try {
+                            if (gatewayUrl.isNotBlank() && clientToken.isNotBlank()) {
+                                withContext(Dispatchers.IO) {
+                                    requestLalaGateway(gatewayUrl, clientToken, text, withUserMessage.dropLast(1))
+                                }
+                            } else localReply(text, memories)
+                        } catch (e: Exception) {
+                            "Bağlantı hatası: " + (e.message ?: "Sunucuya ulaşılamadı") + ". Ayarları kontrol et."
+                        }
+                        val updatedMessages = messages + ChatMessage(reply, false)
+                        messages = updatedMessages
+                        store.edit().putString(CHAT, encodeMessages(updatedMessages)).apply()
                     }
-                    val updatedMessages = messages + ChatMessage(text, true) + ChatMessage(reply, false)
-                    messages = updatedMessages
-                    store.edit().putString(CHAT, encodeMessages(updatedMessages)).apply()
+                },
+                onSaveSettings = { url, token ->
+                    gatewayUrl = url.trim().trimEnd('/')
+                    clientToken = token.trim()
+                    store.edit().putString(GATEWAY_URL, gatewayUrl)
+                        .putString(CLIENT_TOKEN, clientToken).apply()
                 },
                 onAdd = { item ->
                     val updatedMemories = listOf(item) + memories
@@ -83,7 +107,32 @@ class MainActivity : ComponentActivity() {
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
 private data class MemoryItem(val title: String, val detail: String)
-private enum class Tab { Chat, Memory }
+private enum class Tab { Chat, Memory, Settings }
+
+private fun requestLalaGateway(baseUrl: String, token: String, message: String, history: List<ChatMessage>): String {
+    val connection = (URL(baseUrl.trimEnd('/') + "/chat").openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"
+        connectTimeout = 15000
+        readTimeout = 45000
+        doOutput = true
+        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        setRequestProperty("Authorization", "Bearer " + token)
+    }
+    try {
+        val historyJson = JSONArray()
+        history.takeLast(12).forEach { item ->
+            historyJson.put(JSONObject().put("role", if (item.fromUser) "user" else "assistant").put("content", item.text))
+        }
+        val body = JSONObject().put("message", message).put("history", historyJson)
+        connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val status = connection.responseCode
+        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+        val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        val json = JSONObject(response.ifBlank { "{}" })
+        if (status !in 200..299) throw IllegalStateException(json.optString("error").ifBlank { "Sunucu HTTP " + status + " hatası verdi" })
+        return json.optString("reply").takeIf { it.isNotBlank() } ?: throw IllegalStateException("Sunucu boş yanıt döndürdü")
+    } finally { connection.disconnect() }
+}
 
 private fun loadMessages(store: android.content.SharedPreferences): List<ChatMessage> = try {
     val a = JSONArray(store.getString(CHAT, "[]") ?: "[]")
@@ -149,7 +198,10 @@ private fun localReply(input: String, memories: List<MemoryItem>): String {
 private fun LalaApp(
     messages: List<ChatMessage>,
     memories: List<MemoryItem>,
+    gatewayUrl: String,
+    clientToken: String,
     onSend: (String) -> Unit,
+    onSaveSettings: (String, String) -> Unit,
     onAdd: (MemoryItem) -> Unit,
     onDelete: (MemoryItem) -> Unit,
     onClear: () -> Unit
@@ -171,12 +223,17 @@ private fun LalaApp(
                         icon = { Icon(Icons.Default.ChatBubble, null) }, label = { Text("Sohbet") })
                     NavigationBarItem(tab == Tab.Memory, { tab = Tab.Memory },
                         icon = { Icon(Icons.Default.Bookmark, null) }, label = { Text("Hafızam") })
+                    NavigationBarItem(tab == Tab.Settings, { tab = Tab.Settings },
+                        icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ayarlar") })
                 }
             }
         ) { padding ->
             Surface(Modifier.fillMaxSize().padding(padding)) {
-                if (tab == Tab.Chat) ChatScreen(messages, onSend, onClear)
-                else MemoryScreen(memories, onAdd, onDelete)
+                when (tab) {
+                    Tab.Chat -> ChatScreen(messages, onSend, onClear)
+                    Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
+                    Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, onSaveSettings)
+                }
             }
         }
     }
@@ -312,5 +369,20 @@ private fun MemoryScreen(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSave: (String, String) -> Unit) {
+    var url by remember(currentUrl) { mutableStateOf(currentUrl) }
+    var token by remember(currentToken) { mutableStateOf(currentToken) }
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve özel test erişim anahtarını gir. OpenAI API anahtarı buraya girilmez; yalnızca sunucuda saklanır.")
+        OutlinedTextField(url, { url = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
+        OutlinedTextField(token, { token = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
+        Button(onClick = { onSave(url, token) }, enabled = url.startsWith("https://") && token.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
+        Text(if (url.isNotBlank() && token.isNotBlank()) "Bağlantı bilgileri bu telefonda kayıtlı. Sohbet gönderiminde sunucu kullanılır." else "Sunucu bilgileri girilmediğinde uygulama çevrimdışı test yanıtlarını kullanır.", style = MaterialTheme.typography.bodySmall)
+        Text("Güvenlik notu: Bu özel test anahtarı APK içinde tamamen gizli değildir. Uygulamayı başkalarıyla paylaşmadan önce kullanıcı bazlı kimlik doğrulama ve kota sistemi kurulmalıdır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
     }
 }
