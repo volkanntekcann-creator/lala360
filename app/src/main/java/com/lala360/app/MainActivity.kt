@@ -274,7 +274,7 @@ private fun LalaApp(
 }
 
 @Composable
-private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, onClear: () -> Unit, isConnected: Boolean, isSending: Boolean, onSpeak: (String) -> Unit) {
+private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) -> Unit, onClear: () -> Unit, isConnected: Boolean, isSending: Boolean, onSpeak: (String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var draft by remember { mutableStateOf("") }
     var voiceReplies by remember { mutableStateOf(true) }
