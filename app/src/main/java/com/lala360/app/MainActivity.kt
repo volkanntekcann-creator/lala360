@@ -77,16 +77,16 @@ private data class ChatMessage(val text: String, val fromUser: Boolean)
 private data class MemoryItem(val title: String, val detail: String)
 private enum class Tab { Chat, Memory }
 
-private fun loadMessages(context: Context): List<ChatMessage> = try {
-    val a = JSONArray(context.getString(CHAT, "[]"))
+private fun loadMessages(store: android.content.SharedPreferences): List<ChatMessage> = try {
+    val a = JSONArray(store.getString(CHAT, "[]") ?: "[]")
     (0 until a.length()).map { i ->
         val o = a.getJSONObject(i)
         ChatMessage(o.optString("text"), o.optBoolean("fromUser"))
     }
 } catch (_: Exception) { emptyList() }
 
-private fun loadMemories(context: Context): List<MemoryItem> = try {
-    val a = JSONArray(context.getString(MEMORY, "[]"))
+private fun loadMemories(store: android.content.SharedPreferences): List<MemoryItem> = try {
+    val a = JSONArray(store.getString(MEMORY, "[]") ?: "[]")
     (0 until a.length()).map { i ->
         val o = a.getJSONObject(i)
         MemoryItem(o.optString("title"), o.optString("detail"))
