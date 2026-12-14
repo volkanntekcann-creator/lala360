@@ -39,3 +39,6 @@ GitHub Actions, Android debug APK'sını derler, Worker testlerini çalıştır�
 ## MVP sınırları
 
 Bu sürümde sesli mesaj girişi ve yanıt seslendirmesi vardır. Konuşma tanıma, cihazda kullanılabilir Android konuşma tanıma hizmetine bağlıdır ve ses bu hizmetin sağlayıcısı tarafından işlenebilir; Lala360 sunucusuna ses dosyası gönderilmez, tanınan metin sohbet isteği olarak gönderilir. Sürekli arka plan dinleme, kulaklık üzerinden eller serbest tetikleme, arka plan bildirimleri, cihazlar arası bulut hafıza eşitlemesi, takvim entegrasyonu ve profesyonel Lala profilleri henüz yoktur. Bunlar sonraki geliştirme aşamalarıdır.
+
+
+<!-- CI compatibility rebuild: preserve the branch-scoped Android debug signing key for in-place updates. -->
