@@ -36,37 +36,45 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val store = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         setContent {
-            val messages = remember {
-                mutableStateListOf<ChatMessage>().apply {
-                    addAll(loadMessages(store))
-                    if (isEmpty()) add(ChatMessage(
-                        "Merhaba! Ben Lala. Bu ücretsiz geliştirme sürümünde sohbet geçmişini ve senin eklediğin hafıza notlarını bu telefonda saklayabilirim.",
-                        false
-                    ))
-                }
+            var messages by remember {
+                mutableStateOf<List<ChatMessage>>(
+                    loadMessages(store).ifEmpty {
+                        listOf(ChatMessage(
+                            "Merhaba! Ben Lala. Bu ücretsiz geliştirme sürümünde sohbet geçmişini ve senin eklediğin hafıza notlarını bu telefonda saklayabilirim.",
+                            false
+                        ))
+                    }
+                )
             }
-            val memories = remember {
-                mutableStateListOf<MemoryItem>().apply { addAll(loadMemories(store)) }
+            var memories by remember {
+                mutableStateOf<List<MemoryItem>>(loadMemories(store))
             }
             LalaApp(
                 messages, memories,
                 onSend = { text ->
-                    messages.add(ChatMessage(text, true))
-                    messages.add(ChatMessage(localReply(text, memories), false))
-                    store.edit().putString(CHAT, encodeMessages(messages)).apply()
+                    val reply = try {
+                        localReply(text, memories)
+                    } catch (_: Exception) {
+                        "Mesajını aldım. Yanıtı oluştururken beklenmeyen bir sorun oluştu. Tekrar deneyebilir misin?"
+                    }
+                    val updatedMessages = messages + ChatMessage(text, true) + ChatMessage(reply, false)
+                    messages = updatedMessages
+                    store.edit().putString(CHAT, encodeMessages(updatedMessages)).apply()
                 },
                 onAdd = { item ->
-                    memories.add(0, item)
-                    store.edit().putString(MEMORY, encodeMemories(memories)).apply()
+                    val updatedMemories = listOf(item) + memories
+                    memories = updatedMemories
+                    store.edit().putString(MEMORY, encodeMemories(updatedMemories)).apply()
                 },
                 onDelete = { item ->
-                    memories.remove(item)
-                    store.edit().putString(MEMORY, encodeMemories(memories)).apply()
+                    val updatedMemories = memories - item
+                    memories = updatedMemories
+                    store.edit().putString(MEMORY, encodeMemories(updatedMemories)).apply()
                 },
                 onClear = {
-                    messages.clear()
-                    messages.add(ChatMessage("Sohbet geçmişini temizledik. Buradayım; nasıl yardımcı olayım?", false))
-                    store.edit().putString(CHAT, encodeMessages(messages)).apply()
+                    val clearedMessages = listOf(ChatMessage("Sohbet geçmişini temizledik. Buradayım; nasıl yardımcı olayım?", false))
+                    messages = clearedMessages
+                    store.edit().putString(CHAT, encodeMessages(clearedMessages)).apply()
                 }
             )
         }
