@@ -60,12 +60,15 @@ class MainActivity : ComponentActivity() {
             }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
             var clientToken by remember { mutableStateOf(store.getString(CLIENT_TOKEN, "") ?: "") }
+            var isSending by remember { mutableStateOf(false) }
             LalaApp(
-                messages, memories, gatewayUrl, clientToken,
+                messages, memories, gatewayUrl, clientToken, isSending,
                 onSend = { text ->
                     val withUserMessage = messages + ChatMessage(text, true)
                     messages = withUserMessage
                     store.edit().putString(CHAT, encodeMessages(withUserMessage)).apply()
+                    if (isSending) return@LalaApp
+                    isSending = true
                     lifecycleScope.launch {
                         val reply = try {
                             if (gatewayUrl.isNotBlank() && clientToken.isNotBlank()) {
@@ -79,6 +82,7 @@ class MainActivity : ComponentActivity() {
                         val updatedMessages = messages + ChatMessage(reply, false)
                         messages = updatedMessages
                         store.edit().putString(CHAT, encodeMessages(updatedMessages)).apply()
+                        isSending = false
                     }
                 },
                 onSaveSettings = { url, token ->
@@ -202,6 +206,7 @@ private fun LalaApp(
     memories: List<MemoryItem>,
     gatewayUrl: String,
     clientToken: String,
+    isSending: Boolean,
     onSend: (String) -> Unit,
     onSaveSettings: (String, String) -> Unit,
     onAdd: (MemoryItem) -> Unit,
@@ -232,7 +237,7 @@ private fun LalaApp(
         ) { padding ->
             Surface(Modifier.fillMaxSize().padding(padding)) {
                 when (tab) {
-                    Tab.Chat -> ChatScreen(messages, onSend, onClear)
+                    Tab.Chat -> ChatScreen(messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(), isSending)
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, onSaveSettings)
                 }
@@ -242,7 +247,7 @@ private fun LalaApp(
 }
 
 @Composable
-private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, onClear: () -> Unit) {
+private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, onClear: () -> Unit, isConnected: Boolean, isSending: Boolean) {
     var draft by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size) {
@@ -251,8 +256,8 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, on
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
             Column(Modifier.padding(12.dp)) {
-                Text("Çevrimdışı geliştirme modu", fontWeight = FontWeight.SemiBold)
-                Text("Sohbet ve hafıza bu telefonda saklanır. Gerçek yapay zekâ bağlantısı henüz etkin değil.",
+                Text(if (isConnected) "Lala360 AI bağlantısı yapılandırıldı" else "Çevrimdışı geliştirme modu", fontWeight = FontWeight.SemiBold)
+                Text(if (isConnected) "Mesajların güvenli bağlantı üzerinden sunucuya iletilir." else "Sohbet ve hafıza bu telefonda saklanır. AI sunucu ayarları yapılınca gerçek yapay zekâ etkinleşir.",
                     style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -278,6 +283,9 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, on
                 }
             }
         }
+        if (isSending) {
+            Text("Lala yanıt hazırlıyor…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = draft, onValueChange = { draft = it },
@@ -289,8 +297,11 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, on
                     val value = draft.trim()
                     if (value.isNotEmpty()) { onSend(value); draft = "" }
                 },
-                enabled = draft.isNotBlank(), modifier = Modifier.size(52.dp)
-            ) { Icon(Icons.Default.Send, contentDescription = "Gönder") }
+                enabled = draft.isNotBlank() && !isSending, modifier = Modifier.size(52.dp)
+            ) {
+                if (isSending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Default.Send, contentDescription = "Gönder")
+            }
         }
     }
 }
@@ -378,13 +389,15 @@ private fun MemoryScreen(
 private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSave: (String, String) -> Unit) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
+    var saved by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve özel test erişim anahtarını gir. OpenAI API anahtarı buraya girilmez; yalnızca sunucuda saklanır.")
-        OutlinedTextField(url, { url = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
-        OutlinedTextField(token, { token = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
-        Button(onClick = { onSave(url, token) }, enabled = url.startsWith("https://") && token.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
-        Text(if (url.isNotBlank() && token.isNotBlank()) "Bağlantı bilgileri bu telefonda kayıtlı. Sohbet gönderiminde sunucu kullanılır." else "Sunucu bilgileri girilmediğinde uygulama çevrimdışı test yanıtlarını kullanır.", style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
+        OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
+        Button(onClick = { onSave(url, token); saved = true }, enabled = url.trim().startsWith("https://") && token.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
+        if (saved) Text("✓ Bağlantı ayarları kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+        else Text("Sunucu adresini ve özel bağlantı anahtarını girip kaydet.", style = MaterialTheme.typography.bodySmall)
         Text("Güvenlik notu: Bu özel test anahtarı APK içinde tamamen gizli değildir. Uygulamayı başkalarıyla paylaşmadan önce kullanıcı bazlı kimlik doğrulama ve kota sistemi kurulmalıdır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
     }
 }
