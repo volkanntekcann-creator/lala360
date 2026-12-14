@@ -310,7 +310,10 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { voiceReplies = !voiceReplies }) {
+            IconButton(onClick = {
+                voiceReplies = !voiceReplies
+                if (!voiceReplies) pendingVoiceReply = false
+            }) {
                 Icon(if (voiceReplies) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
                     contentDescription = if (voiceReplies) "Sesli yanıtı kapat" else "Sesli yanıtı aç")
             }
@@ -366,7 +369,7 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
             Button(
                 onClick = {
                     val value = draft.trim()
-                    if (value.isNotEmpty()) { onSend(value, false); draft = "" }
+                    if (value.isNotEmpty()) { pendingVoiceReply = false; onSend(value, false); draft = "" }
                 },
                 enabled = draft.isNotBlank() && !isSending, modifier = Modifier.size(52.dp)
             ) {
