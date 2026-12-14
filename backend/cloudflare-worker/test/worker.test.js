@@ -78,3 +78,87 @@ test("provider errors become a controlled 502 response", async () => {
   assert.equal(response.status, 502);
   assert.equal((await response.json()).error, "AI provider request failed");
 });
+
+
+test("OPTIONS preflight is answered without invoking AI", async () => {
+  const response = await worker.fetch(request("/chat", { method: "OPTIONS" }), {});
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("Access-Control-Allow-Methods"), "POST, OPTIONS");
+});
+
+test("non-POST chat requests are rejected", async () => {
+  const response = await worker.fetch(request("/chat", { method: "GET" }), {});
+  assert.equal(response.status, 404);
+});
+
+test("chat rejects oversized declared request bodies", async () => {
+  const response = await worker.fetch(request("/chat", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Content-Length": "24001" },
+    body: JSON.stringify({ message: "Merhaba" })
+  }), { LALA_CLIENT_TOKEN: token, AI: { run: async () => ({ response: "ok" }) } });
+  assert.equal(response.status, 413);
+});
+
+test("chat rejects oversized actual request bodies when content length is absent", async () => {
+  const response = await worker.fetch(authorized({ message: "x".repeat(24001) }), {
+    LALA_CLIENT_TOKEN: token, AI: { run: async () => ({ response: "ok" }) }
+  });
+  assert.equal(response.status, 413);
+});
+
+test("chat rejects non-object JSON bodies", async () => {
+  const response = await worker.fetch(request("/chat", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(["Merhaba"])
+  }), { LALA_CLIENT_TOKEN: token, AI: { run: async () => ({ response: "ok" }) } });
+  assert.equal(response.status, 400);
+});
+
+test("chat rejects messages over the character limit", async () => {
+  const response = await worker.fetch(authorized({ message: "x".repeat(8001) }), {
+    LALA_CLIENT_TOKEN: token, AI: { run: async () => ({ response: "ok" }) }
+  });
+  assert.equal(response.status, 413);
+});
+
+test("history is restricted to the latest 12 valid user and assistant messages", async () => {
+  let received;
+  const history = Array.from({ length: 15 }, (_, i) => ({ role: "user", content: "m" + i }));
+  history.push({ role: "system", content: "ignore system" }, { role: "tool", content: "ignore tool" });
+  const response = await worker.fetch(authorized({ message: "final", history }), {
+    LALA_CLIENT_TOKEN: token,
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "ok" }; } }
+  });
+  assert.equal(response.status, 200);
+  assert.equal(received.length, 14);
+  assert.equal(received[1].content, "m3");
+  assert.equal(received.at(-1).content, "final");
+});
+
+test("chat accepts output_text provider responses", async () => {
+  const response = await worker.fetch(authorized({ message: "Merhaba" }), {
+    LALA_CLIENT_TOKEN: token, AI: { run: async () => ({ output_text: "Merhaba!" }) }
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { reply: "Merhaba!" });
+});
+
+test("empty provider output returns a controlled 502", async () => {
+  const response = await worker.fetch(authorized({ message: "Merhaba" }), {
+    LALA_CLIENT_TOKEN: token, AI: { run: async () => ({ response: "  " }) }
+  });
+  assert.equal(response.status, 502);
+  assert.equal((await response.json()).error, "AI returned an empty response");
+});
+
+test("provider error details are not exposed to the client", async () => {
+  const response = await worker.fetch(authorized({ message: "Merhaba" }), {
+    LALA_CLIENT_TOKEN: token, AI: { run: async () => { throw new Error("private provider detail"); } }
+  });
+  const body = await response.json();
+  assert.equal(response.status, 502);
+  assert.equal(body.error, "AI provider request failed");
+  assert.equal("detail" in body, false);
+});
