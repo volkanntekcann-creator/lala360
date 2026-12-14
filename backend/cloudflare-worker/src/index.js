@@ -75,11 +75,24 @@ export default {
     }
 
     const declaredLength = Number(request.headers.get("content-length") || "0");
-    if (declaredLength > 24000) return json({ error: "Request too large" }, 413);
+    if (Number.isFinite(declaredLength) && declaredLength > 24000) {
+      return json({ error: "Request too large" }, 413);
+    }
 
     let body;
-    try { body = await request.json(); }
-    catch { return json({ error: "Invalid JSON" }, 400); }
+    try {
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 24000) {
+        return json({ error: "Request too large" }, 413);
+      }
+      body = JSON.parse(rawBody);
+    } catch (error) {
+      if (error instanceof SyntaxError) return json({ error: "Invalid JSON" }, 400);
+      return json({ error: "Unable to read request" }, 400);
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return json({ error: "Invalid request body" }, 400);
+    }
 
     const message = typeof body.message === "string" ? body.message.trim() : "";
     if (!message) return json({ error: "Message is required" }, 400);
@@ -108,10 +121,8 @@ export default {
       if (!reply) return json({ error: "AI returned an empty response" }, 502);
       return json({ reply });
     } catch (error) {
-      return json({
-        error: "AI provider request failed",
-        detail: String(error?.message || "Unknown provider error").slice(0, 300)
-      }, 502);
+      console.error("Lala360 AI provider request failed:", String(error?.message || "Unknown provider error").slice(0, 300));
+      return json({ error: "AI provider request failed" }, 502);
     }
   }
 };
