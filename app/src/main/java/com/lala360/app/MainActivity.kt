@@ -67,7 +67,6 @@ class MainActivity : ComponentActivity() {
                     val withUserMessage = messages + ChatMessage(text, true)
                     messages = withUserMessage
                     store.edit().putString(CHAT, encodeMessages(withUserMessage)).apply()
-                    if (isSending) return@LalaApp
                     isSending = true
                     lifecycleScope.launch {
                         val reply = try {
