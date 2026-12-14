@@ -16,6 +16,21 @@ android {
         versionName = "0.2.0"
     }
 
+    signingConfigs {
+        create("ciDebug") {
+            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("ciDebug")
+        }
+    }
+
     buildFeatures {
         compose = true
     }
