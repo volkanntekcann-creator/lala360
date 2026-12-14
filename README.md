@@ -1,18 +1,19 @@
 # Lala360
 
-Lala360, Android üzerinde çalışan; sesli etkileşim, kişisel hatırlatmalar ve günlük yardımcı deneyimini bir araya getirmeyi hedefleyen bir yapay zekâ yol arkadaşıdır.
+Lala360, Android üzerinde çalışan; sesli etkileşim, kişisel hafıza ve hatırlatmaları bir araya getirmeyi hedefleyen yapay zekâ yol arkadaşıdır.
 
-## Proje durumu
+## MVP 0.1 — Unutmayan Lala
 
-Proje MVP aşamasındadır. Öncelik, temel yardımcı deneyimini güvenilir, düşük maliyetli ve gizliliği gözeten bir Android uygulaması olarak doğrulamaktır.
+İlk sürümün odağı Türkçe sohbet ve kullanıcının açık onayıyla yönetilen kişisel hafızadır. Kapsam; kişi ve ilişki bilgileri, olaylar ve tarihler, görevler ve hatırlatmalar, arama, düzeltme ve silme akışlarıdır.
 
-## Geliştirme ilkeleri
+## Teknik başlangıç
 
-- Android öncelikli geliştirme
-- Kullanıcı onayı ve kontrolünü esas alan hatırlatmalar
-- Kişisel veriler için veri minimizasyonu ve KVKK farkındalığı
-- İlk sürümde dar kapsam, ölçülebilir fayda ve düşük işletim maliyeti
+- Android: Kotlin + Jetpack Compose
+- İlk arayüz: Sohbet ve Hafızam
+- CI: GitHub Actions ile debug APK derleme denemesi
+- Kullanıcı kontrolü: sürekli mikrofon dinlemesi yok; ses girişi kullanıcı tarafından başlatılır
+- Gizlilik: API anahtarları mobil uygulamaya gömülmez; kişisel veri saklama ve silme akışları ayrıca uygulanır
 
-## Durum
+## Mevcut sınırlamalar
 
-Teknik mimari ve MVP görevleri netleştirildikçe bu belge güncellenecektir.
+Mevcut ekranlar ilk arayüz iskeletidir. Henüz gerçek yapay zekâ servisi, kalıcı yerel/veritabanı hafızası, ses tanıma, sesli yanıt veya hatırlatma zamanlayıcısı bağlı değildir. APK'nın derlendiği de henüz doğrulanmamıştır.
