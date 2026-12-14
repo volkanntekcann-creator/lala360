@@ -219,9 +219,9 @@ private fun localReply(input: String, memories: List<MemoryItem>): String {
                 "\n\nBunları kayıtlı notlarından eşleştirdim."
         q.contains("teşekkür") -> "Rica ederim. Başka bir konuda birlikte çalışabiliriz."
         q.contains("yardım") || q.contains("ne yapabilirsin") ->
-            "Bu sürümde sohbet geçmişini saklayabilir, Hafızam bölümüne not ekleyip silebilir ve kayıtlı notlarında basit arama yapabilirim. Serbest ve kapsamlı cevaplar için sonraki aşamada OpenAI bağlantısı kurulacak."
+            "Bu sürümde sohbet geçmişini saklayabilir, Hafızam bölümüne not ekleyip silebilir ve kayıtlı notlarında basit arama yapabilirim. Serbest ve kapsamlı cevaplar için Cloudflare Workers AI bağlantısını etkinleştir."
         else ->
-            "Mesajını aldım. Bu ücretsiz geliştirme sürümünde henüz gerçek yapay zekâ bağlantısı olmadığı için serbest bir cevap üretemiyorum. İstersen Hafızam bölümüne önemli bilgilerini kaydedebilir veya 'Neleri hatırlıyorsun?' diye sorabilirsin."
+            "Mesajını aldım. Şu anda gerçek yapay zekâ bağlantısı etkin değil; bu nedenle serbest bir cevap üretemiyorum. İstersen Hafızam bölümüne önemli bilgilerini kaydedebilir veya 'Neleri hatırlıyorsun?' diye sorabilirsin."
     }
 }
 
@@ -281,10 +281,12 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
     var pendingVoiceReply by remember { mutableStateOf(false) }
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val recognized = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
-        if (!recognized.isNullOrBlank()) if (!recognized.isNullOrBlank()) {
+        if (!recognized.isNullOrBlank()) {
             pendingVoiceReply = true
             onSend(recognized, true)
-        } else Toast.makeText(context, "Konuşma algılanamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "Konuşma algılanamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
+        }
     }
     val listState = rememberLazyListState()
     var lastHandledMessageCount by remember { mutableIntStateOf(messages.size) }
