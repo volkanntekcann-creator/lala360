@@ -1,19 +1,22 @@
 # Lala360
 
-Lala360, Android üzerinde çalışan; sesli etkileşim, kişisel hafıza ve hatırlatmaları bir araya getirmeyi hedefleyen yapay zekâ yol arkadaşıdır.
+Lala360, Android üzerinde çalışan; sohbet, kişisel hafıza ve ilerleyen sürümlerde sesli etkileşimi bir araya getirmeyi hedefleyen yapay zekâ yol arkadaşıdır.
 
-## MVP 0.1 — Unutmayan Lala
+## MVP — ücretsiz çevrimdışı geliştirme sürümü
 
-İlk sürümün odağı Türkçe sohbet ve kullanıcının açık onayıyla yönetilen kişisel hafızadır. Kapsam; kişi ve ilişki bilgileri, olaylar ve tarihler, görevler ve hatırlatmalar, arama, düzeltme ve silme akışlarıdır.
+- Kotlin + Jetpack Compose tabanlı Android uygulaması.
+- Türkçe sohbet arayüzü ve yerel, kural tabanlı test yanıt motoru.
+- Sohbet geçmişi Android uygulama alanında kalıcı olarak saklanır.
+- Kullanıcı hafıza notu ekleyebilir ve silebilir; notlar cihazda saklanır.
+- Sohbet, hafızadaki kelimelerle basit eşleştirme yapabilir.
+- İnternet izni veya API anahtarı gerekmez.
 
-## Teknik başlangıç
+## Önemli sınırlar
 
-- Android: Kotlin + Jetpack Compose
-- İlk arayüz: Sohbet ve Hafızam
-- CI: GitHub Actions ile debug APK derleme denemesi
-- Kullanıcı kontrolü: sürekli mikrofon dinlemesi yok; ses girişi kullanıcı tarafından başlatılır
-- Gizlilik: API anahtarları mobil uygulamaya gömülmez; kişisel veri saklama ve silme akışları ayrıca uygulanır
+Bu sürüm gerçek bir üretken yapay zekâ değildir. Yanıt motoru yalnızca arayüzü, yerel saklamayı ve temel akışı ücretsiz test etmek içindir. OpenAI API entegrasyonu sonraki aşamada güvenli bir sunucu üzerinden yapılmalıdır; API anahtarı Android uygulamasına gömülmemelidir.
 
-## Mevcut sınırlamalar
+Bu MVP'de henüz ses tanıma, sesli yanıt, arka plan hatırlatıcıları, bulut eşitleme, şifreli yedekleme veya OpenAI bağlantısı bulunmaz. Yerel veriler uygulama verileri temizlendiğinde silinir.
 
-Mevcut ekranlar ilk arayüz iskeletidir. Henüz gerçek yapay zekâ servisi, kalıcı yerel/veritabanı hafızası, ses tanıma, sesli yanıt veya hatırlatma zamanlayıcısı bağlı değildir. APK'nın derlendiği de henüz doğrulanmamıştır.
+## Derleme
+
+GitHub Actions, `main` dalına push veya pull request geldiğinde `assembleDebug` çalıştırır ve debug APK'yı workflow artifact olarak yayımlar.
