@@ -101,10 +101,10 @@ export default {
     const history = Array.isArray(body.history) ? body.history : [];
     const messages = [
       { role: "system", content: SYSTEM_PROMPT },
-      ...history.slice(-12).filter(item =>
+      ...history.filter(item =>
         item && (item.role === "user" || item.role === "assistant") &&
         typeof item.content === "string"
-      ).map(item => ({ role: item.role, content: item.content.slice(0, 4000) })),
+      ).slice(-12).map(item => ({ role: item.role, content: item.content.slice(0, 4000) })),
       { role: "user", content: message }
     ];
 
