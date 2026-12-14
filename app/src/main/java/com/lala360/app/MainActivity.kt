@@ -275,12 +275,13 @@ private fun LalaApp(
 
 @Composable
 private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, onClear: () -> Unit, isConnected: Boolean, isSending: Boolean, onSpeak: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var draft by remember { mutableStateOf("") }
     var voiceReplies by remember { mutableStateOf(true) }
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val recognized = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
         if (!recognized.isNullOrBlank()) onSend(recognized)
-        else Toast.makeText(androidx.compose.ui.platform.LocalContext.current, "Konuşma algılanamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
+        else Toast.makeText(context, "Konuşma algılanamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
     }
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size) {
@@ -348,7 +349,7 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, on
                     }
                     try { speechLauncher.launch(intent) }
                     catch (_: ActivityNotFoundException) {
-                        Toast.makeText(androidx.compose.ui.platform.LocalContext.current, "Bu telefonda konuşma tanıma hizmeti bulunamadı.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "Bu telefonda konuşma tanıma hizmeti bulunamadı.", Toast.LENGTH_LONG).show()
                     }
                 },
                 enabled = !isSending,
