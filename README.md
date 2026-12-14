@@ -1,22 +1,39 @@
 # Lala360
 
-Lala360, Android üzerinde çalışan; sohbet, kişisel hafıza ve ilerleyen sürümlerde sesli etkileşimi bir araya getirmeyi hedefleyen yapay zekâ yol arkadaşıdır.
+Lala360, Android üzerinde çalışan Türkçe kişisel sohbet ve hafıza asistanının ilk AI destekli MVP sürümüdür.
 
-## MVP — ücretsiz çevrimdışı geliştirme sürümü
+## Bu sürümde bulunanlar
 
-- Kotlin + Jetpack Compose tabanlı Android uygulaması.
-- Türkçe sohbet arayüzü ve yerel, kural tabanlı test yanıt motoru.
-- Sohbet geçmişi Android uygulama alanında kalıcı olarak saklanır.
-- Kullanıcı hafıza notu ekleyebilir ve silebilir; notlar cihazda saklanır.
-- Sohbet, hafızadaki kelimelerle basit eşleştirme yapabilir.
-- İnternet izni veya API anahtarı gerekmez.
+- Kotlin + Jetpack Compose Android uygulaması.
+- Türkçe sohbet arayüzü.
+- Sohbet geçmişinin ve kullanıcının eklediği hafıza notlarının cihazda saklanması.
+- Hafıza notu ekleme, listeleme ve silme.
+- Cloudflare Worker üzerinden gerçek üretken yapay zekâ bağlantısı.
+- Cloudflare Workers AI kullanımı: OpenAI API anahtarı veya OpenAI API faturası gerekmez.
+- Bağlantı ayarlarının telefonda saklanması ve kaydedildiğinin ekranda gösterilmesi.
+- Yanıt beklenirken gönderim düğmesinin kilitlenmesi ve durum göstergesi.
+- Worker için otomatik Node.js testleri ve Android debug derlemesi.
 
-## Önemli sınırlar
+## AI sağlayıcısı ve ücretsiz kullanım
 
-Bu sürüm gerçek bir üretken yapay zekâ değildir. Yanıt motoru yalnızca arayüzü, yerel saklamayı ve temel akışı ücretsiz test etmek içindir. OpenAI API entegrasyonu sonraki aşamada güvenli bir sunucu üzerinden yapılmalıdır; API anahtarı Android uygulamasına gömülmemelidir.
+Worker, Cloudflare Workers AI bağlamasını kullanır. Varsayılan model `@cf/meta/llama-3.1-8b-instruct-fp8-fast` olarak ayarlanmıştır. Cloudflare'ın yayımladığı ücretsiz Workers AI kotası günlük 10.000 Neuron'dur; model ve token uzunluğuna göre kaç yanıt alınabileceği değişir. Kota aşımında Free plan istekleri durdurabilir. Güncel koşullar: https://developers.cloudflare.com/workers-ai/platform/pricing/
 
-Bu MVP'de henüz ses tanıma, sesli yanıt, arka plan hatırlatıcıları, bulut eşitleme, şifreli yedekleme veya OpenAI bağlantısı bulunmaz. Yerel veriler uygulama verileri temizlendiğinde silinir.
+## Cloudflare kurulumu
 
-## Derleme
+1. Cloudflare hesabında Workers AI hizmetini etkinleştir.
+2. Worker'ı bu klasörün yapılandırmasıyla dağıt: `npx wrangler deploy --config backend/cloudflare-worker/wrangler.toml`.
+3. Uygulamaya özel güçlü bir erişim anahtarı oluştur ve yalnızca Worker secret olarak kaydet: `npx wrangler secret put LALA_CLIENT_TOKEN --config backend/cloudflare-worker/wrangler.toml`.
+4. Worker adresini ve aynı erişim anahtarını Android uygulamasındaki Ayarlar sekmesine gir.
 
-GitHub Actions, `main` dalına push veya pull request geldiğinde `assembleDebug` çalıştırır ve debug APK'yı workflow artifact olarak yayımlar.
+OpenAI API anahtarı kullanılmaz ve Android uygulamasına herhangi bir sağlayıcı anahtarı gömülmez. `LALA_CLIENT_TOKEN` mobil uygulamaya girildiğinden, dağıtılmış APK'dan çıkarılabilir; bu nedenle bu MVP anahtarı gerçek çok kullanıcılı üretim kimlik doğrulaması yerine geçmez. Herkese açık yayın öncesinde kullanıcı bazlı kimlik doğrulama, kota/abuse koruması ve gizlilik politikası eklenmelidir.
+
+## Derleme ve test
+
+- Android: `gradle --no-daemon assembleDebug`
+- Worker testleri: `node --test backend/cloudflare-worker/test/worker.test.js`
+
+GitHub Actions, Android debug APK'sını derler, Worker testlerini çalıştırır ve APK'yı artifact olarak yayımlar.
+
+## MVP sınırları
+
+Bu sürümde kulaklık üzerinden sürekli dinleme, sesli konuşma, arka plan bildirimleri, cihazlar arası bulut hafıza eşitlemesi, takvim entegrasyonu ve profesyonel Lala profilleri henüz yoktur. Bunlar sonraki geliştirme aşamalarıdır.
