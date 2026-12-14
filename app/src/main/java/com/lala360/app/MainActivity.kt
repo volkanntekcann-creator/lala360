@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
             var isSending by remember { mutableStateOf(false) }
             LalaApp(
                 messages, memories, gatewayUrl, clientToken, isSending,
-                onSend = { text ->
+                onSend = { text, fromVoice ->
                     val withUserMessage = messages + ChatMessage(text, true)
                     messages = withUserMessage
                     store.edit().putString(CHAT, encodeMessages(withUserMessage)).apply()
@@ -233,7 +233,7 @@ private fun LalaApp(
     gatewayUrl: String,
     clientToken: String,
     isSending: Boolean,
-    onSend: (String) -> Unit,
+    onSend: (String, Boolean) -> Unit,
     onSpeak: (String) -> Unit,
     onSaveSettings: (String, String) -> Unit,
     onAdd: (MemoryItem) -> Unit,
@@ -274,14 +274,17 @@ private fun LalaApp(
 }
 
 @Composable
-private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, onClear: () -> Unit, isConnected: Boolean, isSending: Boolean, onSpeak: (String) -> Unit) {
+private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) -> Unit, onClear: () -> Unit, isConnected: Boolean, isSending: Boolean, onSpeak: (String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var draft by remember { mutableStateOf("") }
     var voiceReplies by remember { mutableStateOf(true) }
+    var pendingVoiceReply by remember { mutableStateOf(false) }
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val recognized = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
-        if (!recognized.isNullOrBlank()) onSend(recognized)
-        else Toast.makeText(context, "Konuşma algılanamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
+        if (!recognized.isNullOrBlank()) if (!recognized.isNullOrBlank()) {
+            pendingVoiceReply = true
+            onSend(recognized, true)
+        } else Toast.makeText(context, "Konuşma algılanamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
     }
     val listState = rememberLazyListState()
     var lastHandledMessageCount by remember { mutableIntStateOf(messages.size) }
@@ -290,7 +293,10 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, on
         if (messages.size > lastHandledMessageCount) {
             lastHandledMessageCount = messages.size
             val latest = messages.lastOrNull()
-            if (voiceReplies && latest != null && !latest.fromUser) onSpeak(latest.text)
+            if (voiceReplies && pendingVoiceReply && latest != null && !latest.fromUser) {
+                onSpeak(latest.text)
+                pendingVoiceReply = false
+            }
         } else if (messages.size < lastHandledMessageCount) {
             lastHandledMessageCount = messages.size
         }
@@ -304,7 +310,10 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, on
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { voiceReplies = !voiceReplies }) {
+            IconButton(onClick = {
+                voiceReplies = !voiceReplies
+                if (!voiceReplies) pendingVoiceReply = false
+            }) {
                 Icon(if (voiceReplies) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
                     contentDescription = if (voiceReplies) "Sesli yanıtı kapat" else "Sesli yanıtı aç")
             }
@@ -360,7 +369,7 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, on
             Button(
                 onClick = {
                     val value = draft.trim()
-                    if (value.isNotEmpty()) { onSend(value); draft = "" }
+                    if (value.isNotEmpty()) { pendingVoiceReply = false; onSend(value, false); draft = "" }
                 },
                 enabled = draft.isNotBlank() && !isSending, modifier = Modifier.size(52.dp)
             ) {
