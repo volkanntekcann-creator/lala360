@@ -6,6 +6,8 @@ Lala360, Android üzerinde çalışan Türkçe kişisel sohbet ve hafıza asista
 
 - Kotlin + Jetpack Compose Android uygulaması.
 - Türkçe sohbet arayüzü.
+- Android konuşma tanıma hizmetiyle Türkçe sesli mesaj girişi.
+- Android Text-to-Speech ile Lala yanıtlarını otomatik seslendirme; kullanıcı sesli yanıtı kapatabilir.
 - Sohbet geçmişinin ve kullanıcının eklediği hafıza notlarının cihazda saklanması.
 - Hafıza notu ekleme, listeleme ve silme.
 - Cloudflare Worker üzerinden gerçek üretken yapay zekâ bağlantısı.
@@ -36,4 +38,4 @@ GitHub Actions, Android debug APK'sını derler, Worker testlerini çalıştır�
 
 ## MVP sınırları
 
-Bu sürümde kulaklık üzerinden sürekli dinleme, sesli konuşma, arka plan bildirimleri, cihazlar arası bulut hafıza eşitlemesi, takvim entegrasyonu ve profesyonel Lala profilleri henüz yoktur. Bunlar sonraki geliştirme aşamalarıdır.
+Bu sürümde sesli mesaj girişi ve yanıt seslendirmesi vardır. Konuşma tanıma, cihazda kullanılabilir Android konuşma tanıma hizmetine bağlıdır ve ses bu hizmetin sağlayıcısı tarafından işlenebilir; Lala360 sunucusuna ses dosyası gönderilmez, tanınan metin sohbet isteği olarak gönderilir. Sürekli arka plan dinleme, kulaklık üzerinden eller serbest tetikleme, arka plan bildirimleri, cihazlar arası bulut hafıza eşitlemesi, takvim entegrasyonu ve profesyonel Lala profilleri henüz yoktur. Bunlar sonraki geliştirme aşamalarıdır.
