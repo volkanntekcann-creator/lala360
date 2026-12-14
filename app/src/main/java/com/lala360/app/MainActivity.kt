@@ -284,13 +284,15 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, on
         else Toast.makeText(context, "Konuşma algılanamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
     }
     val listState = rememberLazyListState()
+    var lastHandledMessageCount by remember { mutableIntStateOf(messages.size) }
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
-    }
-    LaunchedEffect(messages.size, voiceReplies, isSending) {
-        val latest = messages.lastOrNull()
-        if (voiceReplies && !isSending && messages.size > 1 && latest != null && !latest.fromUser) {
-            onSpeak(latest.text)
+        if (messages.size > lastHandledMessageCount) {
+            lastHandledMessageCount = messages.size
+            val latest = messages.lastOrNull()
+            if (voiceReplies && latest != null && !latest.fromUser) onSpeak(latest.text)
+        } else if (messages.size < lastHandledMessageCount) {
+            lastHandledMessageCount = messages.size
         }
     }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
