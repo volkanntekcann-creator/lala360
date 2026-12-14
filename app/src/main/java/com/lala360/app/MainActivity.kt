@@ -378,13 +378,18 @@ private fun MemoryScreen(
 private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSave: (String, String) -> Unit) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
+    var saved by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve özel test erişim anahtarını gir. OpenAI API anahtarı buraya girilmez; yalnızca sunucuda saklanır.")
-        OutlinedTextField(url, { url = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
-        OutlinedTextField(token, { token = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
-        Button(onClick = { onSave(url, token) }, enabled = url.startsWith("https://") && token.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
-        Text(if (url.isNotBlank() && token.isNotBlank()) "Bağlantı bilgileri bu telefonda kayıtlı. Sohbet gönderiminde sunucu kullanılır." else "Sunucu bilgileri girilmediğinde uygulama çevrimdışı test yanıtlarını kullanır.", style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
+        OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
+        Button(onClick = { onSave(url, token); saved = true }, enabled = url.trim().startsWith("https://") && token.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
+        if (saved) {
+            Text("✓ Bağlantı ayarları kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+        } else {
+            Text(if (url.isNotBlank() && token.isNotBlank()) "Bilgileri kontrol edip 'Ayarları kaydet' düğmesine bas." else "Sunucu bilgileri girilmediğinde uygulama çevrimdışı test yanıtlarını kullanır.", style = MaterialTheme.typography.bodySmall)
+        }
         Text("Güvenlik notu: Bu özel test anahtarı APK içinde tamamen gizli değildir. Uygulamayı başkalarıyla paylaşmadan önce kullanıcı bazlı kimlik doğrulama ve kota sistemi kurulmalıdır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
     }
 }
