@@ -1,6 +1,11 @@
 package com.lala360.app
 
 import android.content.Context
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.widget.Toast
+import android.content.ActivityNotFoundException
 import android.os.Bundle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -8,6 +13,8 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.layout.*
@@ -20,6 +27,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -41,8 +51,15 @@ private const val GATEWAY_URL = "gateway_url"
 private const val CLIENT_TOKEN = "client_token"
 
 class MainActivity : ComponentActivity() {
+    private var speechOutput: TextToSpeech? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        speechOutput = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                speechOutput?.setLanguage(Locale("tr", "TR"))
+                speechOutput?.setSpeechRate(1.0f)
+            }
+        }
         val store = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         setContent {
             var messages by remember {
@@ -84,6 +101,9 @@ class MainActivity : ComponentActivity() {
                         isSending = false
                     }
                 },
+                onSpeak = { text ->
+                    speechOutput?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lala-reply")
+                },
                 onSaveSettings = { url, token ->
                     gatewayUrl = url.trim().trimEnd('/')
                     clientToken = token.trim()
@@ -107,6 +127,13 @@ class MainActivity : ComponentActivity() {
                 }
             )
         }
+    }
+
+    override fun onDestroy() {
+        speechOutput?.stop()
+        speechOutput?.shutdown()
+        speechOutput = null
+        super.onDestroy()
     }
 }
 
@@ -207,6 +234,7 @@ private fun LalaApp(
     clientToken: String,
     isSending: Boolean,
     onSend: (String) -> Unit,
+    onSpeak: (String) -> Unit,
     onSaveSettings: (String, String) -> Unit,
     onAdd: (MemoryItem) -> Unit,
     onDelete: (MemoryItem) -> Unit,
@@ -236,7 +264,7 @@ private fun LalaApp(
         ) { padding ->
             Surface(Modifier.fillMaxSize().padding(padding)) {
                 when (tab) {
-                    Tab.Chat -> ChatScreen(messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(), isSending)
+                    Tab.Chat -> ChatScreen(messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(), isSending, onSpeak)
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, onSaveSettings)
                 }
@@ -246,11 +274,26 @@ private fun LalaApp(
 }
 
 @Composable
-private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, onClear: () -> Unit, isConnected: Boolean, isSending: Boolean) {
+private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, onClear: () -> Unit, isConnected: Boolean, isSending: Boolean, onSpeak: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var draft by remember { mutableStateOf("") }
+    var voiceReplies by remember { mutableStateOf(true) }
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val recognized = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
+        if (!recognized.isNullOrBlank()) onSend(recognized)
+        else Toast.makeText(context, "Konuşma algılanamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
+    }
     val listState = rememberLazyListState()
+    var lastHandledMessageCount by remember { mutableIntStateOf(messages.size) }
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+        if (messages.size > lastHandledMessageCount) {
+            lastHandledMessageCount = messages.size
+            val latest = messages.lastOrNull()
+            if (voiceReplies && latest != null && !latest.fromUser) onSpeak(latest.text)
+        } else if (messages.size < lastHandledMessageCount) {
+            lastHandledMessageCount = messages.size
+        }
     }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
@@ -260,7 +303,13 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, on
                     style = MaterialTheme.typography.bodySmall)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { voiceReplies = !voiceReplies }) {
+                Icon(if (voiceReplies) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                    contentDescription = if (voiceReplies) "Sesli yanıtı kapat" else "Sesli yanıtı aç")
+            }
+            Text(if (voiceReplies) "Sesli yanıt açık" else "Sesli yanıt kapalı", style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.weight(1f))
             TextButton(onClick = onClear) { Text("Sohbeti temizle") }
         }
         LazyColumn(
@@ -285,12 +334,29 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, on
         if (isSending) {
             Text("Lala yanıt hazırlıyor…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
                 value = draft, onValueChange = { draft = it },
                 modifier = Modifier.weight(1f),
                 placeholder = { Text("Lala'ya bir şey yaz...") }, maxLines = 4
             )
+            IconButton(
+                onClick = {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Lala’ya söyle...")
+                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    }
+                    try { speechLauncher.launch(intent) }
+                    catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, "Bu telefonda konuşma tanıma hizmeti bulunamadı.", Toast.LENGTH_LONG).show()
+                    }
+                },
+                enabled = !isSending,
+                modifier = Modifier.size(48.dp)
+            ) { Icon(Icons.Default.Mic, contentDescription = "Konuşarak mesaj gönder") }
             Button(
                 onClick = {
                     val value = draft.trim()
