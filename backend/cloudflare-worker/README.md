@@ -1,31 +1,38 @@
-# Lala360 AI Gateway (prepared, not deployed)
+# Lala360 AI Gateway
 
-This Cloudflare Worker is a server-side gateway for the OpenAI Responses API. It is separate from the Android APK so the OpenAI API key is never embedded in client code.
+This Cloudflare Worker is the server-side gateway for the Lala360 Android MVP. It uses the Cloudflare Workers AI binding; it does not call the OpenAI API.
 
-## Required server secrets
+## Required binding and secret
 
-- OPENAI_API_KEY: an OpenAI project API key. API usage is billed separately from ChatGPT.
-- LALA_CLIENT_TOKEN: a long random token used by this private-test gateway.
+- Workers AI binding: `AI` (configured in `wrangler.toml`).
+- Worker variable: `AI_MODEL` (defaults to `@cf/meta/llama-3.1-8b-instruct-fp8-fast`).
+- Secret: `LALA_CLIENT_TOKEN`, a random private-test bearer token.
 
-Do not commit either value to Git, put either value in Android resources, or send either value in screenshots or chat messages.
+Never commit secrets to Git or send them in chat. The Android MVP currently stores the bearer token in app-local preferences. A token distributed in an APK can be extracted; this is suitable only for a controlled private test, not a public multi-user release.
 
 ## Deploy
 
-1. Create a Cloudflare account and install Wrangler on a computer or use Cloudflare's web dashboard.
-2. From this directory, deploy the Worker with Wrangler.
-3. Add both secrets using Wrangler secrets or the Cloudflare dashboard.
-4. Test GET /health, then POST /chat with a valid bearer token.
+From this directory, deploy with:
 
-The current bearer-token check is only a private prototype gate. A token shipped inside a distributed APK can be extracted. Before public release, replace this gate with per-user authentication, server-side quotas/rate limiting, abuse monitoring, and privacy controls. Do not distribute this gateway as a public service in its current form.
+```sh
+npx wrangler deploy --config wrangler.toml
+npx wrangler secret put LALA_CLIENT_TOKEN --config wrangler.toml
+```
+
+Verify `GET /health`, then test `POST /chat` with a valid bearer token. The public health route does not prove that the AI binding or secret is configured; a successful authenticated chat request is required for end-to-end verification.
 
 ## Request
 
+```http
 POST /chat
 Authorization: Bearer <LALA_CLIENT_TOKEN>
 Content-Type: application/json
+```
 
+```json
 {"message":"Merhaba Lala","history":[{"role":"user","content":"Önceki soru"},{"role":"assistant","content":"Önceki yanıt"}]}
+```
 
-Response: {"reply":"..."}
+Response: `{"reply":"..."}`.
 
-The Worker limits message size and forwards only the most recent 12 history entries. It does not currently send local memory notes to OpenAI.
+The Worker accepts only user/assistant history entries, limits history to the latest 12 messages, validates request sizes, and does not expose provider error details to the client. The current token gate is not user authentication. Before public release, add per-user authentication, rate limiting/quotas, abuse monitoring, and a privacy policy.
