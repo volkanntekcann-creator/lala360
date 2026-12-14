@@ -33,6 +33,13 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
+      # Keep the debug signing key stable between GitHub-hosted runners.
+      - name: Cache Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: lala360-debug-keystore-v1
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
