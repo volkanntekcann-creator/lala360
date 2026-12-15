@@ -53,7 +53,9 @@ async function authenticate(request, env) {
   if (!match) return { error: "AUTH_MISSING" };
 
   const secret = env.LALA_SESSION_SECRET;
-  if (typeof secret !== "string" || secret.length < 32) {
+  if (typeof secret !== "string" || secret.length < 32 ||
+      typeof env.LALA_SESSION_ISSUER !== "string" || !env.LALA_SESSION_ISSUER ||
+      typeof env.LALA_SESSION_AUDIENCE !== "string" || !env.LALA_SESSION_AUDIENCE) {
     return { error: "AUTH_NOT_CONFIGURED" };
   }
 
@@ -81,17 +83,17 @@ async function authenticate(request, env) {
     if (!valid) return { error: "AUTH_INVALID" };
 
     const now = Math.floor(Date.now() / 1000);
-    if (typeof claims.sub !== "string" || !claims.sub.trim() ||
+    if (typeof claims.sub !== "string" || !claims.sub.trim() || claims.sub.trim().length > 128 ||
+        typeof claims.iat !== "number" || claims.iat > now + 60 ||
         typeof claims.exp !== "number" || claims.exp <= now ||
+        claims.exp - claims.iat > 86400 ||
         (typeof claims.nbf === "number" && claims.nbf > now)) {
       return { error: "AUTH_INVALID" };
     }
-    if (env.LALA_SESSION_ISSUER && claims.iss !== env.LALA_SESSION_ISSUER) {
-      return { error: "AUTH_INVALID" };
-    }
-    const expectedAudience = env.LALA_SESSION_AUDIENCE;
-    if (expectedAudience && !(claims.aud === expectedAudience ||
-        (Array.isArray(claims.aud) && claims.aud.includes(expectedAudience)))) {
+    if (claims.iss !== env.LALA_SESSION_ISSUER) return { error: "AUTH_INVALID" };
+    const audience = claims.aud;
+    if (!(audience === env.LALA_SESSION_AUDIENCE ||
+        (Array.isArray(audience) && audience.includes(env.LALA_SESSION_AUDIENCE)))) {
       return { error: "AUTH_INVALID" };
     }
     return { userId: claims.sub.trim() };
