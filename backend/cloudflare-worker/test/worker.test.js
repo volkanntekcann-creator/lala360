@@ -95,7 +95,7 @@ test("chat bounds saved memories and ignores malformed entries", async () => {
   assert.equal(response.status, 200);
   const memoryMessage = received.find(item => item.role === "system" && item.content.includes("KULLANICININ KAYITLI HAFIZA NOTLARI"));
   assert.ok(memoryMessage);
-  const parsed = JSON.parse(memoryMessage.content.split("\\n")[1]);
+  const parsed = JSON.parse(memoryMessage.content.split("\n")[1]);
   assert.equal(parsed.length, 20);
   assert.equal(parsed[0].detail.length, 500);
   assert.equal(parsed.some(item => item.title === "invalid"), false);
