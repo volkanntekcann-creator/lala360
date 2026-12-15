@@ -13,4 +13,5 @@ migrations_dir = "migrations"
 
 [vars]
 AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
-LALA_MEMORY_USER_ID = "primary-user"
+LALA_SESSION_ISSUER = "lala360"
+LALA_SESSION_AUDIENCE = "lala360-api"
