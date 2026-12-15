@@ -1,14 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { valueOf } from "./toml-scalar.mjs";
 
 const workerRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const deployMode = process.argv.includes("--for-deploy");
-
-function valueOf(source, key) {
-  const match = source.match(new RegExp("^" + key + "\\s*=\\s*[\"']([^\"']*)[\"']\\s*$", "m"));
-  return match?.[1] ?? null;
-}
 
 function sectionValue(source, section, key) {
   const start = source.indexOf(section);
@@ -66,8 +62,8 @@ if (issuer.includes("[[d1_databases]]")) {
 }
 requireValue(sectionValue(issuer, "[[ratelimits]]", "name"), "RATE_LIMITER", "Token issuer rate-limit binding name");
 requireValue(sectionValue(issuer, "[[ratelimits]]", "namespace_id"), "360012026", "Token issuer rate-limit namespace");
-requireValue(sectionValue(issuer, "[ratelimits.simple]", "limit"), "10", "Token issuer rate-limit request limit");
-requireValue(sectionValue(issuer, "[ratelimits.simple]", "period"), "60", "Token issuer rate-limit period");
+requireValue(sectionValue(issuer, "[ratelimits.simple]", "limit"), 10, "Token issuer rate-limit request limit");
+requireValue(sectionValue(issuer, "[ratelimits.simple]", "period"), 60, "Token issuer rate-limit period");
 
 console.log(deployMode
   ? "Staging deployment configuration validated (API + token issuer)."
