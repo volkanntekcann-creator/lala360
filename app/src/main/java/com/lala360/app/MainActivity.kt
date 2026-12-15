@@ -163,7 +163,7 @@ class MainActivity : ComponentActivity() {
                         memoryStatus = "Hafızadan siliniyor…"
                         try {
                             withContext(Dispatchers.IO) { deleteRemoteMemory(memoryApiUrl, memoryApiToken, item.id) }
-                            memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, clientToken) }
+                            memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, memoryApiToken) }
                             memoryStatus = "Not kalıcı olarak silindi."
                         } catch (e: Exception) {
                             memoryStatus = "Silme başarısız: " + (e.message ?: "Sunucu hatası")
