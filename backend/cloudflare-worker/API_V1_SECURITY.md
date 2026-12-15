@@ -69,3 +69,14 @@ Every query touching `memories` must include the authenticated `userId` as a bou
 ## Test boundary
 
 The tests create short-lived test JWTs using a test-only secret in Node's test process. They do not need or use the production Cloudflare secret. CI tests do not deploy the Worker or modify the production D1 database.
+
+
+## Isolated staging token issuance
+
+A separate Worker source is provided at `token-issuer/src/index.js`; it is not mounted on the API gateway. It accepts only `POST /issue` with a JSON body containing `sub` equal to `user-a` or `user-b`. Query-string identity is ignored. Unknown, empty, or malformed subjects are rejected.
+
+The default `ttlSeconds` is 900. If supplied, it must be a positive safe integer no greater than 86400, so the issuer cannot create a token that exceeds the verifier's 24-hour maximum lifetime. The issuer uses the exact staging verifier values `iss=lala360` and `aud=lala360-api`.
+
+Issuance requires a server-side `ADMIN_TOKEN`, the same server-side HMAC `LALA_SESSION_SECRET` configured on the staging verifier, and a mandatory IP-keyed rate-limit binding (10 requests per 60 seconds). The issuer fails closed if rate limiting or signing configuration is unavailable. It does not enable CORS and does not return secrets. Put Cloudflare Access in front of its hostname as an additional control.
+
+The separate staging configurations are `wrangler.staging.toml` and `token-issuer/wrangler.staging.toml`. They use a separate Worker name and staging D1 database placeholder; no live or staging deployment, secret provisioning, or D1 provisioning has been performed.
