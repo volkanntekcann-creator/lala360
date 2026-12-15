@@ -121,3 +121,12 @@ test("rejects wrong methods and routes", async () => {
   }), envBase);
   assert.equal(wrongPath.status, 404);
 });
+
+test("rejects oversized streamed bodies and malformed JSON", async () => {
+  const oversized = await issuer.fetch(makeRequest({ sub: "user-a", extra: "x".repeat(3000) }), envBase);
+  assert.equal(oversized.status, 413);
+  assert.equal((await oversized.json()).error, "BODY_TOO_LARGE");
+  const malformed = await issuer.fetch(makeRequest("{"), envBase);
+  assert.equal(malformed.status, 400);
+  assert.equal((await malformed.json()).error, "INVALID_JSON");
+});
