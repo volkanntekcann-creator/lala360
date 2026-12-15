@@ -110,7 +110,8 @@ test("v1 endpoints reject a missing session with the standard error contract", a
 });
 
 test("v1 endpoints reject a forged or invalid session", async () => {
-  const token = sessionToken("user-a").slice(0, -2) + "xx";
+  const valid = sessionToken("user-a").split(".");
+  const token = valid[0] + "." + valid[1] + "." + Buffer.alloc(32).toString("base64url");
   const response = await worker.fetch(request("/v1/memories", {
     headers: { Authorization: "Bearer " + token }
   }), apiEnv({ DB: fakeD1() }));
