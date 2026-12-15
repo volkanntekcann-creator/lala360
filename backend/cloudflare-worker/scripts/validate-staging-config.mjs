@@ -17,12 +17,16 @@ function requireValue(actual, expected, label) {
 }
 
 const apiPath = path.join(workerRoot, "wrangler.staging.toml");
+const productionApiPath = path.join(workerRoot, "wrangler.toml");
 const issuerPath = path.join(workerRoot, "token-issuer", "wrangler.staging.toml");
-const [api, issuer] = await Promise.all([
+const issuerDefaultPath = path.join(workerRoot, "token-issuer", "wrangler.toml");
+const [api, productionApi, issuer] = await Promise.all([
   readFile(apiPath, "utf8"),
+  readFile(productionApiPath, "utf8"),
   readFile(issuerPath, "utf8")
 ]);
 
+requireValue(valueOf(productionApi, "name"), "lala360", "Existing API Worker name");
 requireValue(valueOf(api, "name"), "lala360-staging", "API staging Worker name");
 requireValue(valueOf(api, "main"), "src/index.js", "API staging entrypoint");
 requireValue(valueOf(api, "database_name"), "lala360-memory-staging", "Staging D1 database name");
@@ -40,10 +44,16 @@ if (deployMode) {
 
 requireValue(valueOf(issuer, "name"), "lala360-staging-token-issuer", "Token issuer staging Worker name");
 requireValue(valueOf(issuer, "main"), "src/index.js", "Token issuer entrypoint");
-if (/^\\s*\\[\\[d1_databases\\]\\]/m.test(issuer)) {
+try {
+  await readFile(issuerDefaultPath, "utf8");
+  throw new Error("Token issuer must not have a default wrangler.toml; use its explicit staging config.");
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
+if (/^\s*\[\[d1_databases\]\]/m.test(issuer)) {
   throw new Error("Token issuer must not bind the API Worker's D1 database.");
 }
-if (!/^\\s*\\[\\[ratelimits\\]\\]/m.test(issuer)) {
+if (!/^\s*\[\[ratelimits\]\]/m.test(issuer)) {
   throw new Error("Token issuer staging config must declare its own rate-limit binding.");
 }
 requireValue(valueOf(issuer, "namespace_id"), "360012026", "Token issuer rate-limit namespace");
