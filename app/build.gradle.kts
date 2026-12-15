@@ -9,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.lala360.app"
+        applicationId = "com.lala360.app.installtest"
         minSdk = 26
         targetSdk = 35
         versionCode = 3
