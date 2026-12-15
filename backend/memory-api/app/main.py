@@ -1,4 +1,5 @@
 import hmac
+from contextlib import asynccontextmanager
 import os
 import uuid
 from datetime import datetime, timezone
@@ -6,7 +7,7 @@ from typing import Generator
 
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import DateTime, String, Text, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -31,10 +32,24 @@ class MemoryCreate(BaseModel):
     content: str = Field(min_length=1, max_length=5000)
     type: str = Field(default="manual", min_length=1, max_length=40)
 
+    @field_validator("content")
+    @classmethod
+    def content_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("content must not be blank")
+        return value.strip()
+
 
 class MemoryUpdate(BaseModel):
     content: str = Field(min_length=1, max_length=5000)
     type: str = Field(default="manual", min_length=1, max_length=40)
+
+    @field_validator("content")
+    @classmethod
+    def content_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("content must not be blank")
+        return value.strip()
 
 
 class MemoryRead(BaseModel):
@@ -67,12 +82,13 @@ def create_app(database_url: str | None = None, api_token: str | None = None,
         engine = None
 
     SessionLocal = sessionmaker(bind=engine, expire_on_commit=False) if engine else None
-    app = FastAPI(title="Lala360 Memory API", version="1.0.0")
-
-    @app.on_event("startup")
-    def create_tables():
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
         if engine is not None:
             Base.metadata.create_all(bind=engine)
+        yield
+
+    app = FastAPI(title="Lala360 Memory API", version="1.0.0", lifespan=lifespan)
 
     def get_db() -> Generator[Session, None, None]:
         if SessionLocal is None:
