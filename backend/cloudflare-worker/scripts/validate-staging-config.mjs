@@ -11,10 +11,13 @@ function valueOf(source, key) {
 }
 
 function sectionValue(source, section, key) {
-  const escaped = section.replaceAll("[", "\\\\[").replaceAll("]", "\\\\]");
-  const match = source.match(new RegExp("^" + escaped + "\\s*\\n([\\s\\S]*?)(?=^\\s*\\[|\\s*$)", "m"));
-  if (!match) return null;
-  return valueOf(match[1], key);
+  const start = source.indexOf(section);
+  if (start < 0) return null;
+  const bodyStart = start + section.length;
+  const remaining = source.slice(bodyStart);
+  const nextHeader = remaining.search(/\r?\n\s*\[/);
+  const body = nextHeader < 0 ? remaining : remaining.slice(0, nextHeader);
+  return valueOf(body, key);
 }
 
 function requireValue(actual, expected, label) {
@@ -58,7 +61,7 @@ try {
 } catch (error) {
   if (error.code !== "ENOENT") throw error;
 }
-if (/^\\s*\\[\\[d1_databases\\]\\]/m.test(issuer)) {
+if (issuer.includes("[[d1_databases]]")) {
   throw new Error("Token issuer must not bind the API Worker's D1 database.");
 }
 requireValue(sectionValue(issuer, "[[ratelimits]]", "name"), "RATE_LIMITER", "Token issuer rate-limit binding name");
