@@ -187,7 +187,7 @@ private data class MemoryItem(val id: String, val title: String, val detail: Str
 private enum class Tab { Chat, Memory, Settings }
 
 private fun requestLalaGateway(baseUrl: String, token: String, message: String, history: List<ChatMessage>, memories: List<MemoryItem>): String {
-    val connection = (URL(baseUrl.trimEnd('/') + "/chat").openConnection() as HttpURLConnection).apply {
+    val connection = (URL(baseUrl.trimEnd('/') + "/v1/chat").openConnection() as HttpURLConnection).apply {
         requestMethod = "POST"
         connectTimeout = 15000
         readTimeout = 45000
@@ -215,8 +215,8 @@ private fun requestLalaGateway(baseUrl: String, token: String, message: String, 
         val stream = if (status in 200..299) connection.inputStream else connection.errorStream
         val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
         val json = JSONObject(response.ifBlank { "{}" })
-        if (status !in 200..299) throw IllegalStateException(json.optString("error").ifBlank { "Sunucu HTTP " + status + " hatası verdi" })
-        return json.optString("reply").takeIf { it.isNotBlank() } ?: throw IllegalStateException("Sunucu boş yanıt döndürdü")
+        if (status !in 200..299) throw IllegalStateException(json.optJSONObject("error")?.optString("message").orEmpty().ifBlank { "Sunucu HTTP " + status + " hatası verdi" })
+        return json.optJSONObject("data")?.optString("reply")?.takeIf { it.isNotBlank() } ?: throw IllegalStateException("Sunucu boş yanıt döndürdü")
     } finally { connection.disconnect() }
 }
 
@@ -274,7 +274,7 @@ private fun memoryApiRequest(baseUrl: String, token: String, method: String, pat
         val stream = if (status in 200..299) connection.inputStream else connection.errorStream
         val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
         if (status !in 200..299) {
-            val detail = try { JSONObject(response).optString("detail") } catch (_: Exception) { "" }
+            val detail = try { JSONObject(response).optJSONObject("error")?.optString("message").orEmpty() } catch (_: Exception) { "" }
             throw IllegalStateException(detail.ifBlank { "Hafıza API HTTP " + status })
         }
         return response
@@ -282,17 +282,18 @@ private fun memoryApiRequest(baseUrl: String, token: String, method: String, pat
 }
 
 private fun listRemoteMemories(baseUrl: String, token: String): List<MemoryItem> {
-    val response = JSONArray(memoryApiRequest(baseUrl, token, "GET", "/memories"))
+    val envelope = JSONObject(memoryApiRequest(baseUrl, token, "GET", "/v1/memories"))
+    val response = envelope.optJSONArray("data") ?: throw IllegalStateException("Hafıza API geçersiz veri döndürdü")
     return (0 until response.length()).map { parseRemoteMemory(response.getJSONObject(it)) }
 }
 
 private fun createRemoteMemory(baseUrl: String, token: String, item: MemoryItem) {
-    memoryApiRequest(baseUrl, token, "POST", "/memories",
+    memoryApiRequest(baseUrl, token, "POST", "/v1/memories",
         JSONObject().put("content", memoryContent(item)).put("type", "manual"))
 }
 
 private fun deleteRemoteMemory(baseUrl: String, token: String, id: String) {
-    memoryApiRequest(baseUrl, token, "DELETE", "/memories/" + id)
+    memoryApiRequest(baseUrl, token, "DELETE", "/v1/memories/" + id)
 }
 
 private fun localReply(input: String, memories: List<MemoryItem>): String {
@@ -575,14 +576,14 @@ private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, curr
     var saved by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve özel test erişim anahtarını gir. OpenAI API anahtarı buraya girilmez; yalnızca sunucuda saklanır.")
+        Text("Bağlantı için API adresini ve sunucunun imzasını doğruladığı JWT oturum belirtecini gir. Belirteçteki kullanıcı kimliği sunucu tarafından doğrulanır; OpenAI anahtarı buraya girilmez.")
         OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
-        OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
+        OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("JWT oturum belirteci") }, singleLine = true)
         OutlinedTextField(memoryUrl, { memoryUrl = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Kalıcı hafıza API adresi (AI Worker ile aynı)") }, placeholder = { Text("Boş bırakırsan AI sunucusu kullanılır") }, singleLine = true)
-        OutlinedTextField(memoryToken, { memoryToken = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Hafıza API erişim anahtarı (AI anahtarıyla aynı)") }, singleLine = true)
+        OutlinedTextField(memoryToken, { memoryToken = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Hafıza JWT belirteci (AI belirteciyle aynı)") }, singleLine = true)
         Button(onClick = { onSave(url, token, memoryUrl, memoryToken); saved = true }, enabled = url.trim().startsWith("https://") && token.isNotBlank() && (memoryUrl.isBlank() || memoryUrl.trim().startsWith("https://")) && (memoryUrl.isBlank() || memoryToken.isNotBlank()), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
         if (saved) Text("✓ Bağlantı ayarları kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         else Text("Aynı Cloudflare Worker adresi ve anahtarı kullanılacaksa hafıza alanlarını boş bırakabilirsin.", style = MaterialTheme.typography.bodySmall)
-        Text("Güvenlik notu: Bu özel test anahtarı APK içinde tamamen gizli değildir. Uygulamayı başkalarıyla paylaşmadan önce kullanıcı bazlı kimlik doğrulama ve kota sistemi kurulmalıdır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        Text("Güvenlik: JWT imzası sunucuda doğrulanır; kullanıcı kimliği istemciden alınmaz. Test belirtecini kimseyle paylaşma ve süreli tut.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
     }
 }
