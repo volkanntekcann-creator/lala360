@@ -50,9 +50,11 @@ async function safeEqual(left, right) {
   const encoder = new TextEncoder();
   const a = await crypto.subtle.digest("SHA-256", encoder.encode(left));
   const b = await crypto.subtle.digest("SHA-256", encoder.encode(right));
-  return crypto.subtle.timingSafeEqual
-    ? crypto.subtle.timingSafeEqual(a, b)
-    : new Uint8Array(a).every((byte, index) => byte === new Uint8Array(b)[index]);
+  const leftBytes = new Uint8Array(a);
+  const rightBytes = new Uint8Array(b);
+  let difference = 0;
+  for (let index = 0; index < leftBytes.length; index++) difference |= leftBytes[index] ^ rightBytes[index];
+  return difference === 0;
 }
 
 export default {
