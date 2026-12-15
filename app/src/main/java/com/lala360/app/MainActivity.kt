@@ -130,8 +130,8 @@ class MainActivity : ComponentActivity() {
                 onSaveSettings = { url, token, memoryUrl, memoryToken ->
                     gatewayUrl = url.trim().trimEnd('/')
                     clientToken = token.trim()
-                    memoryApiUrl = memoryUrl.trim().trimEnd('/')
-                    memoryApiToken = memoryToken.trim()
+                    memoryApiUrl = memoryUrl.trim().trimEnd('/').ifBlank { gatewayUrl }
+                    memoryApiToken = memoryToken.trim().ifBlank { clientToken }
                     store.edit().putString(GATEWAY_URL, gatewayUrl)
                         .putString(CLIENT_TOKEN, clientToken)
                         .putString(MEMORY_API_URL, memoryApiUrl)
@@ -578,11 +578,11 @@ private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, curr
         Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve özel test erişim anahtarını gir. OpenAI API anahtarı buraya girilmez; yalnızca sunucuda saklanır.")
         OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
         OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
-        OutlinedTextField(memoryUrl, { memoryUrl = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Kalıcı hafıza API adresi (AI Worker ile aynı)") }, placeholder = { Text("https://...") }, singleLine = true)
+        OutlinedTextField(memoryUrl, { memoryUrl = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Kalıcı hafıza API adresi (AI Worker ile aynı)") }, placeholder = { Text("Boş bırakırsan AI sunucusu kullanılır") }, singleLine = true)
         OutlinedTextField(memoryToken, { memoryToken = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Hafıza API erişim anahtarı (AI anahtarıyla aynı)") }, singleLine = true)
         Button(onClick = { onSave(url, token, memoryUrl, memoryToken); saved = true }, enabled = url.trim().startsWith("https://") && token.isNotBlank() && (memoryUrl.isBlank() || memoryUrl.trim().startsWith("https://")) && (memoryUrl.isBlank() || memoryToken.isNotBlank()), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
         if (saved) Text("✓ Bağlantı ayarları kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-        else Text("AI sohbeti ve kalıcı hafıza aynı Cloudflare Worker adresini ve aynı özel erişim anahtarını kullanır.", style = MaterialTheme.typography.bodySmall)
+        else Text("Aynı Cloudflare Worker adresi ve anahtarı kullanılacaksa hafıza alanlarını boş bırakabilirsin.", style = MaterialTheme.typography.bodySmall)
         Text("Güvenlik notu: Bu özel test anahtarı APK içinde tamamen gizli değildir. Uygulamayı başkalarıyla paylaşmadan önce kullanıcı bazlı kimlik doğrulama ve kota sistemi kurulmalıdır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
     }
 }
