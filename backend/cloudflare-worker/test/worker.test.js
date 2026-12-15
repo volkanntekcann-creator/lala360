@@ -127,6 +127,21 @@ test("expired sessions are rejected", async () => {
   await assertErrorContract(response, "AUTH_INVALID");
 });
 
+test("sessions with the wrong issuer, audience, or excessive lifetime are rejected", async () => {
+  const invalidClaims = [
+    { iss: "untrusted-issuer" },
+    { aud: "another-api" },
+    { exp: Math.floor(Date.now() / 1000) + 90000 }
+  ];
+  for (const claims of invalidClaims) {
+    const response = await worker.fetch(request("/v1/memories", {
+      headers: { Authorization: "Bearer " + sessionToken("user-a", claims) }
+    }), apiEnv({ DB: fakeD1() }));
+    assert.equal(response.status, 401);
+    await assertErrorContract(response, "AUTH_INVALID");
+  }
+});
+
 test("session verification fails closed when the signing secret is not configured", async () => {
   const response = await worker.fetch(request("/v1/memories", {
     headers: authHeaders()
