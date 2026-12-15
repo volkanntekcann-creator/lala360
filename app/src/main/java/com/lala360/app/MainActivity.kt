@@ -24,12 +24,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -263,9 +258,9 @@ private fun LalaApp(
             bottomBar = {
                 NavigationBar {
                     NavigationBarItem(tab == Tab.Chat, { tab = Tab.Chat },
-                        icon = { Icon(Icons.Default.ChatBubble, null) }, label = { Text("Sohbet") })
+                        icon = { Text("💬") }, label = { Text("Sohbet") })
                     NavigationBarItem(tab == Tab.Memory, { tab = Tab.Memory },
-                        icon = { Icon(Icons.Default.Bookmark, null) }, label = { Text("Hafızam") })
+                        icon = { Text("🔖") }, label = { Text("Hafızam") })
                     NavigationBarItem(tab == Tab.Settings, { tab = Tab.Settings },
                         icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ayarlar") })
                 }
@@ -325,8 +320,7 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
                 voiceReplies = !voiceReplies
                 if (!voiceReplies) pendingVoiceReply = false
             }) {
-                Icon(if (voiceReplies) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
-                    contentDescription = if (voiceReplies) "Sesli yanıtı kapat" else "Sesli yanıtı aç")
+                Text(if (voiceReplies) "🔊" else "🔇")
             }
             Text(if (voiceReplies) "Sesli yanıt açık" else "Sesli yanıt kapalı", style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.weight(1f))
@@ -376,7 +370,7 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
                 },
                 enabled = !isSending,
                 modifier = Modifier.size(48.dp)
-            ) { Icon(Icons.Default.Mic, contentDescription = "Konuşarak mesaj gönder") }
+            ) { Text("🎙") }
             Button(
                 onClick = {
                     val value = draft.trim()
