@@ -9,7 +9,7 @@ const json = (value, status = 200, extraHeaders = {}) =>
   });
 
 const corsHeaders = {
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Access-Control-Max-Age": "86400"
 };
@@ -52,6 +52,46 @@ GÜVEN VE GÜVENLİK
 
 Temel amacın kullanıcının hayatını kolaylaştırmak: dikkatle dinle, doğru anla, dürüst cevap ver ve gerektiğinde işe yarar bir sonraki adımı göster.`;
 
+
+async function handleMemoryRequest(request, env, url) {
+  if (!env.DB || typeof env.DB.prepare !== "function") return json({ error: "Memory database is not configured." }, 503);
+  const owner = env.LALA_MEMORY_USER_ID || "primary-user";
+  const id = url.pathname.startsWith("/memories/") ? decodeURIComponent(url.pathname.slice(10)) : "";
+  const selectOne = async (memoryId) => env.DB.prepare("SELECT id, content, type, created_at, updated_at FROM memories WHERE id = ? AND user_id = ?").bind(memoryId, owner).first();
+  if (url.pathname === "/memories" && request.method === "GET") {
+    const result = await env.DB.prepare("SELECT id, content, type, created_at, updated_at FROM memories WHERE user_id = ? ORDER BY created_at DESC LIMIT 100").bind(owner).all();
+    return json(result.results || []);
+  }
+  if ((url.pathname === "/memories" && request.method === "POST") || (id && request.method === "PUT")) {
+    let body;
+    try {
+      const raw = await request.text();
+      if (new TextEncoder().encode(raw).byteLength > 6000) return json({ error: "Memory request too large" }, 413);
+      body = JSON.parse(raw);
+    } catch { return json({ error: "Invalid JSON" }, 400); }
+    if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.content !== "string" || !body.content.trim() || body.content.length > 5000) {
+      return json({ error: "content must be a non-empty string of at most 5000 characters" }, 400);
+    }
+    const content = body.content.trim();
+    const type = typeof body.type === "string" && body.type.trim() ? body.type.trim().slice(0, 40) : "manual";
+    const now = new Date().toISOString();
+    if (request.method === "POST") {
+      const newId = crypto.randomUUID();
+      await env.DB.prepare("INSERT INTO memories (id, user_id, content, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(newId, owner, content, type, now, now).run();
+      return json(await selectOne(newId), 201);
+    }
+    const result = await env.DB.prepare("UPDATE memories SET content = ?, type = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(content, type, now, id, owner).run();
+    if (!result.meta || result.meta.changes === 0) return json({ error: "Memory not found" }, 404);
+    return json(await selectOne(id));
+  }
+  if (id && request.method === "DELETE") {
+    const result = await env.DB.prepare("DELETE FROM memories WHERE id = ? AND user_id = ?").bind(id, owner).run();
+    if (!result.meta || result.meta.changes === 0) return json({ error: "Memory not found" }, 404);
+    return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+  }
+  return json({ error: "Not found" }, 404);
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -60,16 +100,16 @@ export default {
 
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "lala360-ai-gateway" });
+      return json({ ok: true, service: "lala360-ai-gateway", memory_database_configured: !!env.DB });
     }
-    if (url.pathname !== "/chat" || request.method !== "POST") {
-      return json({ error: "Not found" }, 404);
-    }
-
     if (!env.LALA_CLIENT_TOKEN ||
         request.headers.get("Authorization") !== `Bearer ${env.LALA_CLIENT_TOKEN}`) {
       return json({ error: "Unauthorized" }, 401);
     }
+    if (url.pathname === "/memories" || url.pathname.startsWith("/memories/")) {
+      return handleMemoryRequest(request, env, url);
+    }
+    if (url.pathname !== "/chat" || request.method !== "POST") return json({ error: "Not found" }, 404);
     if (!env.AI || typeof env.AI.run !== "function") {
       return json({ error: "Workers AI binding is not configured." }, 503);
     }
