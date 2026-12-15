@@ -102,14 +102,15 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ ok: true, service: "lala360-ai-gateway" });
     }
+    const isMemoryRoute = url.pathname === "/memories" || url.pathname.startsWith("/memories/");
+    if (!isMemoryRoute && (url.pathname !== "/chat" || request.method !== "POST")) {
+      return json({ error: "Not found" }, 404);
+    }
     if (!env.LALA_CLIENT_TOKEN ||
         request.headers.get("Authorization") !== `Bearer ${env.LALA_CLIENT_TOKEN}`) {
       return json({ error: "Unauthorized" }, 401);
     }
-    if (url.pathname === "/memories" || url.pathname.startsWith("/memories/")) {
-      return handleMemoryRequest(request, env, url);
-    }
-    if (url.pathname !== "/chat" || request.method !== "POST") return json({ error: "Not found" }, 404);
+    if (isMemoryRoute) return handleMemoryRequest(request, env, url);
     if (!env.AI || typeof env.AI.run !== "function") {
       return json({ error: "Workers AI binding is not configured." }, 503);
     }
