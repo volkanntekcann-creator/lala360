@@ -50,6 +50,7 @@ private const val MEMORY = "saved_memories"
 private const val GATEWAY_URL = "gateway_url"
 private const val CLIENT_TOKEN = "client_token"
 private const val MEMORY_API_URL = "memory_api_url"
+private const val MEMORY_API_TOKEN = "memory_api_token"
 
 class MainActivity : ComponentActivity() {
     private var speechOutput: TextToSpeech? = null
@@ -79,34 +80,34 @@ class MainActivity : ComponentActivity() {
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
             var clientToken by remember { mutableStateOf(store.getString(CLIENT_TOKEN, "") ?: "") }
             var memoryApiUrl by remember { mutableStateOf(store.getString(MEMORY_API_URL, "") ?: "") }
+            var memoryApiToken by remember { mutableStateOf(store.getString(MEMORY_API_TOKEN, "") ?: "") }
             var memoryStatus by remember { mutableStateOf("Hafıza sunucusu yapılandırılmadı.") }
             var isSending by remember { mutableStateOf(false) }
-            LaunchedEffect(memoryApiUrl, clientToken) {
-                if (memoryApiUrl.isNotBlank() && clientToken.isNotBlank()) {
+            LaunchedEffect(memoryApiUrl, memoryApiToken) {
+                if (memoryApiUrl.isNotBlank() && memoryApiToken.isNotBlank()) {
                     memoryStatus = "Bulut hafızası yükleniyor…"
                     try {
-                        val remote = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, clientToken) }
-                        if (remote.isEmpty() && memories.isNotEmpty()) {
-                            memories.forEach { item ->
-                                withContext(Dispatchers.IO) { createRemoteMemory(memoryApiUrl, clientToken, item) }
-                            }
-                            memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, clientToken) }
-                            store.edit().remove(MEMORY).apply()
-                            memoryStatus = "Eski yerel notlar sunucuya taşındı."
-                        } else {
-                            memories = remote
-                            store.edit().remove(MEMORY).apply()
-                            memoryStatus = "Bulut hafızası bağlı."
+                        val remote = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, memoryApiToken) }
+                        val missingLocal = memories.filter { local ->
+                            remote.none { it.title == local.title && it.detail == local.detail }
                         }
+                        missingLocal.forEach { item ->
+                            withContext(Dispatchers.IO) { createRemoteMemory(memoryApiUrl, memoryApiToken, item) }
+                        }
+                        memories = if (missingLocal.isEmpty()) remote else
+                            withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, memoryApiToken) }
+                        store.edit().remove(MEMORY).apply()
+                        memoryStatus = if (missingLocal.isNotEmpty()) "Eski yerel notlar sunucuya taşındı."
+                            else "Bulut hafızası bağlı."
                     } catch (e: Exception) {
                         memoryStatus = "Hafıza bağlantı hatası: " + (e.message ?: "Sunucuya ulaşılamadı")
                     }
                 } else {
-                    memoryStatus = "Hafıza API adresi ve bağlantı anahtarı gerekli."
+                    memoryStatus = "Hafıza API adresi ve ayrı erişim anahtarı gerekli."
                 }
             }
             LalaApp(
-                messages, memories, gatewayUrl, clientToken, memoryApiUrl, memoryStatus, isSending,
+                messages, memories, gatewayUrl, clientToken, memoryApiUrl, memoryApiToken, memoryStatus, isSending,
                 onSend = { text, fromVoice ->
                     val withUserMessage = messages + ChatMessage(text, true)
                     messages = withUserMessage
@@ -131,23 +132,25 @@ class MainActivity : ComponentActivity() {
                 onSpeak = { text ->
                     speechOutput?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lala-reply")
                 },
-                onSaveSettings = { url, token, memoryUrl ->
+                onSaveSettings = { url, token, memoryUrl, memoryToken ->
                     gatewayUrl = url.trim().trimEnd('/')
                     clientToken = token.trim()
                     memoryApiUrl = memoryUrl.trim().trimEnd('/')
+                    memoryApiToken = memoryToken.trim()
                     store.edit().putString(GATEWAY_URL, gatewayUrl)
                         .putString(CLIENT_TOKEN, clientToken)
-                        .putString(MEMORY_API_URL, memoryApiUrl).apply()
+                        .putString(MEMORY_API_URL, memoryApiUrl)
+                        .putString(MEMORY_API_TOKEN, memoryApiToken).apply()
                 },
                 onAdd = { item ->
-                    if (memoryApiUrl.isBlank() || clientToken.isBlank()) {
+                    if (memoryApiUrl.isBlank() || memoryApiToken.isBlank()) {
                         memoryStatus = "Önce Ayarlar bölümünde hafıza API adresini ve anahtarı kaydet."
                     } else {
                         lifecycleScope.launch {
                             memoryStatus = "Hafızaya kaydediliyor…"
                             try {
-                                withContext(Dispatchers.IO) { createRemoteMemory(memoryApiUrl, clientToken, item) }
-                                memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, clientToken) }
+                                withContext(Dispatchers.IO) { createRemoteMemory(memoryApiUrl, memoryApiToken, item) }
+                                memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, memoryApiToken) }
                                 memoryStatus = "Hafıza sunucuya kaydedildi."
                             } catch (e: Exception) {
                                 memoryStatus = "Kayıt başarısız: " + (e.message ?: "Sunucu hatası")
@@ -159,7 +162,7 @@ class MainActivity : ComponentActivity() {
                     lifecycleScope.launch {
                         memoryStatus = "Hafızadan siliniyor…"
                         try {
-                            withContext(Dispatchers.IO) { deleteRemoteMemory(memoryApiUrl, clientToken, item.id) }
+                            withContext(Dispatchers.IO) { deleteRemoteMemory(memoryApiUrl, memoryApiToken, item.id) }
                             memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, clientToken) }
                             memoryStatus = "Not kalıcı olarak silindi."
                         } catch (e: Exception) {
@@ -336,6 +339,7 @@ private fun LalaApp(
     gatewayUrl: String,
     clientToken: String,
     memoryApiUrl: String,
+    memoryApiToken: String,
     memoryStatus: String,
     isSending: Boolean,
     onSend: (String, Boolean) -> Unit,
@@ -371,7 +375,7 @@ private fun LalaApp(
                 when (tab) {
                     Tab.Chat -> ChatScreen(messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(), isSending, onSpeak)
                     Tab.Memory -> MemoryScreen(memories, memoryStatus, onAdd, onDelete)
-                    Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, memoryApiUrl, onSaveSettings)
+                    Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, memoryApiUrl, memoryApiToken, onSaveSettings)
                 }
             }
         }
@@ -569,10 +573,11 @@ private fun MemoryScreen(
 }
 
 @Composable
-private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, currentMemoryApiUrl: String, onSave: (String, String, String) -> Unit) {
+private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, currentMemoryApiUrl: String, currentMemoryApiToken: String, onSave: (String, String, String, String) -> Unit) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
     var memoryUrl by remember(currentMemoryApiUrl) { mutableStateOf(currentMemoryApiUrl) }
+    var memoryToken by remember(currentMemoryApiToken) { mutableStateOf(currentMemoryApiToken) }
     var saved by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -580,7 +585,8 @@ private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, curr
         OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
         OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
         OutlinedTextField(memoryUrl, { memoryUrl = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Kalıcı hafıza API adresi") }, placeholder = { Text("https://...") }, singleLine = true)
-        Button(onClick = { onSave(url, token, memoryUrl); saved = true }, enabled = url.trim().startsWith("https://") && token.isNotBlank() && (memoryUrl.isBlank() || memoryUrl.trim().startsWith("https://")), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
+        OutlinedTextField(memoryToken, { memoryToken = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Hafıza API erişim anahtarı") }, singleLine = true)
+        Button(onClick = { onSave(url, token, memoryUrl, memoryToken); saved = true }, enabled = url.trim().startsWith("https://") && token.isNotBlank() && (memoryUrl.isBlank() || memoryUrl.trim().startsWith("https://")) && (memoryUrl.isBlank() || memoryToken.isNotBlank()), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
         if (saved) Text("✓ Bağlantı ayarları kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         else Text("Cloudflare adresi AI sohbeti, Kalıcı hafıza API adresi PostgreSQL kayıtları içindir.", style = MaterialTheme.typography.bodySmall)
         Text("Güvenlik notu: Bu özel test anahtarı APK içinde tamamen gizli değildir. Uygulamayı başkalarıyla paylaşmadan önce kullanıcı bazlı kimlik doğrulama ve kota sistemi kurulmalıdır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
