@@ -1,6 +1,7 @@
 const MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 const MAX_CHAT_BYTES = 24000;
 const MAX_MEMORY_BYTES = 6000;
+const JWT_CLOCK_SKEW_SECONDS = 60;
 
 const SYSTEM_PROMPT = `Sen Lala'sın: kullanıcının Türkçe konuşan, güvenilir, doğal ve düşünceli dijital yol arkadaşısın.
 - Sıcak, samimi, sakin, zeki ve meraklı ol; yapmacık övgüden ve robotik kalıplardan kaçın.
@@ -83,11 +84,15 @@ async function authenticate(request, env) {
     if (!valid) return { error: "AUTH_INVALID" };
 
     const now = Math.floor(Date.now() / 1000);
+    const { iat, nbf, exp } = claims;
     if (typeof claims.sub !== "string" || !claims.sub.trim() || claims.sub.trim().length > 128 ||
-        typeof claims.iat !== "number" || claims.iat > now + 60 ||
-        typeof claims.exp !== "number" || claims.exp <= now ||
-        claims.exp - claims.iat > 86400 ||
-        (typeof claims.nbf === "number" && claims.nbf > now)) {
+        typeof iat !== "number" || !Number.isFinite(iat) ||
+        iat > now + JWT_CLOCK_SKEW_SECONDS ||
+        typeof exp !== "number" || !Number.isFinite(exp) ||
+        exp <= now - JWT_CLOCK_SKEW_SECONDS ||
+        exp <= iat || exp - iat > 86400 ||
+        (nbf !== undefined && (typeof nbf !== "number" || !Number.isFinite(nbf) ||
+          nbf > now + JWT_CLOCK_SKEW_SECONDS))) {
       return { error: "AUTH_INVALID" };
     }
     if (claims.iss !== env.LALA_SESSION_ISSUER) return { error: "AUTH_INVALID" };
