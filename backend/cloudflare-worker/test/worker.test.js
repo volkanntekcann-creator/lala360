@@ -128,6 +128,36 @@ test("expired sessions are rejected", async () => {
   await assertErrorContract(response, "AUTH_INVALID");
 });
 
+test("JWT timestamps apply the same 60-second clock-skew tolerance", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const cases = [
+    { name: "iat within future tolerance", claims: { iat: now + 30 }, expected: 200 },
+    { name: "iat beyond future tolerance", claims: { iat: now + 61 }, expected: 401 },
+    { name: "nbf within future tolerance", claims: { nbf: now + 30 }, expected: 200 },
+    { name: "nbf beyond future tolerance", claims: { nbf: now + 61 }, expected: 401 },
+    { name: "exp within past tolerance", claims: { exp: now - 30 }, expected: 200 },
+    { name: "exp beyond past tolerance", claims: { exp: now - 61 }, expected: 401 }
+  ];
+
+  for (const item of cases) {
+    const response = await worker.fetch(request("/v1/memories", {
+      headers: { Authorization: "Bearer " + sessionToken("user-a", item.claims) }
+    }), apiEnv({ DB: fakeD1() }));
+    assert.equal(response.status, item.expected, item.name);
+    if (item.expected === 401) await assertErrorContract(response, "AUTH_INVALID");
+  }
+});
+
+test("malformed nbf and non-finite JWT timestamps are rejected", async () => {
+  for (const claims of [{ nbf: "tomorrow" }, { iat: "now" }, { exp: null }]) {
+    const response = await worker.fetch(request("/v1/memories", {
+      headers: { Authorization: "Bearer " + sessionToken("user-a", claims) }
+    }), apiEnv({ DB: fakeD1() }));
+    assert.equal(response.status, 401);
+    await assertErrorContract(response, "AUTH_INVALID");
+  }
+});
+
 test("sessions with the wrong issuer, audience, or excessive lifetime are rejected", async () => {
   const invalidClaims = [
     { iss: "untrusted-issuer" },
