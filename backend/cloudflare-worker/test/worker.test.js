@@ -135,8 +135,8 @@ test("JWT timestamps apply the same 60-second clock-skew tolerance", async () =>
     { name: "iat beyond future tolerance", claims: { iat: now + 61 }, expected: 401 },
     { name: "nbf within future tolerance", claims: { nbf: now + 30 }, expected: 200 },
     { name: "nbf beyond future tolerance", claims: { nbf: now + 61 }, expected: 401 },
-    { name: "exp within past tolerance", claims: { exp: now - 30 }, expected: 200 },
-    { name: "exp beyond past tolerance", claims: { exp: now - 61 }, expected: 401 }
+    { name: "exp within past tolerance", claims: { iat: now - 3600, exp: now - 30 }, expected: 200 },
+    { name: "exp beyond past tolerance", claims: { iat: now - 3600, exp: now - 61 }, expected: 401 }
   ];
 
   for (const item of cases) {
