@@ -65,6 +65,42 @@ test("chat passes bounded history to Workers AI and returns its response", async
   assert.equal(received.input.messages.some(item => item.role === "system" && item.content === "ignore"), false);
 });
 
+test("chat passes saved memories to Workers AI as separate context", async () => {
+  let received;
+  const response = await worker.fetch(authorized({
+    message: "En sevdiğim yemek ne?",
+    memories: [{ title: "Favori yemek", detail: "Mantı" }]
+  }), {
+    LALA_CLIENT_TOKEN: token,
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Mantı." }; } }
+  });
+  assert.equal(response.status, 200);
+  const memoryMessage = received.find(item => item.role === "system" && item.content.includes("KULLANICININ KAYITLI HAFIZA NOTLARI"));
+  assert.ok(memoryMessage);
+  assert.match(memoryMessage.content, /Mantı/);
+  assert.equal(received.at(-1).content, "En sevdiğim yemek ne?");
+});
+
+test("chat bounds saved memories and ignores malformed entries", async () => {
+  let received;
+  const memories = [
+    { title: "Favori", detail: "x".repeat(700) },
+    { title: "invalid", detail: 42 },
+    ...Array.from({ length: 22 }, (_, i) => ({ title: "Not " + i, detail: "Detay " + i }))
+  ];
+  const response = await worker.fetch(authorized({ message: "Test", memories }), {
+    LALA_CLIENT_TOKEN: token,
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "ok" }; } }
+  });
+  assert.equal(response.status, 200);
+  const memoryMessage = received.find(item => item.role === "system" && item.content.includes("KULLANICININ KAYITLI HAFIZA NOTLARI"));
+  assert.ok(memoryMessage);
+  const parsed = JSON.parse(memoryMessage.content.split("\n")[1]);
+  assert.equal(parsed.length, 20);
+  assert.equal(parsed[0].detail.length, 500);
+  assert.equal(parsed.some(item => item.title === "invalid"), false);
+});
+
 test("chat returns a clear error when AI binding is missing", async () => {
   const response = await worker.fetch(authorized({ message: "Merhaba" }), { LALA_CLIENT_TOKEN: token });
   assert.equal(response.status, 503);

@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
                         val reply = try {
                             if (gatewayUrl.isNotBlank() && clientToken.isNotBlank()) {
                                 withContext(Dispatchers.IO) {
-                                    requestLalaGateway(gatewayUrl, clientToken, text, withUserMessage.dropLast(1))
+                                    requestLalaGateway(gatewayUrl, clientToken, text, withUserMessage.dropLast(1), memories)
                                 }
                             } else localReply(text, memories)
                         } catch (e: Exception) {
@@ -141,7 +141,7 @@ private data class ChatMessage(val text: String, val fromUser: Boolean)
 private data class MemoryItem(val title: String, val detail: String)
 private enum class Tab { Chat, Memory, Settings }
 
-private fun requestLalaGateway(baseUrl: String, token: String, message: String, history: List<ChatMessage>): String {
+private fun requestLalaGateway(baseUrl: String, token: String, message: String, history: List<ChatMessage>, memories: List<MemoryItem>): String {
     val connection = (URL(baseUrl.trimEnd('/') + "/chat").openConnection() as HttpURLConnection).apply {
         requestMethod = "POST"
         connectTimeout = 15000
@@ -155,7 +155,16 @@ private fun requestLalaGateway(baseUrl: String, token: String, message: String, 
         history.takeLast(12).forEach { item ->
             historyJson.put(JSONObject().put("role", if (item.fromUser) "user" else "assistant").put("content", item.text))
         }
-        val body = JSONObject().put("message", message).put("history", historyJson)
+        val memoriesJson = JSONArray()
+        memories.take(20).forEach { item ->
+            memoriesJson.put(JSONObject()
+                .put("title", item.title.take(100))
+                .put("detail", item.detail.take(500)))
+        }
+        val body = JSONObject()
+            .put("message", message)
+            .put("history", historyJson)
+            .put("memories", memoriesJson)
         connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
         val status = connection.responseCode
         val stream = if (status in 200..299) connection.inputStream else connection.errorStream
@@ -419,7 +428,7 @@ private fun MemoryScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Hafızam", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("Eklediğin notlar bu telefonda saklanır.")
+                Text("Eklediğin notlar telefonda saklanır ve AI yanıtlarında bağlam olarak kullanılır.")
             }
             Button(onClick = { dialog = true }) {
                 Icon(Icons.Default.Add, contentDescription = null)
@@ -454,7 +463,7 @@ private fun MemoryScreen(
             }
         }
         Text(
-            "Gizlilik: Bu sürüm notları yalnızca uygulamanın yerel alanında tutar. Uygulama verilerini silersen kayıtlar da silinir.",
+            "Gizlilik: Notlar telefonda saklanır; AI yanıtı isterken en fazla 20 not güvenli bağlantı üzerinden sunucuya gönderilir. Uygulama verilerini silersen kayıtlar da silinir.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
