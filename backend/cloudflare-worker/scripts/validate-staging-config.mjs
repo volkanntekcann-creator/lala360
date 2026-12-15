@@ -1,0 +1,53 @@
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const workerRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const deployMode = process.argv.includes("--for-deploy");
+
+function valueOf(source, key) {
+  const match = source.match(new RegExp("^" + key + "\\s*=\\s*[\"']([^\"']*)[\"']\\s*$", "m"));
+  return match?.[1] ?? null;
+}
+
+function requireValue(actual, expected, label) {
+  if (actual !== expected) {
+    throw new Error(label + ": expected " + JSON.stringify(expected) + ", got " + JSON.stringify(actual));
+  }
+}
+
+const apiPath = path.join(workerRoot, "wrangler.staging.toml");
+const issuerPath = path.join(workerRoot, "token-issuer", "wrangler.staging.toml");
+const [api, issuer] = await Promise.all([
+  readFile(apiPath, "utf8"),
+  readFile(issuerPath, "utf8")
+]);
+
+requireValue(valueOf(api, "name"), "lala360-staging", "API staging Worker name");
+requireValue(valueOf(api, "main"), "src/index.js", "API staging entrypoint");
+requireValue(valueOf(api, "database_name"), "lala360-memory-staging", "Staging D1 database name");
+requireValue(valueOf(api, "migrations_dir"), "migrations", "Staging D1 migrations directory");
+
+const databaseId = valueOf(api, "database_id");
+const placeholder = "REPLACE_WITH_STAGING_D1_DATABASE_ID";
+if (deployMode) {
+  if (!databaseId || databaseId === placeholder || !/^[a-f0-9]{32}$/i.test(databaseId)) {
+    throw new Error("Refusing staging deploy: set the real 32-character Cloudflare D1 database_id in wrangler.staging.toml first.");
+  }
+} else if (databaseId !== placeholder && !/^[a-f0-9]{32}$/i.test(databaseId || "")) {
+  throw new Error("Staging D1 database_id must be the explicit placeholder or a 32-character hexadecimal Cloudflare ID.");
+}
+
+requireValue(valueOf(issuer, "name"), "lala360-staging-token-issuer", "Token issuer staging Worker name");
+requireValue(valueOf(issuer, "main"), "src/index.js", "Token issuer entrypoint");
+if (/^\\s*\\[\\[d1_databases\\]\\]/m.test(issuer)) {
+  throw new Error("Token issuer must not bind the API Worker's D1 database.");
+}
+if (!/^\\s*\\[\\[ratelimits\\]\\]/m.test(issuer)) {
+  throw new Error("Token issuer staging config must declare its own rate-limit binding.");
+}
+requireValue(valueOf(issuer, "namespace_id"), "360012026", "Token issuer rate-limit namespace");
+
+console.log(deployMode
+  ? "Staging deployment configuration validated (API + token issuer)."
+  : "Staging configuration structure validated. D1 placeholder is permitted only for static CI checks.");

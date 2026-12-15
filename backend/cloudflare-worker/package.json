@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "validate:staging:static": "node scripts/validate-staging-config.mjs",
+    "validate:staging:deploy": "node scripts/validate-staging-config.mjs --for-deploy",
+    "deploy:staging": "npm run validate:staging:deploy && npx wrangler deploy --config wrangler.staging.toml",
+    "deploy:staging:issuer": "npm run validate:staging:deploy && npm --prefix token-issuer run deploy:staging"
   }
 }
