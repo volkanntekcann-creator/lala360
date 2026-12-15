@@ -59,7 +59,7 @@ jobs:
           node-version: "22"
 
       - name: Test Cloudflare Worker
-        run: node --test backend/cloudflare-worker/test/worker.test.js
+        run: npm test --prefix backend/cloudflare-worker
 
       - name: Generate Gradle wrapper
         run: gradle wrapper --gradle-version 8.9 --distribution-type bin
