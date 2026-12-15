@@ -1,0 +1,13 @@
+name = "lala360-staging-token-issuer"
+main = "src/index.js"
+compatibility_date = "2026-12-14"
+
+[vars]
+LALA_SESSION_ISSUER = "lala360"
+LALA_SESSION_AUDIENCE = "lala360-api"
+
+[[unsafe.bindings]]
+name = "RATE_LIMITER"
+type = "ratelimit"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
