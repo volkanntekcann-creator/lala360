@@ -42,7 +42,7 @@ def test_manual_memory_crud_and_timestamps():
         "type": "manual",
     })
     assert changed.status_code == 200
-    assert changed.json()["content"].endswith("Güncellendi"}')
+    assert "Güncellendi" in changed.json()["content"]
     assert changed.json()["updated_at"] >= item["updated_at"]
 
     deleted = client.delete(f"/memories/{item['id']}", headers=headers)
