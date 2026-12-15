@@ -40,3 +40,30 @@ Successful responses use `{"data":...,"request_id":"..."}`. Errors use `{"error"
 The Android PR test client stores the JWT session token in its local app preferences and calls the versioned endpoints. Do not distribute this test build publicly. A production release requires a trusted authentication/token-issuance service, rate limits and quotas, abuse monitoring, secure token storage/refresh, and a privacy policy. This PR implements token verification, not a public login or token-issuance service.
 
 D1 is never exposed directly to the Android client. All D1 queries are scoped to the verified subject.
+
+
+## Isolated staging JWT issuer
+
+The PR also contains a separate token-issuer Worker under `token-issuer/`. It is not part of the AI gateway Worker and has its own Wrangler configuration:
+
+- Issuer config: `token-issuer/wrangler.staging.toml`
+- Staging verifier config: `wrangler.staging.toml`
+- Issuer endpoint: `POST /issue`
+- Allowed subjects: exactly `user-a` and `user-b`; the JSON request body is the only accepted identity source.
+- Default token lifetime: 900 seconds. Optional `ttlSeconds` must be a positive safe integer no greater than 86400.
+- Issuer and audience: `lala360` and `lala360-api`, exactly matching the staging verifier configuration.
+- Required controls: server-side `ADMIN_TOKEN`, server-side `LALA_SESSION_SECRET`, and a mandatory IP-keyed Cloudflare rate-limit binding (10 requests per 60 seconds). Missing rate limiting fails closed.
+
+The issuer returns only a signed session token and its metadata. It never returns the HMAC secret. Neither secret belongs in Android, source control, build logs, or client-side configuration. The issuer intentionally has no CORS allowance and accepts no query-string subject.
+
+Before any staging deployment, provision a separate staging D1 database and configure the same randomly generated `LALA_SESSION_SECRET` in both staging Workers. Configure `ADMIN_TOKEN` only on the issuer. Apply a Cloudflare Access policy in front of the issuer hostname as an additional administrative boundary. Use the staging config files explicitly; do not use the production Worker configuration.
+
+Example secret setup (commands are documentation only; they have not been run):
+
+```sh
+npx wrangler secret put LALA_SESSION_SECRET --config wrangler.staging.toml
+npx wrangler secret put LALA_SESSION_SECRET --config token-issuer/wrangler.staging.toml
+npx wrangler secret put ADMIN_TOKEN --config token-issuer/wrangler.staging.toml
+```
+
+The staging token issuer and staging verifier have not been deployed. Unit tests do not constitute live token-issuance, Cloudflare rate-limit, D1, or Android end-to-end verification.
