@@ -243,3 +243,13 @@ test("D1 memory API rejects invalid memory content", async () => {
   const response=await worker.fetch(request("/memories",{method:"POST",headers,body:JSON.stringify({content:" "})}),{LALA_CLIENT_TOKEN:token,DB:fakeD1()});
   assert.equal(response.status,400);
 });
+
+test("D1 memory records are isolated by configured user id", async () => {
+  const DB=fakeD1(), headers={Authorization:`Bearer ${token}`,"Content-Type":"application/json"};
+  const ownerEnv={LALA_CLIENT_TOKEN:token,LALA_MEMORY_USER_ID:"owner",DB};
+  const otherEnv={LALA_CLIENT_TOKEN:token,LALA_MEMORY_USER_ID:"other",DB};
+  const created=await worker.fetch(request("/memories",{method:"POST",headers,body:JSON.stringify({content:"private"})}),ownerEnv);
+  assert.equal(created.status,201);
+  const otherList=await worker.fetch(request("/memories",{headers}),otherEnv);
+  assert.deepEqual(await otherList.json(),[]);
+});
