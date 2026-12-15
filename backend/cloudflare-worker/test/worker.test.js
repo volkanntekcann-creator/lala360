@@ -9,8 +9,8 @@ function fakeD1() {
   return { prepare(sql) {
     let values = [];
     return { bind(...args) { values=args; return this; },
-      async all() { const owner=values[0]; return {results:rows.filter(r=>r.user_id===owner).sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,100).map(r=>({...r}))}; },
-      async first() { const [id,owner]=values; const r=rows.find(x=>x.id===id&&x.user_id===owner); return r?{...r}:null; },
+      async all() { const owner=values[0]; return {results:rows.filter(r=>r.user_id===owner).sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,100).map(r=>({id:r.id,content:r.content,type:r.type,created_at:r.created_at,updated_at:r.updated_at}))}; },
+      async first() { const [id,owner]=values; const r=rows.find(x=>x.id===id&&x.user_id===owner); return r?{id:r.id,content:r.content,type:r.type,created_at:r.created_at,updated_at:r.updated_at}:null; },
       async run() {
         if(sql.startsWith("INSERT")) { const [id,user_id,content,type,created_at,updated_at]=values; rows.push({id,user_id,content,type,created_at,updated_at}); return {meta:{changes:1}}; }
         if(sql.startsWith("UPDATE")) { const [content,type,updated_at,id,owner]=values; const r=rows.find(x=>x.id===id&&x.user_id===owner); if(!r)return {meta:{changes:0}}; Object.assign(r,{content,type,updated_at}); return {meta:{changes:1}}; }
