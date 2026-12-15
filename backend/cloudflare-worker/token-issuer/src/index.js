@@ -92,12 +92,28 @@ export default {
     if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
       return response({ error: "BODY_TOO_LARGE" }, 413);
     }
+    let raw = "";
+    try {
+      const reader = request.body?.getReader();
+      if (!reader) return response({ error: "INVALID_JSON" }, 400);
+      const decoder = new TextDecoder();
+      let totalBytes = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_BODY_BYTES) {
+          await reader.cancel();
+          return response({ error: "BODY_TOO_LARGE" }, 413);
+        }
+        raw += decoder.decode(value, { stream: true });
+      }
+      raw += decoder.decode();
+    } catch {
+      return response({ error: "INVALID_JSON" }, 400);
+    }
     let body;
     try {
-      const raw = await request.text();
-      if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
-        return response({ error: "BODY_TOO_LARGE" }, 413);
-      }
       body = JSON.parse(raw);
     } catch {
       return response({ error: "INVALID_JSON" }, 400);
