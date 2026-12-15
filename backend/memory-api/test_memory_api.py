@@ -67,3 +67,27 @@ def test_validation_and_missing_record():
     headers = {"Authorization":"Bearer test-secret"}
     assert client.post("/memories", headers=headers, json={"content":" "}).status_code == 422
     assert client.delete(f"/memories/{uuid.uuid4()}", headers=headers).status_code == 404
+
+
+
+def test_postgresql_roundtrip_when_configured():
+    import os
+    import pytest
+    from sqlalchemy import create_engine
+
+    database_url = os.getenv("LALA_TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("PostgreSQL integration URL not configured")
+    engine = create_engine(database_url, pool_pre_ping=True)
+    try:
+        Base.metadata.create_all(engine)
+        client = client_for("postgres-ci", engine)
+        headers = {"Authorization": "Bearer test-secret"}
+        created = client.post("/memories", headers=headers, json={"content": "postgres roundtrip"})
+        assert created.status_code == 201
+        memory_id = created.json()["id"]
+        assert client.get("/memories", headers=headers).json()[0]["id"] == memory_id
+        assert client.delete(f"/memories/{memory_id}", headers=headers).status_code == 204
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
