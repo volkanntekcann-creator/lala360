@@ -137,7 +137,7 @@ test("provider errors become a controlled 502 response", async () => {
 test("OPTIONS preflight is answered without invoking AI", async () => {
   const response = await worker.fetch(request("/chat", { method: "OPTIONS" }), {});
   assert.equal(response.status, 204);
-  assert.equal(response.headers.get("Access-Control-Allow-Methods"), "POST, OPTIONS");
+  assert.equal(response.headers.get("Access-Control-Allow-Methods"), "GET, POST, PUT, DELETE, OPTIONS");
 });
 
 test("non-POST chat requests are rejected", async () => {
