@@ -100,7 +100,7 @@ export default {
 
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "lala360-ai-gateway", memory_database_configured: !!env.DB });
+      return json({ ok: true, service: "lala360-ai-gateway" });
     }
     if (!env.LALA_CLIENT_TOKEN ||
         request.headers.get("Authorization") !== `Bearer ${env.LALA_CLIENT_TOKEN}`) {
