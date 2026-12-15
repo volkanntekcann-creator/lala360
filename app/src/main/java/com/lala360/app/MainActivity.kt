@@ -7,6 +7,9 @@ import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import android.content.ActivityNotFoundException
 import android.os.Bundle
+import android.util.Xml
+import org.xmlpull.v1.XmlPullParser
+import java.io.StringReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -124,6 +127,22 @@ class MainActivity : ComponentActivity() {
                     val clearedMessages = listOf(ChatMessage("Sohbet geçmişini temizledik. Buradayım; nasıl yardımcı olayım?", false))
                     messages = clearedMessages
                     store.edit().putString(CHAT, encodeMessages(clearedMessages)).apply()
+                },
+                onImportLegacy = { values ->
+                    val importedMessages = decodeLegacyMessages(values[CHAT].orEmpty())
+                    val importedMemories = decodeLegacyMemories(values[MEMORY].orEmpty())
+                    if (importedMessages.isNotEmpty()) {
+                        messages = importedMessages
+                        store.edit().putString(CHAT, encodeMessages(importedMessages)).apply()
+                    }
+                    memories = importedMemories
+                    gatewayUrl = values[GATEWAY_URL].orEmpty().trim().trimEnd('/')
+                    clientToken = values[CLIENT_TOKEN].orEmpty().trim()
+                    store.edit()
+                        .putString(MEMORY, encodeMemories(importedMemories))
+                        .putString(GATEWAY_URL, gatewayUrl)
+                        .putString(CLIENT_TOKEN, clientToken)
+                        .apply()
                 }
             )
         }
@@ -203,6 +222,37 @@ private fun encodeMemories(items: List<MemoryItem>): String {
     return a.toString()
 }
 
+private fun decodeLegacyMessages(raw: String): List<ChatMessage> = try {
+    val a = JSONArray(raw.ifBlank { "[]" })
+    (0 until a.length()).map { i ->
+        val o = a.getJSONObject(i)
+        ChatMessage(o.optString("text"), o.optBoolean("fromUser"))
+    }
+} catch (_: Exception) { emptyList() }
+
+private fun decodeLegacyMemories(raw: String): List<MemoryItem> = try {
+    val a = JSONArray(raw.ifBlank { "[]" })
+    (0 until a.length()).map { i ->
+        val o = a.getJSONObject(i)
+        MemoryItem(o.optString("title"), o.optString("detail"))
+    }
+} catch (_: Exception) { emptyList() }
+
+private fun parseLegacyPreferencesXml(xml: String): Map<String, String> {
+    val values = mutableMapOf<String, String>()
+    val parser = Xml.newPullParser()
+    parser.setInput(StringReader(xml))
+    var event = parser.eventType
+    while (event != XmlPullParser.END_DOCUMENT) {
+        if (event == XmlPullParser.START_TAG && parser.name == "string") {
+            val key = parser.getAttributeValue(null, "name")
+            if (key != null) values[key] = parser.nextText()
+        }
+        event = parser.next()
+    }
+    return values
+}
+
 private fun localReply(input: String, memories: List<MemoryItem>): String {
     val q = input.lowercase(Locale("tr", "TR"))
     val matches = memories.filter { item ->
@@ -247,7 +297,8 @@ private fun LalaApp(
     onSaveSettings: (String, String) -> Unit,
     onAdd: (MemoryItem) -> Unit,
     onDelete: (MemoryItem) -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onImportLegacy: (Map<String, String>) -> Unit
 ) {
     var tab by remember { mutableStateOf(Tab.Chat) }
     MaterialTheme {
@@ -275,7 +326,7 @@ private fun LalaApp(
                 when (tab) {
                     Tab.Chat -> ChatScreen(messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(), isSending, onSpeak)
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
-                    Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, onSaveSettings)
+                    Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, onSaveSettings, onImportLegacy)
                 }
             }
         }
@@ -471,7 +522,25 @@ private fun MemoryScreen(
 }
 
 @Composable
-private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSave: (String, String) -> Unit) {
+private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSave: (String, String) -> Unit, onImportLegacy: (Map<String, String>) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var importStatus by remember { mutableStateOf("Eski sürüm yedeği henüz aktarılmadı.") }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                val xml = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: throw IllegalStateException("Dosya okunamadı")
+                val values = parseLegacyPreferencesXml(xml)
+                if (values[CHAT].isNullOrBlank() && values[MEMORY].isNullOrBlank()) {
+                    throw IllegalStateException("Bu dosyada Lala360 yedeği bulunamadı")
+                }
+                onImportLegacy(values)
+                importStatus = "Yedek aktarıldı. Sohbet ve hafıza kayıtları yeni uygulamaya alındı."
+            } catch (e: Exception) {
+                importStatus = "Aktarım başarısız: " + (e.message ?: "Dosya okunamadı")
+            }
+        }
+    }
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
     var saved by remember { mutableStateOf(false) }
@@ -483,6 +552,13 @@ private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSa
         Button(onClick = { onSave(url, token); saved = true }, enabled = url.trim().startsWith("https://") && token.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
         if (saved) Text("✓ Bağlantı ayarları kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         else Text("Sunucu adresini ve özel bağlantı anahtarını girip kaydet.", style = MaterialTheme.typography.bodySmall)
+        Divider()
+        Text("0.2.0 verilerini taşı", fontWeight = FontWeight.SemiBold)
+        Text("Eski uygulamadan run-as ile dışarı aktarılan lala360_local_data.xml yedeğini seç. Sohbet, hafıza ve Cloudflare bağlantı ayarları aktarılır.")
+        OutlinedButton(onClick = { importLauncher.launch(arrayOf("text/xml", "application/xml", "text/plain", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
+            Text("0.2.0 yedeğini seç ve aktar")
+        }
+        Text(importStatus, style = MaterialTheme.typography.bodySmall)
         Text("Güvenlik notu: Bu özel test anahtarı APK içinde tamamen gizli değildir. Uygulamayı başkalarıyla paylaşmadan önce kullanıcı bazlı kimlik doğrulama ve kota sistemi kurulmalıdır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
     }
 }
