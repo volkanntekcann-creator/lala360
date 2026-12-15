@@ -67,3 +67,5 @@ npx wrangler secret put ADMIN_TOKEN --config token-issuer/wrangler.staging.toml
 ```
 
 The staging token issuer and staging verifier have not been deployed. Unit tests do not constitute live token-issuance, Cloudflare rate-limit, D1, or Android end-to-end verification.
+
+Cloudflare's Worker Rate Limiting binding is an approximate, per-location limit; it is not a strict global quota and a burst may exceed the configured threshold while counters synchronize. The issuer uses the connecting IP as its key because it is an admin-only endpoint. Keep the high-entropy `ADMIN_TOKEN` and Cloudflare Access policy as the primary access controls; do not treat this rate limit as a substitute for authentication. The namespace ID is isolated for this issuer and must remain unique within the Cloudflare account.
