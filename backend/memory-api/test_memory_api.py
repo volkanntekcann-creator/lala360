@@ -7,8 +7,8 @@ from sqlalchemy.pool import StaticPool
 from app.main import Base, create_app
 
 
-def client_for(user="volkan"):
-    engine = create_engine(
+def client_for(user="volkan", engine=None):
+    engine = engine or create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
@@ -51,8 +51,10 @@ def test_manual_memory_crud_and_timestamps():
 
 
 def test_auth_and_user_isolation():
-    owner = client_for("owner")
-    outsider = client_for("outsider")
+    shared_engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(shared_engine)
+    owner = client_for("owner", shared_engine)
+    outsider = client_for("outsider", shared_engine)
     created = owner.post("/memories", headers={"Authorization":"Bearer test-secret"},
                          json={"content":"private note"})
     assert created.status_code == 201
