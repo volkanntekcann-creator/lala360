@@ -11,10 +11,11 @@ All `/v1/chat` and `/v1/memories` requests require:
 The Worker accepts only HS256-signed JWTs. It verifies the signature with the server-only `LALA_SESSION_SECRET` (minimum 32 characters), then validates:
 
 - `sub`: non-empty authenticated user identifier
-- `exp`: required numeric expiration in the future
+- `iat`: required numeric issue time (no more than 60 seconds in the future)
+- `exp`: required numeric expiration in the future; token lifetime may not exceed 24 hours
 - `nbf`: checked when present
-- `iss`: must match `LALA_SESSION_ISSUER` when configured
-- `aud`: must contain or equal `LALA_SESSION_AUDIENCE` when configured
+- `iss`: required exact match for `LALA_SESSION_ISSUER`
+- `aud`: required exact match or containing value for `LALA_SESSION_AUDIENCE`
 
 The verified `sub` is the sole D1 `user_id`. The Worker never reads an identity from a request body, query string, or user-controlled header. All memory SELECT, INSERT, UPDATE, and DELETE statements bind that verified identity. A record owned by another subject is indistinguishable from a missing record.
 
