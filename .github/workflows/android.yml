@@ -53,6 +53,17 @@ jobs:
           keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA256:"
 
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test FastAPI memory service
+        working-directory: backend/memory-api
+        run: |
+          python -m pip install -r requirements.txt
+          pytest -q
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
