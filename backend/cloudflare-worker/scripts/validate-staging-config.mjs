@@ -10,6 +10,13 @@ function valueOf(source, key) {
   return match?.[1] ?? null;
 }
 
+function sectionValue(source, section, key) {
+  const escaped = section.replaceAll("[", "\\\\[").replaceAll("]", "\\\\]");
+  const match = source.match(new RegExp("^" + escaped + "\\s*\\n([\\s\\S]*?)(?=^\\s*\\[|\\s*$)", "m"));
+  if (!match) return null;
+  return valueOf(match[1], key);
+}
+
 function requireValue(actual, expected, label) {
   if (actual !== expected) {
     throw new Error(label + ": expected " + JSON.stringify(expected) + ", got " + JSON.stringify(actual));
@@ -29,10 +36,11 @@ const [api, productionApi, issuer] = await Promise.all([
 requireValue(valueOf(productionApi, "name"), "lala360", "Existing API Worker name");
 requireValue(valueOf(api, "name"), "lala360-staging", "API staging Worker name");
 requireValue(valueOf(api, "main"), "src/index.js", "API staging entrypoint");
-requireValue(valueOf(api, "database_name"), "lala360-memory-staging", "Staging D1 database name");
-requireValue(valueOf(api, "migrations_dir"), "migrations", "Staging D1 migrations directory");
+requireValue(sectionValue(api, "[[d1_databases]]", "binding"), "DB", "API staging D1 binding");
+requireValue(sectionValue(api, "[[d1_databases]]", "database_name"), "lala360-memory-staging", "Staging D1 database name");
+requireValue(sectionValue(api, "[[d1_databases]]", "migrations_dir"), "migrations", "Staging D1 migrations directory");
 
-const databaseId = valueOf(api, "database_id");
+const databaseId = sectionValue(api, "[[d1_databases]]", "database_id");
 const placeholder = "REPLACE_WITH_STAGING_D1_DATABASE_ID";
 if (deployMode) {
   if (!databaseId || databaseId === placeholder || !/^[a-f0-9]{32}$/i.test(databaseId)) {
@@ -50,13 +58,13 @@ try {
 } catch (error) {
   if (error.code !== "ENOENT") throw error;
 }
-if (/^\s*\[\[d1_databases\]\]/m.test(issuer)) {
+if (/^\\s*\\[\\[d1_databases\\]\\]/m.test(issuer)) {
   throw new Error("Token issuer must not bind the API Worker's D1 database.");
 }
-if (!/^\s*\[\[ratelimits\]\]/m.test(issuer)) {
-  throw new Error("Token issuer staging config must declare its own rate-limit binding.");
-}
-requireValue(valueOf(issuer, "namespace_id"), "360012026", "Token issuer rate-limit namespace");
+requireValue(sectionValue(issuer, "[[ratelimits]]", "name"), "RATE_LIMITER", "Token issuer rate-limit binding name");
+requireValue(sectionValue(issuer, "[[ratelimits]]", "namespace_id"), "360012026", "Token issuer rate-limit namespace");
+requireValue(sectionValue(issuer, "[ratelimits.simple]", "limit"), "10", "Token issuer rate-limit request limit");
+requireValue(sectionValue(issuer, "[ratelimits.simple]", "period"), "60", "Token issuer rate-limit period");
 
 console.log(deployMode
   ? "Staging deployment configuration validated (API + token issuer)."
