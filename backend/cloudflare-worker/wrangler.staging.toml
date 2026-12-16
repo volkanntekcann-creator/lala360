@@ -8,7 +8,7 @@ binding = "AI"
 [[d1_databases]]
 binding = "DB"
 database_name = "lala360-memory-staging"
-database_id = "REPLACE_WITH_STAGING_D1_DATABASE_ID"
+database_id = "26305032-dcaf-45d0-9039-fab9081d4d72"
 migrations_dir = "migrations"
 
 [vars]
