@@ -10,17 +10,17 @@ Bu dal `staging` üzerinden açılmıştır. Staging'de Cloudflare Worker + D1 t
 
 | Rol | Model | Not |
 |---|---|---|
-| Türkçe embedding başlangıcı | `BILGEM-AI/Bilge-embedding-1B` | Türkçe odaklı; özel model kodu ve Bilge Community License koşulları var |
-| Çok dilli embedding | `BAAI/bge-m3` | Dense, sparse ve multi-vector retrieval seçenekleri; MIT |
-| Alternatif embedding | `Qwen/Qwen3-Embedding-0.6B` | Instruction-aware, 0.6B; Apache 2.0 |
+| Türkçe embedding başlangıcı | `BILGEM-AI/Bilge-embedding-1B` | TR-TEB retrieval 60.86; 1.3B parametre, 2048 boyut; özel kod/lisans koşulları var |
+| Çok dilli embedding | `BAAI/bge-m3` | TR-TEB retrieval 59.30; dense, sparse ve multi-vector; MIT |
+| Alternatif embedding | `Qwen/Qwen3-Embedding-0.6B` | TR-TEB retrieval 50.81; instruction-aware, Apache 2.0 |
 | Reranker | `Qwen/Qwen3-Reranker-0.6B` | Cross-encoder; Apache 2.0 |
-| Yalnızca teknik kıyas | `jinaai/jina-embeddings-v5-text-small` | CC BY-NC 4.0; ayrı ticari izin olmadan üretim kullanımına alınmayacak |
+| Yalnızca teknik kıyas | `jinaai/jina-embeddings-v5-text-small` | TR-TEB retrieval 60.01; CC BY-NC 4.0, ticari kullanım için ayrıca izin gerekir |
 
-Model kartlarının benchmark sonuçları yalnızca ön bilgidir. Lala360 kararı bu laboratuvarın Türkçe senaryolarındaki gerçek sonuçlarla verilir.
+TR-TEB skorları yayımlanmış genel retrieval sonuçlarıdır; Lala360'ın kişisel hafıza performansı değildir. Bu değerler başlangıç hipotezini belirler, model seçimini yapmaz. Lala360 kararı bu laboratuvarın Türkçe senaryolarındaki gerçek sonuçlarla verilir.
 
 ## Bilge modeli: erişim ve güvenlik
 
-Bilge-embedding-1B model kartı Sentence Transformers kullanımını ve `trust_remote_code=True` gereksinimini belirtiyor. Hugging Face model dosyalarına erişmek için Bilge Community License, kabul edilebilir kullanım şartları ve marka politikasının kabul edilmesi gerekiyor. Lisansın ek şartları üretim öncesinde ayrıca incelenmelidir.
+Bilge-embedding-1B model kartı Sentence Transformers kullanımını ve `trust_remote_code=True` gereksinimini belirtiyor. Retrieval sorgularında `encode_query`, hafıza kayıtlarında `encode_document` kullanılmalı; modelin kayıtlı Türkçe query yönergesi sorgu tarafına otomatik uygulanır. İki tarafta da aynı prompt yaklaşımını korumak zorunludur. Model 2048 boyutlu embedding üretir ve Matryoshka boyut küçültmeyi desteklemez. Hugging Face model dosyalarına erişmek için Bilge Community License, kabul edilebilir kullanım şartları ve marka politikasının kabul edilmesi gerekiyor. Lisansın ek şartları üretim öncesinde ayrıca incelenmelidir.
 
 Özel model kodu çalıştırmak bir tedarik zinciri riskidir. `--trust-remote-code` yalnızca resmi model deposundaki kod gözden geçirildikten sonra açılmalıdır. Hugging Face token'ını GitHub'a, kaynak dosyalarına veya komut satırı geçmişine yazma; çalışma ortamının gizli değişkenlerinde tut.
 
