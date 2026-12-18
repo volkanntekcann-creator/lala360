@@ -1,55 +1,66 @@
 # Türkçe Akıllı Hafıza Laboratuvarı
 
-Bu klasör, Lala360'ın mevcut hafıza akışını değiştirmeden Türkçe retrieval modellerini ölçmek için bağımsız benchmark başlangıcıdır. İlk temel veri kümesi sentetiktir; gerçek kullanıcı verisi içermez.
+Bu klasör, Lala360'ın mevcut hafıza akışını değiştirmeden Türkçe retrieval modellerini ölçmek için bağımsız benchmark katmanıdır. İlk veri kümesi sentetiktir; gerçek kullanıcı verisi içermez.
 
-## Depo ve mimari bağlamı
+## Mevcut mimari sınırı
 
-Bu çalışma dalı `staging` üzerinden açılmıştır. Staging şu anda Cloudflare Worker + D1 ile kullanıcı bazlı hafıza CRUD uç noktalarına sahiptir. Chat isteği ise Android istemcisinden en fazla 20 hafıza kaydını doğrudan alır; Worker tarafında embedding tabanlı retrieval veya reranker yoktur. Bu laboratuvar, mevcut API'yi değiştirmeden retrieval değerlendirmesi yapar.
+Bu dal `staging` üzerinden açılmıştır. Staging'de Cloudflare Worker + D1 tabanlı hafıza CRUD uç noktaları vardır. Sohbet isteğinde Android istemcisi en fazla 20 hafıza kaydını gönderir; Worker tarafında embedding tabanlı retrieval veya reranker bulunmaz. Bu laboratuvar mevcut API'yi, D1 şemasını, Android uygulamasını veya canlı dağıtımı değiştirmez.
 
-## İlk model adayları
+## Model adayları
 
-| Rol | Aday | Gerekçe |
+| Rol | Model | Not |
 |---|---|---|
-| Türkçe embedding başlangıcı | `BILGEM-AI/Bilge-embedding-1B` | Türkçe odaklı; TR-TEB retrieval görevinde güçlü yayımlanmış sonuç |
-| Multilingual embedding | `BAAI/bge-m3` | Çok dilli, retrieval odaklı kıyas adayı |
-| Embedding alternatifi | `Qwen/Qwen3-Embedding-0.6B` | Instruction-aware, 0.6B parametreli çok dilli kıyas modeli |\n| Hafif kıyas modeli | `jinaai/jina-embeddings-v5-text-small` | Teknik kıyas; CC BY-NC 4.0 nedeniyle ticari kullanım için uygun değil |
-| Reranker | `Qwen/Qwen3-Reranker-0.6B` | Embedding sonrası adayları yeniden sıralamak için bağımsız cross-encoder |
+| Türkçe embedding başlangıcı | `BILGEM-AI/Bilge-embedding-1B` | Türkçe odaklı; özel model kodu ve Bilge Community License koşulları var |
+| Çok dilli embedding | `BAAI/bge-m3` | Dense, sparse ve multi-vector retrieval seçenekleri; MIT |
+| Alternatif embedding | `Qwen/Qwen3-Embedding-0.6B` | Instruction-aware, 0.6B; Apache 2.0 |
+| Reranker | `Qwen/Qwen3-Reranker-0.6B` | Cross-encoder; Apache 2.0 |
+| Yalnızca teknik kıyas | `jinaai/jina-embeddings-v5-text-small` | CC BY-NC 4.0; ayrı ticari izin olmadan üretim kullanımına alınmayacak |
 
-Model kartlarının benchmark sonuçları yalnızca ön bilgi kabul edilir. Lala360 kararı bu veri kümesindeki gerçek ölçümlerle verilir.
+Model kartlarının benchmark sonuçları yalnızca ön bilgidir. Lala360 kararı bu laboratuvarın Türkçe senaryolarındaki gerçek sonuçlarla verilir.
 
-## Bilge-embedding-1B için uygulama notları
+## Bilge modeli: erişim ve güvenlik
 
-- Hugging Face model kartına göre model 1.3B parametre ve 2048 boyutlu embedding üretir.
-- Model özel modelleme kodu kullandığı için `trust_remote_code=True` gerektirir.
-- Model erişimi Bilge Community License koşullarının kabulünü gerektirir.
-- Model kartında BF16 için 4 GB minimum, 8 GB önerilen GPU belleği belirtilir.\n- Hugging Face model erişimi için Bilge Community License şartlarının kabul edilmesi gerekir; lisans ve marka/atıf koşulları ürünleştirmeden önce ayrıca incelenmelidir.
-- Modelin instruction/prompt kullanımını, sorgu ve belge tarafında tutarlı uygulamak gerekir.
-- 8192 token sınırı vardır; model kartı contrastive eğitimde 2048 token kullanıldığını belirtir.
-- Hugging Face Inference Providers üzerinde hazır dağıtılmış bir endpoint bulunmayabilir. Bu nedenle ilk gerçek ölçüm için erişimi kabul edilmiş bir GPU çalışma ortamı gerekir.
+Bilge-embedding-1B model kartı Sentence Transformers kullanımını ve `trust_remote_code=True` gereksinimini belirtiyor. Hugging Face model dosyalarına erişmek için Bilge Community License, kabul edilebilir kullanım şartları ve marka politikasının kabul edilmesi gerekiyor. Lisansın ek şartları üretim öncesinde ayrıca incelenmelidir.
 
-## Ölçüm
+Özel model kodu çalıştırmak bir tedarik zinciri riskidir. `--trust-remote-code` yalnızca resmi model deposundaki kod gözden geçirildikten sonra açılmalıdır. Hugging Face token'ını GitHub'a, kaynak dosyalarına veya komut satırı geçmişine yazma; çalışma ortamının gizli değişkenlerinde tut.
 
-`dataset.tr.json` içindeki her retrieval case için modelin sıralı `ranked_memory_ids` çıktısını üret. Ardından:
+## Kurulum ve çalıştırma
+
+Python 3.10+ önerilir. Bilge 1.3B model için GPU kullanımı tercih edilir; CPU modu yalnızca küçük ölçekli deneme içindir.
 
 ```sh
-node backend/memory-lab/evaluate.mjs --results results.json --k 5
+pip install -r backend/memory-lab/requirements.txt
+
+python backend/memory-lab/run_embedding_benchmark.py \
+  --model BILGEM-AI/Bilge-embedding-1B \
+  --trust-remote-code --top-k 10
+
+node backend/memory-lab/evaluate.mjs \
+  --results backend/memory-lab/results/bilgem-ai-bilge-embedding-1b.json --k 5
+
+python backend/memory-lab/run_reranker.py \
+  --candidates backend/memory-lab/results/bilgem-ai-bilge-embedding-1b.json --top-k 5
+
+node backend/memory-lab/evaluate.mjs \
+  --results backend/memory-lab/results/qwen-qwen3-reranker-0.6b-reranked.json --k 5
 ```
 
-Beklenen sonuç dosyası:
+Embedding çalıştırıcısı her sorgu için sıralı adayları ve model/cihaz/gecikme metaverisini üretir. Reranker, embedding'in getirdiği adayları kişisel hafıza talimatıyla yeniden sıralar. Değerlendirici Recall@K, MRR ve nDCG@K hesaplar.
 
-```json
-{
-  "R001": ["M001", "M005", "M002"],
-  "R002": ["M014", "M002", "M006"]
-}
-```
+Diğer embedding modellerini denemek için `--model` değerini değiştir. Bilge dışındaki modellerde `--trust-remote-code` parametresini kullanma; modelin resmi dokümantasyonu özellikle gerektirmedikçe kapalı tut.
 
-Embedding çalıştırıcısı modelin sıraladığı adayları üretir; reranker çalıştırıcısı aynı aday kümesini kişisel hafıza talimatıyla yeniden sıralar. Değerlendirici Recall@K, MRR ve nDCG@K hesaplar. Model, embedding boyutu, quantization, donanım, batch size, gecikme ve çalışma maliyetini ayrıca sonuç raporuna kaydet.
+## Değerlendirme protokolü
+
+- Her model aynı veri kümesini, aynı aday sayısını ve aynı metrik tanımlarını kullanır.
+- Embedding sonuçları ile reranker sonuçları ayrı raporlanır.
+- Model adı/sürümü, embedding boyutu, quantization, donanım, batch size, sorgu gecikmesi ve tahmini çalışma maliyeti kaydedilir.
+- 17 örnek yalnızca ilk smoke-test kümesidir; model seçimi için yeterli değildir. Gerçek karar öncesinde farklı ifade biçimleri, yazım hataları, ekler, zamansal değişiklikler, benzer kişiler ve alakasız anılar içeren daha geniş, insan tarafından etiketlenmiş bir test kümesi hazırlanmalıdır.
+- Reranker'ın başarısı yalnızca doğru anı ilk sıraya taşımasıyla değil, ilk retrieval aşamasının kaçırdığı anıları geri getiremeyeceği gerçeğiyle birlikte değerlendirilir.
 
 ## Güncelleme ve silme
 
-`mutation_scenarios` bölümü retrieval skorundan ayrı bir doğruluk kapısıdır. Güncellenen kayıtta eski sürüm sonuçlara girmemeli; silinen kaydın kimliği retrieval indeksinden ve cevaplama bağlamından çıkarılmalıdır. Soft-delete tek başına yeterli değildir: silinen metin embedding cache, reranker cache, sohbet bağlamı ve loglarda tekrar kullanılmamalıdır.
+`dataset.tr.json` içindeki mutation senaryoları retrieval skorundan ayrı bir doğruluk kapısıdır. Güncellemede eski sürüm aktif arama sonuçlarından çıkmalı; silmede kayıt yalnızca görünmez yapılmamalı, retrieval indeksinden, embedding/reranker cache'lerinden ve cevaplama bağlamından da çıkarılmalıdır. Sohbet geçmişinde silinmiş bilginin bulunması ayrı bir veri yaşam döngüsü problemidir ve ayrıca test edilmelidir.
 
-## Güvenlik ve entegrasyon sınırı
+## Entegrasyon sınırı
 
-Bu dal yalnızca benchmark dosyalarını ekler. Staging Worker, D1 şeması, Android uygulaması veya canlı dağıtım değiştirilmez. Model entegrasyonu ancak benchmark sonuçları, lisans koşulları, veri silme semantiği ve gecikme/maliyet eşiği doğrulandıktan sonra ayrı bir PR ile yapılmalıdır.
+Bu dal yalnızca laboratuvar dosyalarını içerir. Staging Worker, D1 şeması, Android uygulaması ve production değişmez. Model entegrasyonu ancak benchmark sonuçları, lisans koşulları, silme semantiği ve gecikme/maliyet eşikleri doğrulandıktan sonra ayrı bir PR ile önerilecektir.
