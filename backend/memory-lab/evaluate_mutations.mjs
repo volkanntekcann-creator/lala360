@@ -26,6 +26,12 @@ const cases = scenarios.map(scenario => {
   if (!observed || !Array.isArray(observed.retrieved_memory_ids) || typeof observed.answer !== "string") {
     throw new Error(scenario.id + " must contain retrieved_memory_ids[] and answer string.");
   }
+  if (observed.retrieved_memory_ids.some(id => typeof id !== "string")) {
+    throw new Error(scenario.id + " retrieved_memory_ids must contain only strings.");
+  }
+  if (new Set(observed.retrieved_memory_ids).size !== observed.retrieved_memory_ids.length) {
+    throw new Error(scenario.id + " contains duplicate retrieved memory IDs.");
+  }
   const retrieved = new Set(observed.retrieved_memory_ids);
   const missingRequired = (scenario.must_retrieve || []).filter(id => !retrieved.has(id));
   const leakedIds = (scenario.must_not_retrieve || []).filter(id => retrieved.has(id));
