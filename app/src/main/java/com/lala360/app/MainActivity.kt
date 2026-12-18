@@ -160,16 +160,21 @@ class MainActivity : ComponentActivity() {
                 onDelete = { item ->
                     lifecycleScope.launch {
                         memoryStatus = "Hafızadan siliniyor…"
+                        // Persist the context boundary BEFORE the remote delete. If the app closes after
+                        // the server deletes the note but before its response arrives, old chat turns
+                        // must still never be re-sent on the next launch.
+                        chatContextStartIndex = messages.size
+                        if (!store.edit().putInt(CHAT_CONTEXT_START_INDEX, chatContextStartIndex).commit()) {
+                            memoryStatus = "Güvenli sohbet sınırı kaydedilemedi; silme işlemi başlatılmadı."
+                            return@launch
+                        }
                         try {
                             withContext(Dispatchers.IO) { deleteRemoteMemory(memoryApiUrl, memoryApiToken, item.id) }
                             memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, memoryApiToken) }
-                            // The deleted fact may still exist in old chat turns. Keep the visible transcript,
-                            // but establish a context boundary so pre-deletion turns are never sent to the AI again.
-                            chatContextStartIndex = messages.size
-                            store.edit().putInt(CHAT_CONTEXT_START_INDEX, chatContextStartIndex).apply()
                             memoryStatus = "Not silindi. Önceki sohbet mesajları yeni AI isteklerine aktarılmayacak."
                         } catch (e: Exception) {
-                            memoryStatus = "Silme başarısız: " + (e.message ?: "Sunucu hatası")
+                            memoryStatus = "Silme başarısız: " + (e.message ?: "Sunucu hatası") +
+                                ". Önceki sohbet bağlamı güvenlik için aktarılmayacak; kaydı yeniden silmeyi dene."
                         }
                     }
                 },
