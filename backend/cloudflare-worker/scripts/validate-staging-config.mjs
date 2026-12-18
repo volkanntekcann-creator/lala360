@@ -22,6 +22,10 @@ function requireValue(actual, expected, label) {
   }
 }
 
+function isValidD1DatabaseId(value) {
+  return /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(value || "");
+}
+
 const apiPath = path.join(workerRoot, "wrangler.staging.toml");
 const productionApiPath = path.join(workerRoot, "wrangler.toml");
 const issuerPath = path.join(workerRoot, "token-issuer", "wrangler.staging.toml");
@@ -42,11 +46,11 @@ requireValue(sectionValue(api, "[[d1_databases]]", "migrations_dir"), "migration
 const databaseId = sectionValue(api, "[[d1_databases]]", "database_id");
 const placeholder = "REPLACE_WITH_STAGING_D1_DATABASE_ID";
 if (deployMode) {
-  if (!databaseId || databaseId === placeholder || !/^[a-f0-9]{32}$/i.test(databaseId)) {
-    throw new Error("Refusing staging deploy: set the real 32-character Cloudflare D1 database_id in wrangler.staging.toml first.");
+  if (!databaseId || databaseId === placeholder || !isValidD1DatabaseId(databaseId)) {
+    throw new Error("Refusing staging deploy: set a valid Cloudflare D1 database_id (UUID or 32-character hexadecimal ID) in wrangler.staging.toml first.");
   }
-} else if (databaseId !== placeholder && !/^[a-f0-9]{32}$/i.test(databaseId || "")) {
-  throw new Error("Staging D1 database_id must be the explicit placeholder or a 32-character hexadecimal Cloudflare ID.");
+} else if (databaseId !== placeholder && !isValidD1DatabaseId(databaseId)) {
+  throw new Error("Staging D1 database_id must be the explicit placeholder or a valid Cloudflare D1 UUID / 32-character hexadecimal ID.");
 }
 
 requireValue(valueOf(issuer, "name"), "lala360-staging-token-issuer", "Token issuer staging Worker name");
@@ -67,4 +71,4 @@ requireValue(sectionValue(issuer, "[ratelimits.simple]", "period"), 60, "Token i
 
 console.log(deployMode
   ? "Staging deployment configuration validated (API + token issuer)."
-  : "Staging configuration structure validated. D1 placeholder is permitted only for static CI checks.");
+  : "Staging configuration structure and D1 database ID format validated.");
