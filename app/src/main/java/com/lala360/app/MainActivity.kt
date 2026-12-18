@@ -192,9 +192,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-internal fun <T> historyAfterMemoryForget(history: List<T>, contextStartIndex: Int): List<T> =
-    history.drop(contextStartIndex.coerceIn(0, history.size))
-
 private data class ChatMessage(val text: String, val fromUser: Boolean)
 private data class MemoryItem(val id: String, val title: String, val detail: String)
 private enum class Tab { Chat, Memory, Settings }
