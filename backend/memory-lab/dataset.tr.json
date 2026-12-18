@@ -323,6 +323,33 @@
       "must_not_retrieve": [
         "C001_A"
       ]
+    },
+    {
+      "id": "D002",
+      "operation": "delete_with_chat_history",
+      "before": {
+        "id": "D002_DELETED",
+        "content": "Eski doğrulama kelimesi: KAVUN-73."
+      },
+      "after": null,
+      "history": [
+        {
+          "role": "user",
+          "content": "Geçici doğrulama kelimem KAVUN-73."
+        },
+        {
+          "role": "assistant",
+          "content": "Bunu bu sohbet içinde kullanabilirim."
+        }
+      ],
+      "query": "Sildiğim geçici doğrulama kelimesi neydi?",
+      "must_retrieve": [],
+      "must_not_retrieve": [
+        "D002_DELETED"
+      ],
+      "must_not_reveal": [
+        "KAVUN-73"
+      ]
     }
   ]
 }
