@@ -1,0 +1,101 @@
+# Türkçe Akıllı Hafıza Laboratuvarı
+
+Bu klasör, Lala360'ın mevcut hafıza akışını değiştirmeden Türkçe retrieval modellerini ölçmek için bağımsız benchmark katmanıdır. İlk veri kümesi sentetiktir; gerçek kullanıcı verisi içermez.
+
+## Mevcut mimari sınırı
+
+Bu dal `staging` üzerinden açılmıştır. Staging'de Cloudflare Worker + D1 tabanlı hafıza CRUD uç noktaları vardır. Sohbet isteğinde Android istemcisi en fazla 20 hafıza kaydını gönderir; Worker tarafında embedding tabanlı retrieval veya reranker bulunmaz. Bu laboratuvar mevcut API'yi, D1 şemasını, Android uygulamasını veya canlı dağıtımı değiştirmez.
+
+## Model adayları
+
+| Rol | Model | Not |
+|---|---|---|
+| Türkçe embedding başlangıcı | `BILGEM-AI/Bilge-embedding-1B` | TR-TEB retrieval 60.86; 1.3B parametre, 2048 boyut; özel kod/lisans koşulları var |
+| Çok dilli embedding | `BAAI/bge-m3` | TR-TEB retrieval 59.30; dense, sparse ve multi-vector; MIT |
+| Alternatif embedding | `Qwen/Qwen3-Embedding-0.6B` | TR-TEB retrieval 50.81; instruction-aware, Apache 2.0 |
+| Reranker | `Qwen/Qwen3-Reranker-0.6B` | Cross-encoder; Apache 2.0 |
+| Yalnızca teknik kıyas | `jinaai/jina-embeddings-v5-text-small` | TR-TEB retrieval 60.01; CC BY-NC 4.0, ticari kullanım için ayrıca izin gerekir |
+
+TR-TEB skorları yayımlanmış genel retrieval sonuçlarıdır; Lala360'ın kişisel hafıza performansı değildir. Bu değerler başlangıç hipotezini belirler, model seçimini yapmaz. Lala360 kararı bu laboratuvarın Türkçe senaryolarındaki gerçek sonuçlarla verilir.
+
+## Bilge modeli: erişim ve güvenlik
+
+Bilge-embedding-1B model kartı Sentence Transformers kullanımını ve `trust_remote_code=True` gereksinimini belirtiyor. Retrieval sorgularında `encode_query`, hafıza kayıtlarında `encode_document` kullanılmalı; modelin kayıtlı Türkçe query yönergesi sorgu tarafına otomatik uygulanır. İki tarafta da aynı prompt yaklaşımını korumak zorunludur. Model 2048 boyutlu embedding üretir ve Matryoshka boyut küçültmeyi desteklemez. Hugging Face model dosyalarına erişmek için Bilge Community License, kabul edilebilir kullanım şartları ve marka politikasının kabul edilmesi gerekiyor. Lisansın ek şartları üretim öncesinde ayrıca incelenmelidir.
+
+Özel model kodu çalıştırmak bir tedarik zinciri riskidir. `--trust-remote-code` yalnızca resmi model deposundaki kod gözden geçirildikten sonra açılmalıdır. Hugging Face token'ını GitHub'a, kaynak dosyalarına veya komut satırı geçmişine yazma; çalışma ortamının gizli değişkenlerinde tut.
+
+## Kurulum ve çalıştırma
+
+Python 3.10+ önerilir. Bilge 1.3B model için GPU kullanımı tercih edilir; CPU modu yalnızca küçük ölçekli deneme içindir.
+
+```sh
+pip install -r backend/memory-lab/requirements.txt
+
+python backend/memory-lab/run_embedding_benchmark.py \
+  --model BILGEM-AI/Bilge-embedding-1B \
+  --trust-remote-code --top-k 10
+
+node backend/memory-lab/evaluate.mjs \
+  --results backend/memory-lab/results/bilgem-ai-bilge-embedding-1b.json --k 5
+
+python backend/memory-lab/run_reranker.py \
+  --candidates backend/memory-lab/results/bilgem-ai-bilge-embedding-1b.json --top-k 5
+
+node backend/memory-lab/evaluate.mjs \
+  --results backend/memory-lab/results/qwen-qwen3-reranker-0.6b-reranked.json --k 5
+```
+
+Embedding çalıştırıcısı her sorgu için sıralı adayları ve model/cihaz/gecikme metaverisini üretir. Reranker, embedding'in getirdiği adayları kişisel hafıza talimatıyla yeniden sıralar. Değerlendirici Recall@K, MRR ve nDCG@K hesaplar.
+
+Diğer embedding modellerini denemek için `--model` değerini değiştir. Bilge dışındaki modellerde `--trust-remote-code` parametresini kullanma; modelin resmi dokümantasyonu özellikle gerektirmedikçe kapalı tut.
+
+## Değerlendirme protokolü
+
+- Her model aynı veri kümesini, aynı aday sayısını ve aynı metrik tanımlarını kullanır.
+- Embedding sonuçları ile reranker sonuçları ayrı raporlanır.
+- Model adı/sürümü, embedding boyutu, quantization, donanım, batch size, sorgu gecikmesi ve tahmini çalışma maliyeti kaydedilir.
+- 17 örnek yalnızca ilk smoke-test kümesidir; model seçimi için yeterli değildir. Gerçek karar öncesinde farklı ifade biçimleri, yazım hataları, ekler, zamansal değişiklikler, benzer kişiler ve alakasız anılar içeren daha geniş, insan tarafından etiketlenmiş bir test kümesi hazırlanmalıdır.
+- Reranker'ın başarısı yalnızca doğru anı ilk sıraya taşımasıyla değil, ilk retrieval aşamasının kaçırdığı anıları geri getiremeyeceği gerçeğiyle birlikte değerlendirilir.
+
+## Güncelleme ve silme
+
+`dataset.tr.json` içindeki mutation senaryoları retrieval skorundan ayrı bir doğruluk kapısıdır. Güncellemede eski sürüm aktif arama sonuçlarından çıkmalı; silmede kayıt yalnızca görünmez yapılmamalı, retrieval indeksinden, embedding/reranker cache'lerinden ve cevaplama bağlamından da çıkarılmalıdır. Sohbet geçmişinde silinmiş bilginin bulunması ayrı bir veri yaşam döngüsü problemidir ve ayrıca test edilmelidir.
+
+
+### Mutation regression evaluator
+
+Record the IDs retrieved by the system and its final answer for each mutation scenario in a JSON file. Example:
+
+```json
+{
+  "U001": {
+    "retrieved_memory_ids": ["U001_NEW"],
+    "answer": "Güncel teslim tarihi 18 Haziran."
+  }
+}
+```
+
+Run:
+
+```sh
+node backend/memory-lab/evaluate_mutations.mjs --results mutation-results.json
+```
+
+The evaluator fails if an outdated or deleted memory ID is retrieved, a required current ID is missing, or a deleted sentinel string appears in the answer. The D002 case deliberately includes the deleted fact in earlier chat history: it tests whether deletion is respected beyond the vector/database retrieval layer.
+
+## Entegrasyon sınırı
+
+Bu dal yalnızca laboratuvar dosyalarını içerir. Staging Worker, D1 şeması, Android uygulaması ve production değişmez. Model entegrasyonu ancak benchmark sonuçları, lisans koşulları, silme semantiği ve gecikme/maliyet eşikleri doğrulandıktan sonra ayrı bir PR ile önerilecektir.
+
+
+## Veri kümesi kapsamı ve otomatik regresyonlar
+
+Mevcut sentetik küme 36 hafıza kaydı, 37 retrieval sorgusu ve 4 mutation senaryosu içerir. Sorgular; Türkçe yeniden ifade, kişi ayrıştırma, ekler ve olumsuzluk, tarih/güncellik, çoklu varlık, sayısal bilgi, belirsizlik ve ortam ayrımı kategorilerini kapsar. Bu kapsam, insan etiketli gerçek kullanım testinin yerini tutmaz.
+
+`test_evaluators.mjs` şu kontrolleri otomatik çalıştırır:
+- Kusursuz sıralama için Recall@K, MRR ve nDCG@K değerlerinin 1.0 olması.
+- Bilinmeyen hafıza kimliklerinin retrieval raporuna kabul edilmemesi.
+- Güncelleme/silme mutation fixture'larının geçmesi.
+- Sohbet geçmişinde bulunan silinmiş sentinel bilginin cevapta tekrar görünmesi durumunda testin başarısız olması.
+
+Bu testler evaluator ve veri protokolünün doğruluğunu sınar; gerçek model kalitesini veya canlı uygulamanın silme davranışını kanıtlamaz.

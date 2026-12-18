@@ -4,7 +4,7 @@ on:
   push:
     branches: [ "main", "feature/**" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "staging", "main" ]
   workflow_dispatch:
 
 concurrency:
@@ -65,6 +65,9 @@ jobs:
 
       - name: Generate Gradle wrapper
         run: gradle wrapper --gradle-version 8.9 --distribution-type bin
+
+      - name: Run Android unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
 
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
