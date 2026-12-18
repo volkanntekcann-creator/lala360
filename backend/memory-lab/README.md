@@ -22,7 +22,7 @@ Model kartlarının benchmark sonuçları yalnızca ön bilgi kabul edilir. Lala
 - Hugging Face model kartına göre model 1.3B parametre ve 2048 boyutlu embedding üretir.
 - Model özel modelleme kodu kullandığı için `trust_remote_code=True` gerektirir.
 - Model erişimi Bilge Community License koşullarının kabulünü gerektirir.
-- Model kartında BF16 için 4 GB minimum, 8 GB önerilen GPU belleği belirtilir.
+- Model kartında BF16 için 4 GB minimum, 8 GB önerilen GPU belleği belirtilir.\n- Hugging Face model erişimi için Bilge Community License şartlarının kabul edilmesi gerekir; lisans ve marka/atıf koşulları ürünleştirmeden önce ayrıca incelenmelidir.
 - Modelin instruction/prompt kullanımını, sorgu ve belge tarafında tutarlı uygulamak gerekir.
 - 8192 token sınırı vardır; model kartı contrastive eğitimde 2048 token kullanıldığını belirtir.
 - Hugging Face Inference Providers üzerinde hazır dağıtılmış bir endpoint bulunmayabilir. Bu nedenle ilk gerçek ölçüm için erişimi kabul edilmiş bir GPU çalışma ortamı gerekir.
