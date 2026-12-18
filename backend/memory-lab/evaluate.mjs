@@ -53,6 +53,11 @@ const perCase = cases.map(item => {
   if (new Set(ranked).size !== ranked.length) {
     throw new Error(item.id + " sonuçlarında yinelenen memory ID var.");
   }
+  const knownMemoryIds = new Set(dataset.memory_facts.map(fact => fact.id));
+  const unknownMemoryIds = ranked.filter(id => !knownMemoryIds.has(id));
+  if (unknownMemoryIds.length) {
+    throw new Error(item.id + " bilinmeyen memory ID içeriyor: " + unknownMemoryIds.join(", "));
+  }
   return { id: item.id, category: item.category, ...scoreCase(item.relevant_memory_ids, ranked, k) };
 });
 
