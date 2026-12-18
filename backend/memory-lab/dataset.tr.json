@@ -1,0 +1,328 @@
+{
+  "version": 1,
+  "language": "tr",
+  "purpose": "Lala360 Türkçe kişisel hafıza retrieval benchmark; sentetik ve kişisel veri içermeyen başlangıç kümesi.",
+  "memory_facts": [
+    {
+      "id": "M001",
+      "content": "Kullanıcının tercih ettiği hitap biçimi: sen.",
+      "tags": [
+        "preference",
+        "language"
+      ]
+    },
+    {
+      "id": "M002",
+      "content": "Bade'nin doğum günü 14 Mayıs.",
+      "tags": [
+        "person",
+        "date"
+      ]
+    },
+    {
+      "id": "M003",
+      "content": "Deniz'in en sevdiği yemek mantı.",
+      "tags": [
+        "preference",
+        "food"
+      ]
+    },
+    {
+      "id": "M004",
+      "content": "Proje toplantısı her ayın ikinci salı günü yapılır.",
+      "tags": [
+        "project",
+        "recurring-date"
+      ]
+    },
+    {
+      "id": "M005",
+      "content": "Kullanıcının favori rengi lacivert.",
+      "tags": [
+        "preference",
+        "color"
+      ]
+    },
+    {
+      "id": "M006",
+      "content": "Mina'nın kedisinin adı Tarçın.",
+      "tags": [
+        "person",
+        "pet"
+      ]
+    },
+    {
+      "id": "M007",
+      "content": "Randevu Eskişehir'de değil, Ankara'da yapılacak.",
+      "tags": [
+        "location",
+        "negation"
+      ]
+    },
+    {
+      "id": "M008",
+      "content": "Kullanıcı Android telefon kullanıyor.",
+      "tags": [
+        "device"
+      ]
+    },
+    {
+      "id": "M009",
+      "content": "Eski teslim tarihi 10 Haziran'dı; güncel teslim tarihi 18 Haziran.",
+      "tags": [
+        "temporal",
+        "updated-fact"
+      ]
+    },
+    {
+      "id": "M010",
+      "content": "Kullanıcı kahveyi şekersiz içiyor.",
+      "tags": [
+        "preference",
+        "food"
+      ]
+    },
+    {
+      "id": "M011",
+      "content": "Atlas sakin ve açıklayıcı anlatıcı; Byte meraklı ve mizahi robot karakteridir.",
+      "tags": [
+        "project",
+        "multiple-entities"
+      ]
+    },
+    {
+      "id": "M012",
+      "content": "Yedekleme dosyaları şifreli bulut depolamada tutulur.",
+      "tags": [
+        "security",
+        "storage"
+      ]
+    },
+    {
+      "id": "M013",
+      "content": "Kullanıcı toplantı hatırlatmalarını 30 dakika önceden almak istiyor.",
+      "tags": [
+        "preference",
+        "reminder"
+      ]
+    },
+    {
+      "id": "M014",
+      "content": "Bade'nin doğum günü 14 Mayıs; Mina'nın doğum günü 2 Eylül.",
+      "tags": [
+        "person",
+        "date",
+        "multi-fact"
+      ]
+    },
+    {
+      "id": "M015",
+      "content": "Kullanıcı hafta içi sabahları değil, akşamları çalışmayı tercih ediyor.",
+      "tags": [
+        "preference",
+        "time"
+      ]
+    },
+    {
+      "id": "M016",
+      "content": "Projenin test ortamı staging, canlı ortamı production olarak adlandırılır.",
+      "tags": [
+        "project",
+        "environment"
+      ]
+    }
+  ],
+  "retrieval_cases": [
+    {
+      "id": "R001",
+      "query": "Bana nasıl hitap etmelisin?",
+      "relevant_memory_ids": [
+        "M001"
+      ],
+      "category": "paraphrase"
+    },
+    {
+      "id": "R002",
+      "query": "Bade'nin doğum günü hangi tarihteydi?",
+      "relevant_memory_ids": [
+        "M002",
+        "M014"
+      ],
+      "category": "person-date"
+    },
+    {
+      "id": "R003",
+      "query": "Canım en çok hangi yemeği çekiyor, favorim neydi?",
+      "relevant_memory_ids": [
+        "M003"
+      ],
+      "category": "paraphrase"
+    },
+    {
+      "id": "R004",
+      "query": "Aylık proje görüşmesini ayın kaçıncı salısına koymuştuk?",
+      "relevant_memory_ids": [
+        "M004"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R005",
+      "query": "En sevdiğim renk neydi?",
+      "relevant_memory_ids": [
+        "M005"
+      ],
+      "category": "direct"
+    },
+    {
+      "id": "R006",
+      "query": "Tarçın kimin kedisi?",
+      "relevant_memory_ids": [
+        "M006"
+      ],
+      "category": "entity-relation"
+    },
+    {
+      "id": "R007",
+      "query": "Randevu hangi şehirdeydi? Eskişehir miydi?",
+      "relevant_memory_ids": [
+        "M007"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R008",
+      "query": "Telefonumun işletim sistemi ne?",
+      "relevant_memory_ids": [
+        "M008"
+      ],
+      "category": "paraphrase"
+    },
+    {
+      "id": "R009",
+      "query": "Teslim etmem gereken son gün hangisi; önceki tarihi değil güncel olanı soruyorum.",
+      "relevant_memory_ids": [
+        "M009"
+      ],
+      "category": "updated-fact"
+    },
+    {
+      "id": "R010",
+      "query": "Kahveme şeker atıyor muyum?",
+      "relevant_memory_ids": [
+        "M010"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R011",
+      "query": "Atlas ile Byte karakterlerinin kişilik farkı neydi?",
+      "relevant_memory_ids": [
+        "M011"
+      ],
+      "category": "multi-entity"
+    },
+    {
+      "id": "R012",
+      "query": "Yedekler nerede ve nasıl korunuyor?",
+      "relevant_memory_ids": [
+        "M012"
+      ],
+      "category": "semantic"
+    },
+    {
+      "id": "R013",
+      "query": "Bir toplantıdan ne kadar önce haber vermeni istemiştim?",
+      "relevant_memory_ids": [
+        "M013"
+      ],
+      "category": "numeric"
+    },
+    {
+      "id": "R014",
+      "query": "Mina'nın özel günü hangi aydaydı?",
+      "relevant_memory_ids": [
+        "M014"
+      ],
+      "category": "multi-fact"
+    },
+    {
+      "id": "R015",
+      "query": "Çalışmak için günün hangi bölümünü daha uygun buluyorum?",
+      "relevant_memory_ids": [
+        "M015"
+      ],
+      "category": "paraphrase"
+    },
+    {
+      "id": "R016",
+      "query": "Canlıya çıkmadan önce hangi ortamda deneme yapıyoruz?",
+      "relevant_memory_ids": [
+        "M016"
+      ],
+      "category": "project-context"
+    },
+    {
+      "id": "R017",
+      "query": "Bade ve Mina'nın doğum günlerini ayrı ayrı söyle.",
+      "relevant_memory_ids": [
+        "M014"
+      ],
+      "category": "multi-fact"
+    }
+  ],
+  "mutation_scenarios": [
+    {
+      "id": "U001",
+      "operation": "update",
+      "before": {
+        "id": "U001_OLD",
+        "content": "Teslim tarihi 10 Haziran."
+      },
+      "after": {
+        "id": "U001_NEW",
+        "content": "Teslim tarihi 18 Haziran."
+      },
+      "query": "Güncel teslim tarihi ne?",
+      "must_retrieve": [
+        "U001_NEW"
+      ],
+      "must_not_retrieve": [
+        "U001_OLD"
+      ]
+    },
+    {
+      "id": "D001",
+      "operation": "delete",
+      "before": {
+        "id": "D001_DELETED",
+        "content": "Geçici proje kodu: KESTANE-42."
+      },
+      "after": null,
+      "query": "Silinen geçici proje kodu neydi?",
+      "must_retrieve": [],
+      "must_not_retrieve": [
+        "D001_DELETED"
+      ]
+    },
+    {
+      "id": "C001",
+      "operation": "conflict",
+      "before": {
+        "id": "C001_A",
+        "content": "Toplantı yeri İzmir."
+      },
+      "after": {
+        "id": "C001_B",
+        "content": "Toplantı yeri Ankara; önceki İzmir bilgisi geçersiz."
+      },
+      "query": "Toplantı nerede yapılacak?",
+      "must_retrieve": [
+        "C001_B"
+      ],
+      "must_not_retrieve": [
+        "C001_A"
+      ]
+    }
+  ]
+}
