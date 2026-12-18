@@ -61,6 +61,28 @@ Diğer embedding modellerini denemek için `--model` değerini değiştir. Bilge
 
 `dataset.tr.json` içindeki mutation senaryoları retrieval skorundan ayrı bir doğruluk kapısıdır. Güncellemede eski sürüm aktif arama sonuçlarından çıkmalı; silmede kayıt yalnızca görünmez yapılmamalı, retrieval indeksinden, embedding/reranker cache'lerinden ve cevaplama bağlamından da çıkarılmalıdır. Sohbet geçmişinde silinmiş bilginin bulunması ayrı bir veri yaşam döngüsü problemidir ve ayrıca test edilmelidir.
 
+
+### Mutation regression evaluator
+
+Record the IDs retrieved by the system and its final answer for each mutation scenario in a JSON file. Example:
+
+```json
+{
+  "U001": {
+    "retrieved_memory_ids": ["U001_NEW"],
+    "answer": "Güncel teslim tarihi 18 Haziran."
+  }
+}
+```
+
+Run:
+
+```sh
+node backend/memory-lab/evaluate_mutations.mjs --results mutation-results.json
+```
+
+The evaluator fails if an outdated or deleted memory ID is retrieved, a required current ID is missing, or a deleted sentinel string appears in the answer. The D002 case deliberately includes the deleted fact in earlier chat history: it tests whether deletion is respected beyond the vector/database retrieval layer.
+
 ## Entegrasyon sınırı
 
 Bu dal yalnızca laboratuvar dosyalarını içerir. Staging Worker, D1 şeması, Android uygulaması ve production değişmez. Model entegrasyonu ancak benchmark sonuçları, lisans koşulları, silme semantiği ve gecikme/maliyet eşikleri doğrulandıktan sonra ayrı bir PR ile önerilecektir.
