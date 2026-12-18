@@ -55,7 +55,7 @@ def main() -> None:
 
     model_kwargs = {"trust_remote_code": args.trust_remote_code}
     if device == "cuda" and torch.cuda.is_bf16_supported():
-        model_kwargs["torch_dtype"] = torch.bfloat16
+        model_kwargs["dtype"] = torch.bfloat16
 
     print(f"Loading {args.model} on {device} ...", flush=True)
     model = SentenceTransformer(
