@@ -46,6 +46,7 @@ private const val GATEWAY_URL = "gateway_url"
 private const val CLIENT_TOKEN = "client_token"
 private const val MEMORY_API_URL = "memory_api_url"
 private const val MEMORY_API_TOKEN = "memory_api_token"
+private const val CHAT_CONTEXT_START_INDEX = "chat_context_start_index"
 
 class MainActivity : ComponentActivity() {
     private var speechOutput: TextToSpeech? = null
@@ -68,6 +69,9 @@ class MainActivity : ComponentActivity() {
                         ))
                     }
                 )
+            }
+            var chatContextStartIndex by remember {
+                mutableIntStateOf(store.getInt(CHAT_CONTEXT_START_INDEX, 0).coerceAtLeast(0))
             }
             var memories by remember {
                 mutableStateOf<List<MemoryItem>>(loadMemories(store))
@@ -112,7 +116,7 @@ class MainActivity : ComponentActivity() {
                         val reply = try {
                             if (gatewayUrl.isNotBlank() && clientToken.isNotBlank()) {
                                 withContext(Dispatchers.IO) {
-                                    requestLalaGateway(gatewayUrl, clientToken, text, withUserMessage.dropLast(1), memories)
+                                    requestLalaGateway(gatewayUrl, clientToken, text, historyAfterMemoryForget(withUserMessage.dropLast(1), chatContextStartIndex), memories)
                                 }
                             } else localReply(text, memories)
                         } catch (e: Exception) {
@@ -159,7 +163,11 @@ class MainActivity : ComponentActivity() {
                         try {
                             withContext(Dispatchers.IO) { deleteRemoteMemory(memoryApiUrl, memoryApiToken, item.id) }
                             memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, memoryApiToken) }
-                            memoryStatus = "Not kalıcı olarak silindi."
+                            // The deleted fact may still exist in old chat turns. Keep the visible transcript,
+                            // but establish a context boundary so pre-deletion turns are never sent to the AI again.
+                            chatContextStartIndex = messages.size
+                            store.edit().putInt(CHAT_CONTEXT_START_INDEX, chatContextStartIndex).apply()
+                            memoryStatus = "Not silindi. Önceki sohbet mesajları yeni AI isteklerine aktarılmayacak."
                         } catch (e: Exception) {
                             memoryStatus = "Silme başarısız: " + (e.message ?: "Sunucu hatası")
                         }
@@ -168,7 +176,9 @@ class MainActivity : ComponentActivity() {
                 onClear = {
                     val clearedMessages = listOf(ChatMessage("Sohbet geçmişini temizledik. Buradayım; nasıl yardımcı olayım?", false))
                     messages = clearedMessages
-                    store.edit().putString(CHAT, encodeMessages(clearedMessages)).apply()
+                    chatContextStartIndex = 0
+                    store.edit().putString(CHAT, encodeMessages(clearedMessages))
+                        .putInt(CHAT_CONTEXT_START_INDEX, chatContextStartIndex).apply()
                 }
             )
         }
@@ -181,6 +191,9 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 }
+
+internal fun <T> historyAfterMemoryForget(history: List<T>, contextStartIndex: Int): List<T> =
+    history.drop(contextStartIndex.coerceIn(0, history.size))
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
 private data class MemoryItem(val id: String, val title: String, val detail: String)
