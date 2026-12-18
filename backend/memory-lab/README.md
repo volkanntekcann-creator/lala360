@@ -86,3 +86,16 @@ The evaluator fails if an outdated or deleted memory ID is retrieved, a required
 ## Entegrasyon sınırı
 
 Bu dal yalnızca laboratuvar dosyalarını içerir. Staging Worker, D1 şeması, Android uygulaması ve production değişmez. Model entegrasyonu ancak benchmark sonuçları, lisans koşulları, silme semantiği ve gecikme/maliyet eşikleri doğrulandıktan sonra ayrı bir PR ile önerilecektir.
+
+
+## Veri kümesi kapsamı ve otomatik regresyonlar
+
+Mevcut sentetik küme 36 hafıza kaydı, 37 retrieval sorgusu ve 4 mutation senaryosu içerir. Sorgular; Türkçe yeniden ifade, kişi ayrıştırma, ekler ve olumsuzluk, tarih/güncellik, çoklu varlık, sayısal bilgi, belirsizlik ve ortam ayrımı kategorilerini kapsar. Bu kapsam, insan etiketli gerçek kullanım testinin yerini tutmaz.
+
+`test_evaluators.mjs` şu kontrolleri otomatik çalıştırır:
+- Kusursuz sıralama için Recall@K, MRR ve nDCG@K değerlerinin 1.0 olması.
+- Bilinmeyen hafıza kimliklerinin retrieval raporuna kabul edilmemesi.
+- Güncelleme/silme mutation fixture'larının geçmesi.
+- Sohbet geçmişinde bulunan silinmiş sentinel bilginin cevapta tekrar görünmesi durumunda testin başarısız olması.
+
+Bu testler evaluator ve veri protokolünün doğruluğunu sınar; gerçek model kalitesini veya canlı uygulamanın silme davranışını kanıtlamaz.
