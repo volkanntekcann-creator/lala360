@@ -12,7 +12,7 @@ Bu çalışma dalı `staging` üzerinden açılmıştır. Staging şu anda Cloud
 |---|---|---|
 | Türkçe embedding başlangıcı | `BILGEM-AI/Bilge-embedding-1B` | Türkçe odaklı; TR-TEB retrieval görevinde güçlü yayımlanmış sonuç |
 | Multilingual embedding | `BAAI/bge-m3` | Çok dilli, retrieval odaklı kıyas adayı |
-| Daha hafif embedding | `jinaai/jina-embeddings-v5-text-small` | Gecikme/bellek maliyeti karşılaştırması |
+| Embedding alternatifi | `Qwen/Qwen3-Embedding-0.6B` | Instruction-aware, 0.6B parametreli çok dilli kıyas modeli |\n| Hafif kıyas modeli | `jinaai/jina-embeddings-v5-text-small` | Teknik kıyas; CC BY-NC 4.0 nedeniyle ticari kullanım için uygun değil |
 | Reranker | `Qwen/Qwen3-Reranker-0.6B` | Embedding sonrası adayları yeniden sıralamak için bağımsız cross-encoder |
 
 Model kartlarının benchmark sonuçları yalnızca ön bilgi kabul edilir. Lala360 kararı bu veri kümesindeki gerçek ölçümlerle verilir.
@@ -44,7 +44,7 @@ Beklenen sonuç dosyası:
 }
 ```
 
-Değerlendirici Recall@K, MRR ve nDCG@K hesaplar. Model, embedding boyutu, quantization, donanım, batch size, gecikme ve çalışma maliyetini ayrıca sonuç raporuna kaydet.
+Embedding çalıştırıcısı modelin sıraladığı adayları üretir; reranker çalıştırıcısı aynı aday kümesini kişisel hafıza talimatıyla yeniden sıralar. Değerlendirici Recall@K, MRR ve nDCG@K hesaplar. Model, embedding boyutu, quantization, donanım, batch size, gecikme ve çalışma maliyetini ayrıca sonuç raporuna kaydet.
 
 ## Güncelleme ve silme
 
