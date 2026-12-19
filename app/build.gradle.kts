@@ -1,3 +1,5 @@
+val googleWebClientId = providers.gradleProperty("LALA360_GOOGLE_WEB_CLIENT_ID").orNull ?: ""
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,7 +16,6 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
-        val googleWebClientId = providers.gradleProperty("LALA360_GOOGLE_WEB_CLIENT_ID").orNull ?: ""
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId}\"")
     }
 
