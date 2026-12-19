@@ -43,13 +43,17 @@ internal object MemoryBackup {
                 .put("detail", item.detail)
                 .put("queuedAtEpochMs", item.queuedAtEpochMs))
         }
-        return JSONObject()
+        val encoded = JSONObject()
             .put("format", FORMAT)
             .put("schemaVersion", SCHEMA_VERSION)
             .put("exportedAtEpochMs", exportedAtEpochMs)
             .put("memories", memoryArray)
             .put("pendingOutbox", pendingArray)
             .toString(2)
+        require(encoded.toByteArray(Charsets.UTF_8).size <= MAX_FILE_BYTES) {
+            "Yedek 5 MB sınırını aşıyor; hafızayı daha küçük gruplara bölmek gerekiyor."
+        }
+        return encoded
     }
 
     fun decode(raw: String): MemoryBackupData {
