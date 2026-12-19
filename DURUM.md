@@ -103,3 +103,15 @@ Son güncelleme: 19 Aralık 2026 — PR #18 merged; D1 entegrasyon dalı oluştu
 - Gerçek Compose UI/cihaz testi henüz yapılmadı; uyarı ve taslak davranışı ortak saf Kotlin karar fonksiyonu üzerinden birim testle doğrulanıyor, UI bağlantısı kod incelemesiyle doğrulandı.
 - Eski `feature/pr-a-memory-outbox` dalına dokunulmadı ve silinmedi.
 - CI sonucu bekleniyor. PR açılmayacak.
+
+
+## PR-A / PR-B1 güncel ilerleme (19 Aralık 2026)
+
+- **PR #19 — PR-A yerel hafıza outbox:** Kullanıcı onayıyla `feature/d1-persistent-memory` hedefine squash-merge edildi. Squash commit: `f9475bccb124a48d7adafe9a53ba8dbae4cff717`.
+- PR-A'nın CI doğrulaması: Worker testleri 20/20, Android unit testleri 10, debug APK derlemesi ve APK imza doğrulaması başarılı. İmza debug imzasıdır; release anahtarı doğrulaması değildir. Gerçek cihaz/Compose UI testi hâlâ açık.
+- **PR-B1 çalışma dalı:** `feature/b1-d1-idempotent-api`; entegrasyon hedefi `feature/d1-persistent-memory`. Henüz PR açılmadı.
+- B1 kapsamı: JWT doğrulamalı `/v1/memories` API'si; kullanıcı kimliği yalnız doğrulanmış JWT `sub` claim'inden alınır; UUID biçim doğrulaması; idempotent create; aynı kullanıcı + UUID + farklı içerikte 409; GET/PUT/DELETE sorguları kullanıcı kapsamlı; legacy `/chat` rotası ayrı ve korunmuş.
+- Şema önerisi kullanıcı tarafından onaylandı, ancak migration henüz hiçbir D1 veritabanında çalıştırılmadı: `PRIMARY KEY (user_id, id)`, `content` en fazla 10.000 Unicode code point, `type` en fazla 64 Unicode code point. API UUID biçimini doğrular.
+- Migration ve açıkça yıkıcı rollback SQL dosyaları yalnız kaynak koduna eklendi; staging/production D1 kaynakları oluşturulmadı, migration uygulanmadı, secret yazılmadı ve deployment yapılmadı.
+- B1 yerel/CI testleri in-memory D1 test double ve test sürecinde imzalanan JWT'lerle çalışır; canlı Cloudflare kaynağı kullanmaz. Eşzamanlı tekrar testi gerçek D1 concurrency kanıtı değildir; bütünleşik staging testi ayrı onay kapısında kalır.
+- Sıradaki sıra: B1 test/CI ve PR → D (Keystore) → E (Google auth/session) → B2 (Android sync) → bütünleşik staging testi. Release keystore ve Google OAuth istemcisi hazırlığı planlanacak; anahtar üretimi, OAuth konsol değişikliği, staging kaynağı, migration ve deployment için mevcut onay verilmiş değildir.
