@@ -21,14 +21,14 @@ test("TOML scalar reader handles quoted strings, comments, numbers, booleans and
   assert.equal(valueOf("[ratelimits.simple]\nperiod = 60", "period"), 60);
 });
 
-test("staging config structure is valid while the D1 ID remains an explicit placeholder", () => {
+test("staging config structure accepts the configured Cloudflare D1 UUID", () => {
   const result = spawnSync(process.execPath, [validator], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.match(result.stdout, /structure validated/);
 });
 
-test("staging deploy validation fails closed until a real D1 database ID is configured", () => {
+test("staging deploy configuration validates with the real D1 database ID", () => {
   const result = spawnSync(process.execPath, [validator, "--for-deploy"], { encoding: "utf8" });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Refusing staging deploy/);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.match(result.stdout, /Staging deployment configuration validated/);
 });
