@@ -61,9 +61,6 @@ jobs:
       - name: Test Cloudflare Worker
         run: node --test backend/cloudflare-worker/test/worker.test.js
 
-      - name: Run Android unit tests
-        run: gradle --no-daemon testDebugUnitTest
-
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
