@@ -718,7 +718,7 @@ private fun GatewaySettingsScreen(
                 Text("Google kimliği sunucuda doğrulanır; Lala360 oturum anahtarları telefonda Android Keystore ile şifrelenir.", style = MaterialTheme.typography.bodySmall)
             }
         } else {
-            Text("Oturum açık: " + sessionUserId, style = MaterialTheme.typography.bodySmall)
+            Text("Lala360 oturumu açık.", style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Lala360 oturumunu kapat") }
         }
         Text("Not: Bu sürümde eski geliştirme bağlantısı korunuyor. Sohbet ve hafıza isteklerinin yeni kullanıcı oturumuna geçirilmesi PR-B2 kapsamındadır.", style = MaterialTheme.typography.labelSmall)
