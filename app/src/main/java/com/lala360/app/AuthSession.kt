@@ -1,9 +1,16 @@
 package com.lala360.app
 
+import android.app.Activity
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -135,5 +142,23 @@ internal object AuthApi {
         } finally {
             connection.disconnect()
         }
+    }
+}
+
+internal suspend fun performGoogleSignIn(activity: Activity, baseUrl: String): AuthSession {
+    val challenge = withContext(Dispatchers.IO) { AuthApi.challenge(baseUrl) }
+    val option = GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(false)
+        .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+        .setNonce(challenge.getString("nonce"))
+        .build()
+    val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+    val credential = CredentialManager.create(activity).getCredential(activity, request).credential
+    if (credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+        throw IllegalStateException("Google kimlik bilgisi alınamadı.")
+    }
+    val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+    return withContext(Dispatchers.IO) {
+        AuthApi.exchangeGoogleToken(baseUrl, challenge.getString("challenge_id"), idToken)
     }
 }
