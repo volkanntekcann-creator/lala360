@@ -1,6 +1,6 @@
 # LALA360 DURUM RAPORU
 
-Son güncelleme: 19 Aralık 2026 — PR #17 merged; D1 planı onaylandı
+Son güncelleme: 19 Aralık 2026 — PR #18 merged; D1 entegrasyon dalı oluşturuldu
 
 ## Proje durumu
 - Android uygulamasının mevcut çalışan sürümü korunacak; hiçbir görev mevcut uygulamayı silme, sıfırlama veya yeniden kurma gerektirmeyecek.
@@ -70,8 +70,10 @@ Son güncelleme: 19 Aralık 2026 — PR #17 merged; D1 planı onaylandı
 - APK imzası debug/release olarak kanıtlanacak. Sabit release keystore önerisi ve iki konumlu şifreli yedekleme planı hazırlanacak; kullanıcı onayı olmadan anahtar üretilmeyecek.
 - Her PR, staging ve APK için geri alma planı ve mevcut telefondaki yerel hafızanın kayıpsız taşınma testi zorunludur.
 
-## Güncel sıradaki görev
-1. PR #18'in son dokümantasyon commit'inde CI ve mergeability kanıtını kontrol etmek; dosya listesini kullanıcıya sunmak ve dokümantasyon yetkisi kapsamında birleştirmek.
-2. PR #18 merge edildikten sonra `feature/d1-persistent-memory` dalını güncel main üzerinden oluşturmak.
-3. PR #13'ten doğrulanmış D1 bileşenlerini salt kod incelemesiyle seçmek; test issuer'ı hariç tutmak. Şema/staging/deploy yok.
-4. PR-A'yı tek başına geliştirmek, test etmek ve açmak; review/integration sonrası PR-B, ardından PR-D ve PR-E.
+## Güncel yürütme durumu
+1. PR #18 squash merge edildi; commit `3162ea74eaaabf2aa8a3e906cb28542379b79c22`.
+2. `feature/d1-persistent-memory` dalı güncel `main` üzerinden oluşturuldu.
+3. PR #13 denetiminde D1 CRUD kodu ve kullanıcı-scope sorguları bulundu; ancak migration şema değişikliğidir ve ayrı onay olmadan aktarılmayacak.
+4. PR #13'ün API'si legacy `/chat` sözleşmesini kaldırıyor, Android test APK'sı `com.lala360.app.installtest` paketini kullanıyor ve create endpoint'i istemci UUID'sini kabul etmeyip sunucuda yeni UUID üretiyor. Bu nedenle PR #13 doğrudan taşınmayacak.
+5. Test issuer üretim koduna taşınmayacak. Staging/production kaynakları, migration ve dağıtım yapılmadı.
+6. Sıradaki teknik iş PR-A: form kaybını önleme ve yerel pending/outbox. Önce mevcut main uygulama sözleşmesi korunarak küçük kapsamlı uygulanacak.
