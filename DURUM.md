@@ -55,3 +55,10 @@
 - Staging veya production Worker deploy'u yapılmadı; production kaynaklarına dokunulmadı.
 - PR #14 eski kaynak PR olarak ayrıca açık bırakıldı; PR #33'ün birleştirilmesi PR #14'ü otomatik kapatmadı.
 
+## 2026-12-19 — Hafıza laboratuvarı dokümantasyon düzeltmesi birleştirildi
+
+- PR #34, kullanıcı onayı sonrasında squash yöntemiyle `staging` dalına birleştirildi.
+- Birleştirme commit'i: `39b3e5a8a8f4bc82488ca87d309ef375811e5c99`.
+- Android CI yeniden denemede başarılı oldu: Android JVM unit testleri geçti, debug APK oluşturuldu ve imza doğrulandı.
+- Memory Lab Validation ve Maintenance Watchdog kontrolleri de başarılı tamamlandı.
+- PR #34 yalnızca `DURUM.md` ve `backend/memory-lab/README.md` dokümantasyonunu değiştirdi; uygulama kodu, veritabanı şeması, migration, Worker deploy'u veya production kaynağı değiştirilmedi.
