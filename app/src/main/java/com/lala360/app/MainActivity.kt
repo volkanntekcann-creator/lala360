@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
                         false
                     } else {
                         val updatedMemories = listOf(item) + memories
-                        val updatedPending = MemoryOutbox.enqueue(pendingMemories, item, System.currentTimeMillis())
+                        val updatedPending = MemoryOutbox.enqueue(pendingMemories, PendingMemory(item.id, item.title, item.detail, System.currentTimeMillis()))
                         val committed = store.edit()
                             .putString(MEMORY, encodeMemories(updatedMemories))
                             .putString(MEMORY_OUTBOX, MemoryOutbox.serialize(updatedPending))
@@ -165,7 +165,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
-private data class MemoryItem(val title: String, val detail: String)
+private data class MemoryItem(val title: String, val detail: String, val id: String = UUID.randomUUID().toString())
 private enum class Tab { Chat, Memory, Settings }
 
 private fun requestLalaGateway(baseUrl: String, token: String, message: String, history: List<ChatMessage>, memories: List<MemoryItem>): String {
@@ -214,7 +214,7 @@ private fun loadMemories(store: android.content.SharedPreferences): List<MemoryI
     val a = JSONArray(store.getString(MEMORY, "[]") ?: "[]")
     (0 until a.length()).map { i ->
         val o = a.getJSONObject(i)
-        MemoryItem(o.optString("title"), o.optString("detail"))
+        MemoryItem(o.optString("title"), o.optString("detail"), o.optString("id").ifBlank { UUID.randomUUID().toString() })
     }
 } catch (_: Exception) { emptyList() }
 
@@ -226,9 +226,12 @@ private fun encodeMessages(items: List<ChatMessage>): String {
 
 private fun encodeMemories(items: List<MemoryItem>): String {
     val a = JSONArray()
-    items.forEach { a.put(JSONObject().put("title", it.title).put("detail", it.detail)) }
+    items.forEach { a.put(JSONObject().put("id", it.id).put("title", it.title).put("detail", it.detail)) }
     return a.toString()
 }
+
+private fun loadPendingMemories(store: android.content.SharedPreferences): List<PendingMemory> =
+    MemoryOutbox.deserialize(store.getString(MEMORY_OUTBOX, "") ?: "")
 
 private fun localReply(input: String, memories: List<MemoryItem>): String {
     val q = input.lowercase(Locale("tr", "TR"))
@@ -273,7 +276,7 @@ private fun LalaApp(
     onSend: (String, Boolean) -> Unit,
     onSpeak: (String) -> Unit,
     onSaveSettings: (String, String) -> Unit,
-    onAdd: (MemoryItem) -> Unit,
+    onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit,
     onClear: () -> Unit
 ) {
@@ -302,7 +305,7 @@ private fun LalaApp(
             Surface(Modifier.fillMaxSize().padding(padding)) {
                 when (tab) {
                     Tab.Chat -> ChatScreen(messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(), isSending, onSpeak)
-                    Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
+                    Tab.Memory -> MemoryScreen(memories, pendingMemories.map { it.id }.toSet(), onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, onSaveSettings)
                 }
             }
@@ -428,6 +431,7 @@ private fun MemoryScreen(
     var dialog by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf("") }
+    var saveError by remember { mutableStateOf(false) }
 
     if (dialog) {
         AlertDialog(
@@ -436,15 +440,27 @@ private fun MemoryScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     OutlinedTextField(title, { title = it }, label = { Text("Başlık") }, singleLine = true)
-                    OutlinedTextField(detail, { detail = it }, label = { Text("Ayrıntı") }, minLines = 3)
+                    OutlinedTextField(detail, { detail = it; saveError = false }, label = { Text("Ayrıntı") }, minLines = 3)
+                    if (saveError) Text(
+                        "Bekleyen hafıza kuyruğu dolu (en fazla 500 kayıt) veya kayıt telefona yazılamadı. Notun silinmedi; alanları temizlemeden yer açıp tekrar dene.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             },
             confirmButton = {
                 Button(
                     enabled = title.isNotBlank() && detail.isNotBlank(),
                     onClick = {
-                        onAdd(MemoryItem(title.trim(), detail.trim()))
-                        title = ""; detail = ""; dialog = false
+                        val saved = onAdd(MemoryItem(title.trim(), detail.trim()))
+                        if (saved) {
+                            title = ""
+                            detail = ""
+                            saveError = false
+                            dialog = false
+                        } else {
+                            saveError = true
+                        }
                     }
                 ) { Text("Kaydet") }
             },
@@ -481,6 +497,10 @@ private fun MemoryScreen(
                                 Text(item.title, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(4.dp))
                                 Text(item.detail, style = MaterialTheme.typography.bodyMedium)
+                                if (item.id in pendingMemoryIds) {
+                                    Spacer(Modifier.height(5.dp))
+                                    Text("Sunucuya aktarılmayı bekliyor", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                             IconButton(onClick = { onDelete(item) }) {
                                 Icon(Icons.Default.Delete, contentDescription = "Notu sil")
