@@ -117,7 +117,9 @@ class MainActivity : ComponentActivity() {
                 },
                 onAdd = { item ->
                     val alreadyQueued = pendingMemories.any { it.id == item.id }
-                    if (!alreadyQueued && pendingMemories.size >= MemoryOutbox.MAX_PENDING_RECORDS) {
+                    if (alreadyQueued) {
+                        true
+                    } else if (pendingMemories.size >= MemoryOutbox.MAX_PENDING_RECORDS) {
                         false
                     } else {
                         val updatedMemories = listOf(item) + memories
