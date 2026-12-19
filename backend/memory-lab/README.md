@@ -32,7 +32,7 @@ Hugging Face erişim token'ını kaynak dosyalarına, komut satırı argümanlar
 
 ## Telefonda çalıştırma: Google Colab
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/volkanntekcann-creator/lala360/blob/feature/memory-lab-colab-runner/backend/memory-lab/Hafiza_Laboratuvari_Turkce_Retrieval.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/volkanntekcann-creator/lala360/blob/staging/backend/memory-lab/Hafiza_Laboratuvari_Turkce_Retrieval.ipynb)
 
 Bilgisayar veya yerel Python kurulumu olmadan Android telefondan deney başlatmak için notebook'u aç:
 
