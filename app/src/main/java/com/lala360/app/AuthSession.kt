@@ -24,7 +24,8 @@ internal data class AuthSession(
     val accessToken: String,
     val refreshToken: String,
     val expiresAtEpochSeconds: Long,
-    val userId: String
+    val userId: String,
+    val serverUrl: String
 ) {
     fun hasFreshAccessToken(nowEpochSeconds: Long, safetyWindowSeconds: Long = 60L): Boolean =
         expiresAtEpochSeconds > nowEpochSeconds + safetyWindowSeconds
@@ -39,7 +40,8 @@ internal class AuthSessionStore(context: Context) {
             .put("access_token", session.accessToken)
             .put("refresh_token", session.refreshToken)
             .put("expires_at", session.expiresAtEpochSeconds)
-            .put("user_id", session.userId).toString()
+            .put("user_id", session.userId)
+            .put("server_url", session.serverUrl).toString()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val encrypted = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
@@ -63,7 +65,8 @@ internal class AuthSessionStore(context: Context) {
                 json.getString("access_token"),
                 json.getString("refresh_token"),
                 json.getLong("expires_at"),
-                json.optString("user_id")
+                json.optString("user_id"),
+                json.getString("server_url")
             )
         } catch (_: Exception) {
             clear()
@@ -73,6 +76,7 @@ internal class AuthSessionStore(context: Context) {
 
     @Synchronized fun validAccessToken(baseUrl: String): String? {
         val current = load() ?: return null
+        if (current.serverUrl != baseUrl.trimEnd('/')) return null
         if (current.hasFreshAccessToken(System.currentTimeMillis() / 1000L)) return current.accessToken
         return try {
             AuthApi.refresh(baseUrl, current.refreshToken).also { save(it) }.accessToken
@@ -113,24 +117,24 @@ internal object AuthApi {
             baseUrl, "/v1/auth/google",
             JSONObject().put("challenge_id", challengeId).put("id_token", idToken), "POST"
         )
-        return response.toSession()
+        return response.toSession(baseUrl)
     }
 
     fun refresh(baseUrl: String, refreshToken: String): AuthSession =
-        request(baseUrl, "/v1/auth/refresh", JSONObject().put("refresh_token", refreshToken), "POST").toSession()
+        request(baseUrl, "/v1/auth/refresh", JSONObject().put("refresh_token", refreshToken), "POST").toSession(baseUrl)
 
     fun logout(baseUrl: String, refreshToken: String) {
         request(baseUrl, "/v1/auth/logout", JSONObject().put("refresh_token", refreshToken), "POST")
     }
 
-    private fun JSONObject.toSession(): AuthSession {
+    private fun JSONObject.toSession(baseUrl: String): AuthSession {
         val access = optString("access_token")
         val refresh = optString("refresh_token")
         val ttl = optLong("expires_in", 0L)
         if (access.isBlank() || refresh.isBlank() || ttl <= 0L) {
             throw IllegalStateException("Oturum servisi geçersiz yanıt verdi.")
         }
-        return AuthSession(access, refresh, System.currentTimeMillis() / 1000L + ttl, optString("user_id"))
+        return AuthSession(access, refresh, System.currentTimeMillis() / 1000L + ttl, optString("user_id"), baseUrl.trimEnd('/'))
     }
 
     private fun request(baseUrl: String, path: String, payload: JSONObject, method: String): JSONObject {
