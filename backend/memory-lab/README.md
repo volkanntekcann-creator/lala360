@@ -37,7 +37,7 @@ pip install -r backend/memory-lab/requirements.txt
 
 python backend/memory-lab/run_embedding_benchmark.py \
   --model BILGEM-AI/Bilge-embedding-1B \
-  --trust-remote-code --top-k 10
+  --revision <MODEL_COMMIT_SHA> --trust-remote-code --top-k 10
 
 node backend/memory-lab/evaluate.mjs \
   --results backend/memory-lab/results/bilgem-ai-bilge-embedding-1b.json --k 5
