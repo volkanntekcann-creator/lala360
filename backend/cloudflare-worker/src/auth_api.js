@@ -170,7 +170,7 @@ export async function handleAuthRequest(request, env, url) {
       if (!consumed.meta || consumed.meta.changes !== 1) {
         return json({ error: { code: "CHALLENGE_REPLAYED" } }, 409);
       }
-      return await createSession(env, "google:" + identity.subject, now);
+      const userId = "google:" + await sha256(identity.subject);\n      return await createSession(env, userId, now);
     }
 
     if (path === "/v1/auth/refresh" && method === "POST") {
