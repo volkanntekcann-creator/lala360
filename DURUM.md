@@ -199,3 +199,5 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - CI #374 (push, run ID `50482444827`) Maven Central HTTP 429 nedeniyle ilk denemede başarısız olmuştu; yeniden çalıştırma kontrol edildiğinde hâlâ `in_progress` durumundaydı. Sonuç kesinleşmeden başarılı/başarısız olarak raporlanmayacak.
 - PR-B2 merge commit: `fcc5b17cbdd64d910198138cf7fc946e701fd402`. Gerçek D1/Google/Android cihaz bütünleşik testi yapılmadı.
 - Sonraki adım: staging runbook PR'ı için CI doğrulaması; Cloudflare yetkili bağlantısı sağlandığında yalnız staging kaynaklarının oluşturulması ve uygulanması. Üretim ortamına dokunulmayacak.
+
+- Staging runbook dokümantasyon değişikliği için CI tetikleyicisi, feature branch'e yapılan son commit üzerinden doğrulanacak; docs-only dalında push workflow çalışmadığı için henüz CI sonucu yok.
