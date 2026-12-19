@@ -44,11 +44,14 @@
 - Migration uygulaması doğrulandı; sonraki teknik adım uygulama/backend entegrasyon testleri ve gerçek kullanıcı hafıza kayıt/geri çağırma akışının staging üzerinde doğrulanmasıdır.
 
 
-## 2026-12-19 — Hafıza laboratuvarı entegrasyon hazırlığı
+## 2026-12-19 — Hafıza laboratuvarı staging entegrasyonu tamamlandı
 
-- PR #14 içeriği, staging dalındaki güncel taban korunarak bağımsız `integration/memory-lab-staging-sync` dalına taşındı.
-- Staging D1 migration dosyaları, migration runner ve mevcut staging doğrulama kayıtları aynen korundu; migration çalıştırılmadı.
-- Android CI, staging dalındaki mevcut imzalama ve Worker kontrolleri korunarak Android JVM unit test adımıyla birleştirildi.
-- Hafıza laboratuvarı sentetik veri kümesi, evaluator testleri ve model benchmark dosyaları üretimden bağımsızdır.
-- Hiçbir staging/production Worker deploy'u, D1 yazma işlemi veya production değişikliği yapılmadı.
-- Entegrasyon PR'ı CI doğrulamasına gönderilecek; birleştirme kullanıcı onayı olmadan yapılmayacak.
+- PR #33, kullanıcı onayı sonrasında squash yöntemiyle `staging` dalına birleştirildi.
+- Birleştirme commit'i: `ec7f7d2b124623c9d303284d77e3e4e393620201`.
+- PR öncesi CI kontrolleri başarılıydı: Android CI, Memory Lab Validation ve Maintenance Watchdog.
+- Android JVM testleri geçti; debug APK oluşturuldu ve imza doğrulaması yapıldı.
+- Laboratuvar; 36 sentetik hafıza kaydı, 37 retrieval sorgusu ve 4 mutation senaryosu içeriyor.
+- Staging D1 migration dosyaları ve migration runner korundu; bu entegrasyon sırasında migration çalıştırılmadı.
+- Staging veya production Worker deploy'u yapılmadı; production kaynaklarına dokunulmadı.
+- PR #14 eski kaynak PR olarak ayrıca açık bırakıldı; PR #33'ün birleştirilmesi PR #14'ü otomatik kapatmadı.
+
