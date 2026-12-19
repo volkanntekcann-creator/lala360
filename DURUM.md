@@ -89,7 +89,7 @@ Son güncelleme: 19 Aralık 2026 — PR #19 squash-merge edildi; PR-B1 #20 açı
 - Kuyruk için sürümlü, UTF-8/Base64 URL güvenli serileştirme eklendi. Uygulama yeniden açıldığında kayıtlar SharedPreferences içinden geri yüklenir. Bozuk satır diğer geçerli satırları düşürmez; aynı UUID tekrar eklenmez.
 - Test kapsamı 8 JUnit testi: Türkçe/emoji, aynı UUID, 500 kayıt sınırı, serialize/deserialize ile yeniden başlatma geri yükleme, bozuk satır izolasyonu, hedefli ACK, bilinmeyen ACK ve mevcut listenin mutasyona uğramaması.
 - `.github/workflows/android.yml` değişikliği yalnızca `gradle --no-daemon testDebugUnitTest` adımını Worker testinden sonra ve APK derlemesinden önce ekler. Başka workflow satırı değiştirilmedi.
-- Yeni dalın CI/APK sonucu henüz bilinmiyor. PR açılmayacak; tüm testler ve debug APK build/signature verification başarılı olana kadar bekleniyor.
+- Tarihsel not: ilk PR-A çalışma dalında CI sonucu bilinmiyordu. Daha sonra temiz PR-A dalı `feature/pr-a-memory-outbox-clean` üzerinde CI #277 başarıyla tamamlandı ve PR #19 açılıp squash-merge edildi.
 
 
 ## PR-A kuyruk sınırı ve form koruması (19 Aralık 2026)
@@ -113,5 +113,5 @@ Son güncelleme: 19 Aralık 2026 — PR #19 squash-merge edildi; PR-B1 #20 açı
 - B1 kapsamı: JWT doğrulamalı `/v1/memories` API'si; kullanıcı kimliği yalnız doğrulanmış JWT `sub` claim'inden alınır; UUID biçim doğrulaması; idempotent create; aynı kullanıcı + UUID + farklı içerikte 409; GET/PUT/DELETE sorguları kullanıcı kapsamlı; legacy `/chat` rotası ayrı ve korunmuş.
 - Şema önerisi kullanıcı tarafından onaylandı, ancak migration henüz hiçbir D1 veritabanında çalıştırılmadı: `PRIMARY KEY (user_id, id)`, `content` en fazla 10.000 Unicode code point, `type` en fazla 64 Unicode code point. API UUID biçimini doğrular.
 - Migration ve açıkça yıkıcı rollback SQL dosyaları yalnız kaynak koduna eklendi; staging/production D1 kaynakları oluşturulmadı, migration uygulanmadı, secret yazılmadı ve deployment yapılmadı.
-- B1 yerel/CI testleri in-memory D1 test double ve test sürecinde imzalanan JWT'lerle çalışır; canlı Cloudflare kaynağı kullanmaz. Eşzamanlı tekrar testi gerçek D1 concurrency kanıtı değildir; bütünleşik staging testi ayrı onay kapısında kalır.
+- B1 CI #291: Worker testleri 29/29, Android unit testleri 10/10, debug APK build ve APK signature verification başarılı. Worker testleri in-memory D1 test double ve test sürecinde imzalanan JWT'lerle çalışır; canlı Cloudflare kaynağı kullanmaz. Eşzamanlı tekrar testi gerçek D1 concurrency kanıtı değildir; bütünleşik staging testi ayrı onay kapısında kalır.
 - Sıradaki sıra: PR-B1 inceleme/onay/entegrasyon → D (Keystore) → E (Google auth/session) → B2 (Android sync) → bütünleşik staging testi. Release keystore ve Google OAuth istemcisi hazırlığı planlanacak; anahtar üretimi, OAuth konsol değişikliği, staging kaynağı, migration ve deployment için mevcut onay verilmiş değildir.
