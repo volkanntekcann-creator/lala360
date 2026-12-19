@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { reconcileExperimentQueue } from "./experiment_queue.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(ROOT, "state");
@@ -105,9 +106,18 @@ export async function runCycle(options = {}) {
     if (evaluated.exit_code !== 0 && !mutationReport) throw new Error("Mutation değerlendirmesi çalıştırılamadı: " + evaluated.stderr);
   }
 
+  const cycleId = new Date().toISOString();
+  let previousQueue = null;
+  try {
+    previousQueue = JSON.parse(await readFile(path.join(options.stateDir || STATE_DIR, "experiment-queue.json"), "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  const queue = reconcileExperimentQueue(previousQueue, nextActions(dataset, retrievalReport, mutationReport), cycleId);
+
   const state = {
     schema_version: 1,
-    cycle_id: new Date().toISOString(),
+    cycle_id: cycleId,
     mode: "manual-or-scheduled-local-cycle",
     dataset_version: dataset.version,
     dataset_counts: {
