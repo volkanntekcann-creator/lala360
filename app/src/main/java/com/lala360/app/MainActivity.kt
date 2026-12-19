@@ -469,7 +469,7 @@ private fun MemoryScreen(
                         saveError = false
                     }, label = { Text("Ayrıntı") }, minLines = 3)
                     if (queuedCurrentDraft) {
-                        Text("Not telefona güvenli biçimde kaydedildi ve sunucuya aktarılmak üzere sıraya alındı. Sunucu onayı gelene kadar metin korunuyor.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text("Not telefona kalıcı kaydedildi. Sunucu aktarımı henüz etkin değil; PR-B'de bağlanacak. Bu taslak ve bekleyen kayıt korunuyor.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     }
                     if (saveError) {
                         Text("Yerel kayıt tamamlanamadı. Metnin korunuyor; tekrar deneyebilirsin.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -531,7 +531,7 @@ private fun MemoryScreen(
             }
         }
         Text(
-            "Senkronizasyon: Yeni notlar önce telefona kalıcı olarak yazılır ve aktarım sırasına alınır. Sunucu onayı gelene kadar bekleyen kayıtlar korunur.",
+            "Yeni notlar önce telefona kalıcı olarak yazılır. Sunucu aktarımı henüz etkin değil; PR-B'de bağlanacak. Bu aşamada bekleyen kayıtlar cihazda korunur.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
