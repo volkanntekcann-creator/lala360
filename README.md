@@ -39,3 +39,17 @@ GitHub Actions, Android debug APK'sını derler, Worker testlerini çalıştır�
 ## MVP sınırları
 
 Bu sürümde sesli mesaj girişi ve yanıt seslendirmesi vardır. Konuşma tanıma, cihazda kullanılabilir Android konuşma tanıma hizmetine bağlıdır ve ses bu hizmetin sağlayıcısı tarafından işlenebilir; Lala360 sunucusuna ses dosyası gönderilmez, tanınan metin sohbet isteği olarak gönderilir. Sürekli arka plan dinleme, kulaklık üzerinden eller serbest tetikleme, arka plan bildirimleri, cihazlar arası bulut hafıza eşitlemesi, takvim entegrasyonu ve profesyonel Lala profilleri henüz yoktur. Hafıza notları bu sürümde yerel kalır ve AI isteğine otomatik gönderilmez. Bunlar sonraki geliştirme aşamalarıdır.
+
+
+## PostgreSQL kalıcı hafıza (0.3.0 geliştirme dalı)
+
+- `backend/memory-api`: FastAPI + PostgreSQL (psycopg) servisi.
+- Tek `memories` tablosu: `id`, `user_id`, `content`, `type`, `created_at`, `updated_at`.
+- Elle ekleme, listeleme, güncelleme ve kalıcı silme uçları.
+- Android uygulamasında ayrı hafıza API adresi ve ayrı erişim anahtarı alanları.
+- İlk bağlantıda cihazdaki eski notlar sunucuya taşınır; taşıma başarılı olmadan cihazdaki kopya silinmez.
+- Otomatik hafıza çıkarma bu sürümde yoktur.
+
+### Hafıza API dağıtımı
+
+`backend/memory-api` dizinindeki README, Dockerfile ve `.env.example` dosyalarına bak. Dağıtım ortamında `DATABASE_URL`, `LALA_MEMORY_API_TOKEN` ve `LALA_MEMORY_USER_ID` ayarlanmalıdır. Android Ayarlar ekranına dağıtılmış API'nin HTTPS adresi ve ayrı API token'ı girilir. Bu depo değişikliği servisi kendi başına internete dağıtmaz; barındırma hesabı ve PostgreSQL veritabanı gerekir.
