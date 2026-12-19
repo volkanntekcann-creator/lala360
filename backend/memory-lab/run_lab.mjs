@@ -132,10 +132,13 @@ export async function runCycle(options = {}) {
       failed: mutationReport.failed,
       gate_passed: mutationReport.deletion_and_update_gate_passed
     } : null,
-    next_actions: nextActions(dataset, retrievalReport, mutationReport)
+    next_actions: nextActions(dataset, retrievalReport, mutationReport),
+    queue_summary: { pending: queue.pending_count, resolved: queue.resolved_count }
   };
-  await mkdir(STATE_DIR, { recursive: true });
-  await writeFile(STATE_FILE, JSON.stringify(state, null, 2) + "\n", "utf8");
+  const stateDir = options.stateDir || STATE_DIR;
+  await mkdir(stateDir, { recursive: true });
+  await writeFile(path.join(stateDir, "lab-state.json"), JSON.stringify(state, null, 2) + "\n", "utf8");
+  await writeFile(path.join(stateDir, "experiment-queue.json"), JSON.stringify(queue, null, 2) + "\n", "utf8");
   return state;
 }
 
