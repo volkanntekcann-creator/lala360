@@ -155,5 +155,7 @@
 - Google OAuth Web Client ID, Gradle `GOOGLE_WEB_CLIENT_ID` özelliği üzerinden derlemeye verilir. Gerçek değer henüz yapılandırılmadığından gerçek Google hesabıyla uçtan uca giriş testi henüz yapılamaz.
 - Access token yenileme güvenlik penceresi için JVM birim testleri eklendi.
 - Oturum, giriş yapılan Worker adresine kriptografik kasada bağlanır; Worker adresi değişirse refresh token yeni adrese gönderilmez. Manuel JWT ayarları da korunur.
-- CI, APK derlemesi ve imza doğrulaması henüz bu dalın son HEAD'i için raporlanmadı; PR açılmadan önce sonuçlar kontrol edilecek.
+- İlk CI denemesinde yalnızca yeni süre sınırı testinin eşitlik beklentisi hatalıydı; test düzeltildi. Son dal HEAD'i için Android CI başarılı tamamlandı (run: 50529005165).
+- Worker testleri ve staging deploy guard kontrolleri başarılı; Android JVM unit testleri başarılı; debug APK derlendi ve APK imzası doğrulandı.
+- Gerçek Google hesabıyla uçtan uca test için Google Cloud Console'dan alınmış OAuth Web Client ID gereklidir; henüz sağlanmadığı için uygulamadaki Google giriş düğmesi güvenli biçimde devre dışıdır.
 - Worker deploy edilmedi; D1 şeması/migration'ları değiştirilmedi; production ve canlı kullanıcı verilerine dokunulmadı.
