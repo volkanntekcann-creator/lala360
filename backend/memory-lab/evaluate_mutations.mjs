@@ -21,6 +21,7 @@ if (missing.length || unknown.length) {
   throw new Error("Mutation case mismatch. Missing: " + missing.join(", ") + "; unknown: " + unknown.join(", "));
 }
 
+const knownMemoryIds = new Set(dataset.memory_facts.map(fact => fact.id));
 const cases = scenarios.map(scenario => {
   const observed = results[scenario.id];
   if (!observed || !Array.isArray(observed.retrieved_memory_ids) || typeof observed.answer !== "string") {
@@ -31,6 +32,16 @@ const cases = scenarios.map(scenario => {
   }
   if (new Set(observed.retrieved_memory_ids).size !== observed.retrieved_memory_ids.length) {
     throw new Error(scenario.id + " contains duplicate retrieved memory IDs.");
+  }
+  const unknownMemoryIds = observed.retrieved_memory_ids.filter(id => !knownMemoryIds.has(id));
+  if (unknownMemoryIds.length) {
+    throw new Error(scenario.id + " contains unknown memory IDs: " + unknownMemoryIds.join(", "));
+  }
+  for (const field of ["must_retrieve", "must_not_retrieve"]) {
+    const ids = scenario[field] || [];
+    if (!Array.isArray(ids) || ids.some(id => typeof id !== "string" || !knownMemoryIds.has(id))) {
+      throw new Error(scenario.id + " has invalid " + field + " memory IDs.");
+    }
   }
   const retrieved = new Set(observed.retrieved_memory_ids);
   const missingRequired = (scenario.must_retrieve || []).filter(id => !retrieved.has(id));
