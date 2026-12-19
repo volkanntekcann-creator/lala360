@@ -23,6 +23,12 @@ Ana dosyalar:
 - `backend/memory-api/requirements.txt`
 - `.github/workflows/android.yml`
 
+### Kaynak konumları
+
+- `backend/memory-api/app/main.py:67-108`: tek owner varsayılanı, startup `create_all()` ve Bearer doğrulaması; `:115-148`: owner filtreli CRUD.
+- `backend/memory-api/test_memory_api.py:53-62`: iki owner izolasyon testi; `:73-93`: PostgreSQL round-trip testi.
+- `app/src/main/java/com/lala360/app/MainActivity.kt:86-101`: yerel not aktarımı ve yerel anahtarın kaldırılması; `:145-171`: remote-only ekleme/silme.
+
 ### Olumlu bulgular
 
 - SQLAlchemy sorguları parametreli ORM ifadeleri kullanıyor; SQL injection açısından doğrudan string birleştirme görülmedi.
@@ -61,6 +67,15 @@ Ana dosyalar:
 - `backend/cloudflare-worker/wrangler.staging.toml`
 - `app/src/main/java/com/lala360/app/MainActivity.kt`
 - `app/build.gradle.kts`
+
+### Kaynak konumları
+
+- `backend/cloudflare-worker/src/index.js:51-101`: JWT doğrulama; `:135-198`: D1 hafıza CRUD ve kullanıcı filtreleri; `:153`: 100 kayıt sınırı; `:201-245`: sohbet bağlamı; `:248-288`: API yönlendirmesi.
+- `backend/cloudflare-worker/migrations/0001_create_memories.sql:1-11`: D1 tablo ve indeks migration'ı.
+- `backend/cloudflare-worker/test/worker.test.js:49-97`: gerçek D1 yerine kullanılan mock; `:247-273`: kullanıcılar arası izolasyon testi.
+- `backend/cloudflare-worker/token-issuer/src/index.js:1`: test subject allowlist'i; `:61-148`: admin doğrulama ve token üretimi.
+- `backend/cloudflare-worker/wrangler.toml:8-11`: production config'teki D1 placeholder; `scripts/validate-staging-config.mjs:25-53`: yalnızca UUID biçimi kontrolü.
+- `app/build.gradle.kts:12-16`: ayrı test applicationId/version; `MainActivity.kt:86-101`: local migration; `:189-220`: `/v1/chat` ve response envelope.
 
 ### Olumlu bulgular
 
