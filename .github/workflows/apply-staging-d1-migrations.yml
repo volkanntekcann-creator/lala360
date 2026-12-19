@@ -1,0 +1,65 @@
+name: Apply staging D1 migrations
+
+on:
+  push:
+    branches: [ "staging" ]
+    paths:
+      - ".github/workflows/apply-staging-d1-migrations.yml"
+      - "backend/cloudflare-worker/migrations/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lala360-staging-d1-migrations
+  cancel-in-progress: false
+
+jobs:
+  apply-staging-migrations:
+    # The marker is committed only for the specifically approved staging bootstrap.
+    # Future schema changes require a separate, explicitly reviewed trigger.
+    if: github.ref == 'refs/heads/staging' && contains(toJson(github.event.commits), '[apply-staging-d1-migrations]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: "2e9b1d0bbade0956cb60ca90daca1c7c"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Checkout staging revision
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify staging-only target and credentials
+        working-directory: backend/cloudflare-worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error::GitHub Actions secret CLOUDFLARE_API_TOKEN is missing. No D1 operation was run."
+            exit 1
+          fi
+          grep -Fq 'name = "lala360-staging"' wrangler.staging.toml
+          grep -Fq 'database_name = "lala360-memory-staging"' wrangler.staging.toml
+          grep -Fq 'database_id = "26305032-dcaf-45d0-9039-fab9081d4d72"' wrangler.staging.toml
+          if grep -Fq 'name = "lala360"' wrangler.staging.toml; then
+            echo "::error::Production Worker name detected in staging config."
+            exit 1
+          fi
+          npm test
+          npm run validate:staging:deploy
+
+      - name: List pending staging migrations
+        working-directory: backend/cloudflare-worker
+        run: npx --yes wrangler@4 d1 migrations list lala360-memory-staging --remote --config wrangler.staging.toml
+
+      - name: Apply approved staging migrations
+        working-directory: backend/cloudflare-worker
+        run: npx --yes wrangler@4 d1 migrations apply lala360-memory-staging --remote --force --config wrangler.staging.toml
+
+      - name: Verify no pending staging migrations remain
+        working-directory: backend/cloudflare-worker
+        run: npx --yes wrangler@4 d1 migrations list lala360-memory-staging --remote --config wrangler.staging.toml
