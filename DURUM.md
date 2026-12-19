@@ -172,3 +172,18 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - Güncel PR-E CI: run #359 (push, `50480561668`) ve run #360 (pull_request, `50480563008`) başarılı. Worker testleri 37/37; Android unit test görevi başarılı; debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi başarılı.
 - CI derlemesinde mevcut Material icon ve Divider API'leri için deprecation uyarıları görüldü; hata değiller ve bu PR'ın kapsamı dışında bırakıldı.
 - Süreç notu: migration dosyası oluşturulurken bir GitHub Contents API çağrısında branch parametresi atlandığı için taslak dosya kısa süreliğine default branch'e commit edildi (`aa8a395905551547a4f3bd19b78552be8f395b0d)); hata fark edilince dosya bir sonraki commit'te kaldırıldı (`bcd0a621318ae2fb51f7f2531cea04b566a9b51d)). Default branch'in son ağaç durumunda bu dosya yoktur; D1 migration uygulanmadı, kaynak veya deployment oluşturulmadı. Bu, PR dışı commit süreci hatası olarak kayda geçirildi.
+
+
+## PR-B2 — Android kalıcı hafıza senkronizasyonu (19 Aralık 2026)
+- Çalışma dalı: `feature/b2-android-memory-sync` → hedef `feature/d1-persistent-memory`.
+- Android senkronizasyonu PR-E ile üretilen Lala360 access token'ını kullanır; Google ID token'ı hafıza API'sine gönderilmez. Eski gateway client token'ı bu akışta kullanılmaz.
+- Yerel bekleyen outbox kayıtları UUID ile `POST /v1/memories` uç noktasına gönderilir. Kayıt yalnızca sunucunun 2xx yanıtı ve döndürdüğü UUID doğrulandıktan sonra kuyruktan çıkarılır. 409 çakışmasında kayıt yerelde beklemeye devam eder.
+- Senkronizasyon sonrasında `GET /v1/memories` ile sunucu kayıtları alınır. Yeni UUID'ler yerel listeye eklenir; aynı UUID farklı içerikteyse yerel kayıt korunur ve çakışma sayılır.
+- 401 yanıtında refresh token ile oturum bir kez yenilenir; yeni oturum Android Keystore kasasına yazılmadan tekrar istek yapılmaz. Yenileme veya ağ isteği başarısız olursa yerel outbox korunur.
+- Senkronizasyon Google oturumu yüklendiğinde ve yeni yerel hafıza kaydı eklendiğinde tetiklenir. Oturum yoksa ağ senkronizasyonu başlamaz.
+- Hafıza içeriği sunucuya JSON metni olarak `content` alanında (title/detail), `type=manual` ile gönderilir. Sunucu API şeması değiştirilmedi.
+- Silme tombstone/uzlaştırma bu PR kapsamına alınmadı; bu nedenle mevcut yerel silme işlemi daha önce sunucuya aktarılmış bir kaydı uzaktan silmez. Bu davranış ayrı bir tasarım kararı gerektirir.
+- Gerçek Google hesabı, canlı D1, Cloudflare secret'ları, staging ve cihaz testi yapılmadı. Migration uygulanmadı, kaynak/secret/deployment oluşturulmadı ve telefondaki kurulum değiştirilmedi.
+- CI/APK doğrulaması PR açıldıktan sonra yapılacak; sonuç burada güncellenecek.
+
+- İlk tam CI doğrulaması, head `29ba461cdd45c10f3d76a20411a101cb93cf4e72` üzerinde GitHub Actions run #371 (ID `50481659128`) ile tamamlandı: Worker testleri başarılı, Android unit testleri başarılı, debug APK derlemesi başarılı, APK imza doğrulaması başarılı ve artifact yüklemesi başarılı. Bu sonuç PR açılmadan önce alınmıştır.

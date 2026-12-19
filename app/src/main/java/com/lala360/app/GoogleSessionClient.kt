@@ -50,6 +50,30 @@ internal class GoogleSessionClient(
         return sessionFrom(response)
     }
 
+    fun refreshBlocking(refreshToken: String): LalaSession {
+        val baseUrl = gatewayUrl.trim().trimEnd('/')
+        val connection = (URL(baseUrl + "/v1/auth/refresh").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10000
+            readTimeout = 15000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+        }
+        return try {
+            val body = JSONObject().put("refresh_token", refreshToken).toString()
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val parsed = if (text.isBlank()) JSONObject() else JSONObject(text)
+            if (status !in 200..299) throw IllegalStateException("Oturum yenilenemedi (HTTP $status).")
+            sessionFrom(parsed)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     suspend fun logout(refreshToken: String) {
         val baseUrl = gatewayUrl.trim().trimEnd('/')
         post(baseUrl, "/v1/auth/logout", JSONObject().put("refresh_token", refreshToken))

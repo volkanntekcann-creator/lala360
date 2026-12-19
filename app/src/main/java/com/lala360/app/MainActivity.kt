@@ -104,6 +104,65 @@ class MainActivity : ComponentActivity() {
             var session by remember { mutableStateOf(initialSession) }
             var isSigningIn by remember { mutableStateOf(false) }
             var isSending by remember { mutableStateOf(false) }
+            var isSyncingMemories by remember { mutableStateOf(false) }
+            fun startMemorySync() {
+                val activeSession = session ?: return
+                if (gatewayUrl.isBlank() || isSyncingMemories) return
+                val syncMemories = memories
+                val syncPending = pendingMemories
+                val syncPendingIds = syncPending.map { it.id }.toSet()
+                isSyncingMemories = true
+                lifecycleScope.launch {
+                    try {
+                        val authClient = GoogleSessionClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                        val engine = MemorySyncEngine(
+                            HttpMemorySyncTransport(),
+                            { refreshToken -> authClient.refreshBlocking(refreshToken) },
+                            { refreshed -> sessionVault.save(refreshed) }
+                        )
+                        val result = withContext(Dispatchers.IO) {
+                            engine.sync(gatewayUrl, activeSession, syncMemories, syncPending)
+                        }
+                        val acknowledgedIds = syncPendingIds - result.pendingOutbox.map { it.id }.toSet()
+                        val mergedMemories = memories + result.memories.filter { remote ->
+                            syncMemories.none { it.id.equals(remote.id, ignoreCase = true) } &&
+                                memories.none { it.id.equals(remote.id, ignoreCase = true) }
+                        }
+                        val mergedPending = pendingMemories.filterNot { it.id in acknowledgedIds }
+                        val committed = withContext(Dispatchers.IO) {
+                            store.edit()
+                                .putString(MEMORY, encodeMemories(mergedMemories))
+                                .putString(MEMORY_OUTBOX, MemoryOutbox.serialize(mergedPending))
+                                .commit()
+                        }
+                        if (!committed) throw IllegalStateException("Senkronize hafıza telefona kaydedilemedi.")
+                        memories = mergedMemories
+                        pendingMemories = mergedPending
+                        session = result.session
+                        if (result.uploaded > 0 || result.downloaded > 0 || result.conflicts > 0) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Hafıza eşitlendi: ${result.uploaded} gönderildi, ${result.downloaded} alındı, ${result.conflicts} çakışma.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    } catch (error: Exception) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Hafıza eşitlenemedi; yerel kayıtların korundu. ${error.message ?: "Bağlantı hatası"}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } finally {
+                        isSyncingMemories = false
+                        if (session != null && pendingMemories.any { it.id !in syncPendingIds }) {
+                            startMemorySync()
+                        }
+                    }
+                }
+            }
+            LaunchedEffect(session?.accessToken, gatewayUrl) {
+                if (session != null && gatewayUrl.isNotBlank()) startMemorySync()
+            }
             LalaApp(
                 messages, memories, pendingMemories, gatewayUrl, clientToken, session?.userId, isSigningIn, isSending,
                 onSend = { text, fromVoice ->
@@ -203,6 +262,7 @@ class MainActivity : ComponentActivity() {
                         if (committed) {
                             memories = updatedMemories
                             pendingMemories = updatedPending
+                            startMemorySync()
                         }
                         committed
                     }
