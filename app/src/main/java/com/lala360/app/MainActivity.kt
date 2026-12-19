@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
                     lifecycleScope.launch {
                         val previous = authStore.load()
                         try {
-                            if (previous != null && gatewayUrl.isNotBlank()) {
+                            if (previous != null && previous.serverUrl == gatewayUrl.trimEnd('/') && gatewayUrl.isNotBlank()) {
                                 withContext(Dispatchers.IO) { AuthApi.logout(gatewayUrl, previous.refreshToken) }
                             }
                         } catch (_: Exception) {
@@ -218,7 +218,7 @@ class MainActivity : ComponentActivity() {
                             }
                             try {
                                 withContext(Dispatchers.IO) { deleteRemoteMemory(memoryApiUrl, authStore.validAccessToken(memoryApiUrl) ?: memoryApiToken, item.id) }
-                                memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, memoryApiToken) }
+                                memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, authStore.validAccessToken(memoryApiUrl) ?: memoryApiToken) }
                                 memoryStatus = "Not silindi. Önceki sohbet mesajları yeni AI isteklerine aktarılmayacak."
                             } catch (e: Exception) {
                                 memoryStatus = "Silme başarısız: " + (e.message ?: "Sunucu hatası") +
