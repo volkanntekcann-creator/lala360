@@ -1,3 +1,5 @@
+import { handleAuthRequest } from "./auth_api.js";
+
 const MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 const MAX_CHAT_BYTES = 24000;
 const MAX_MEMORY_BYTES = 6000;
@@ -248,11 +250,15 @@ async function handleChat(request, env, userId, requestId) {
 export default {
   async fetch(request, env) {
     const requestId = crypto.randomUUID();
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/v1/auth/")) {
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...corsHeaders } });
+      return handleAuthRequest(request, env, url);
+    }
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: { ...corsHeaders } });
     }
 
-    const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ ok: true, service: "lala360-ai-gateway", api_version: "v1" }, 200, requestId);
     }

@@ -110,3 +110,28 @@
 - Sonraki deney için temporal, güncelleme/çelişki, kişi/olay ayrımı ve dolaylı Türkçe sorguların kapsamı genişletilecek; tekrarlı gecikme ve RAM ölçümleri eklenecek.
 - Bu karşılaştırma sentetik veriyle sınırlıdır; üretim doğruluğu veya gerçek kullanıcı davranışı hakkında iddia oluşturmaz.
 - Uygulama kodu, Worker, D1, production veya canlı kullanıcı verileri değiştirilmedi.
+
+
+## 2026-12-19 — Staging Google oturum API hazırlığı
+
+- `feature/staging-google-session-api` dalı güncel `staging` üzerinden açıldı.
+- Staging Worker'a `/v1/auth/challenge`, `/v1/auth/google`, `/v1/auth/refresh` ve `/v1/auth/logout` uçlarını sağlayan Google ID token doğrulama ve oturum yönetimi modülü eklendi.
+- Google ID token imzası JWKS üzerinden doğrulanır; issuer, audience, nonce, süre ve tek kullanımlık challenge kontrolleri uygulanır.
+- Refresh token'lar D1'e yalnızca SHA-256 özetiyle kaydedilir; yenilemede döndürülür ve tekrar kullanımında token ailesi iptal edilir.
+- Auth API için testler eklendi. Staging deploy doğrulaması, Google OAuth Web Client ID tanımlanmadan dağıtımı engelleyecek şekilde sıkılaştırıldı.
+- D1 şemasına yeni migration eklenmedi ve migration çalıştırılmadı. Mevcut staging auth tabloları kullanılır.
+- Cloudflare Worker deploy edilmedi; production Worker ve canlı kullanıcı verilerine dokunulmadı.
+- Google OAuth Web Client ID henüz yapılandırılmadı. Bu nedenle staging deploy validator'ı bilerek başarısız olur; gerçek değer Google Cloud Console'dan alındıktan sonra konfigürasyona eklenmelidir.
+- Android CI, son kod commit'i için çalıştırılıyor. CI tamamlanmadan PR açılmayacak.
+
+
+## 2026-12-19 — Google oturum API CI testi düzeltmesi
+
+- İlk CI run `50526678436`, Worker test aşamasında başarısız oldu: 39 testten 38'i geçti.
+- Tek başarısız test, Google OAuth Web Client ID placeholder durumunda deploy doğrulayıcısının başarılı olmasını bekliyordu. Bu beklenti güvenlik kuralıyla çelişiyordu; doğrulayıcı gerçek Client ID yokken dağıtımı durdurmalıdır.
+- `backend/cloudflare-worker/test/deploy-config.test.js` testi, deploy'un Client ID tanımlanana kadar engellenmesini bekleyecek şekilde düzeltildi.
+- Düzeltme commit'i: `9f88e9205cb805ea6ae212363a238da964fe6368`.
+- Yeni CI run `50526808648` başlatıldı; son kontrol anında kuyruktaydı. Android unit testleri, APK derlemesi ve imza doğrulaması henüz çalışmadı.
+- PR açılmadı. Worker deploy edilmedi; D1 migration çalıştırılmadı; production kaynaklarına dokunulmadı.
+
+- CI job yeniden denemesinde Cloudflare Worker ve staging deploy guard testleri başarılı tamamlandı; ancak aynı sırada dalın yeni commit alması nedeniyle Android build aşamasına geçilmeden job iptal edildi. Son dal HEAD'i için tam CI yeniden tetiklenmelidir.

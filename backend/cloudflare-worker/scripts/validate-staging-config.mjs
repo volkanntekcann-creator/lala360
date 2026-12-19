@@ -39,6 +39,16 @@ requireValue(sectionValue(api, "[[d1_databases]]", "binding"), "DB", "API stagin
 requireValue(sectionValue(api, "[[d1_databases]]", "database_name"), "lala360-memory-staging", "Staging D1 database name");
 requireValue(sectionValue(api, "[[d1_databases]]", "migrations_dir"), "migrations", "Staging D1 migrations directory");
 
+const googleWebClientId = valueOf(api, "GOOGLE_WEB_CLIENT_ID");
+const googleClientPlaceholder = "REPLACE_WITH_GOOGLE_WEB_CLIENT_ID";
+const googleClientPattern = /^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/;
+if (googleWebClientId !== googleClientPlaceholder && !googleClientPattern.test(googleWebClientId || "")) {
+  throw new Error("GOOGLE_WEB_CLIENT_ID must be the explicit placeholder or a valid Google OAuth Web Client ID.");
+}
+if (deployMode && googleWebClientId === googleClientPlaceholder) {
+  throw new Error("Refusing staging deploy: configure GOOGLE_WEB_CLIENT_ID from Google Cloud Console first.");
+}
+
 const databaseId = sectionValue(api, "[[d1_databases]]", "database_id");
 const placeholder = "REPLACE_WITH_STAGING_D1_DATABASE_ID";
 if (deployMode) {
