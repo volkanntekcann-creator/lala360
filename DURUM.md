@@ -1,6 +1,6 @@
 # LALA360 DURUM RAPORU
 
-Son güncelleme: 19 Aralık 2026 — PR #18 merged; D1 entegrasyon dalı oluşturuldu
+Son güncelleme: 19 Aralık 2026 — PR #19 squash-merge edildi; PR-B1 yerel/CI doğrulamasında
 
 ## Proje durumu
 - Android uygulamasının mevcut çalışan sürümü korunacak; hiçbir görev mevcut uygulamayı silme, sıfırlama veya yeniden kurma gerektirmeyecek.
@@ -24,19 +24,19 @@ Son güncelleme: 19 Aralık 2026 — PR #18 merged; D1 entegrasyon dalı oluştu
 - `feature/persistent-memory-backend` dalı mevcut.
 
 ## Yeni teknik plan (19 Aralık 2026)
-- **PR #18 – Kalıcı hafıza mimari karar ve uygulama planı:** Açık; yalnızca `docs/PERSISTENT_MEMORY_DECISION_PLAN.md` ve `DURUM.md` dokümantasyonu. Mimari seçenekler, maliyet/işletim/ölçek/backup, auth/refresh, gizlilik/KVKK, ortak hata düzeltmeleri ve merge öncesi kapılar belgelendi. Head commit için GitHub Actions run görünmüyor; APK build dokümantasyon-only değişiklik için uygulanabilir değil.
+- **PR #18 – Kalıcı hafıza mimari karar ve uygulama planı:** Birleştirildi (squash); karar ve uygulama kapıları `docs/PERSISTENT_MEMORY_DECISION_PLAN.md` içinde.
 - Kullanıcının ilettiği Claude bağımsız denetim özeti dikkate alındı. Ham Claude raporu bu çalışma alanında bulunmadığından, Claude'ye atfedilen ek bulgular kullanıcının aktardığı beş maddeyle sınırlı.
-- PR #10 ve #13 açık; hiçbir mimari seçilmedi, DB oluşturulmadı, şema değiştirilmedi, PR merge edilmedi, staging/production dağıtımı yapılmadı.
+- PR #10 (FastAPI/PostgreSQL) reddedildi. PR #13 (Cloudflare D1) main'e birleştirilmeyecek; yalnız doğrulanmış parçalar seçilerek aktarılıyor. D1 kaynağı oluşturulmadı, migration uygulanmadı, staging/production dağıtımı yapılmadı.
 - PR #17 ve #18 ikisi de `DURUM.md` değiştiriyor. PR #17 merge edilirse PR #18'in bu dosyası ana dala göre yeniden güncellenip kontroller tekrarlanmalı.
-- Önerilen ortak düzeltmeler ayrı küçük PR'lar: PR-A form/yerel outbox güvenliği; PR-B UUID/idempotent aktarım; PR-D Android Keystore token storage. PR-C `default` owner fallback'ini yalnızca PR #10 seçilirse kaldırır. PR-E auth/refresh; PR-F encryption/audio retention; PR-G export/delete/audit.
+- Ortak düzeltme sırası: PR-A yerel outbox (tamamlandı, #19); PR-B1 Worker idempotent API (geliştirme/CI); PR-D Android Keystore; PR-E Google auth/session; PR-B2 Android sync. PR-C kapsam dışı.
 - Kullanıcı Cloudflare Worker + D1 mimarisini (A) seçti. KVKK yurt dışı aktarım incelemesi genel yayın öncesi zorunlu kapıdır.
 
 ## Sıradaki görev
-1. Kullanıcı A (Cloudflare Worker + D1) veya B (FastAPI + PostgreSQL) mimarisini seçsin; bu karar verilmeden backend'e özgü kod/şema değişikliği yok.
-2. Seçimden sonra PR-A, PR-B ve PR-D'yi ayrı küçük PR'lar olarak hazırla; PR-B için mevcut id alanının yeterliliğini kontrol et, yeni şema gerekiyorsa önce açık onay al.
-3. PR #10 seçilirse PR-C; her iki seçenekte gerçek auth ve refresh için PR-E.
-4. Gizlilik, export/delete/audit ve ses veri saklama için PR-F/PR-G; KVKK hukuk/uyum incelemesi.
-5. Merge öncesi legacy `/chat`, package/signature, güncel CI, Cloudflare preview ve gerçek DB staging kapılarını tamamla.
+1. PR-A (#19) tamamlandı; B1 API ve testleri tamamlanıp PR açılacak.
+2. B1 onaylanıp entegrasyon dalına alındıktan sonra PR-D Android Keystore.
+3. PR-D'den sonra PR-E Google Credential Manager, ID token doğrulama, Lala360 access/refresh token lifecycle.
+4. PR-E'den sonra PR-B2 Android sync; ardından ayrı onayla bütünleşik staging testi.
+5. Release signing/OAuth konfigürasyonu ve backup/restore provası release öncesi zorunlu.
 6. Kalıcı hafıza kararlı hale geldikten sonra ses tetikleme ve uyarı motoruna geç.
 
 ## Açık riskler / sorular
@@ -52,10 +52,10 @@ Son güncelleme: 19 Aralık 2026 — PR #18 merged; D1 entegrasyon dalı oluştu
 - PR #16 dokümantasyon-only değişiklikti; Android/APK derlemesi gerektirmiyordu. PR açıldıktan sonra GitHub API'sinde check run/workflow run görünmediği için CI sonucu doğrulanamadı.
 
 ## Onay bekleyenler
-- Kalıcı hafıza yığını: Cloudflare Worker + D1 mi, FastAPI + PostgreSQL mi?
+- PR-B1/PR-E için onaylanan D1 şeması ve auth tabloları ayrı migration kapılarından geçecek; migration uygulaması henüz onaylı değil.
 - Gerçek kullanıcı girişi: Google Credential Manager, Firebase email-link veya başka sağlayıcı mı?
 - Şifreleme/anahtar yönetimi, ses saklama, veri dışa aktarma/silme ve log saklama politikası.
-- PR #10 / PR #13 arasında kalıcı hafıza mimarisi seçimi ve buna bağlı veritabanı/hafıza modeli kararı.
+- Google OAuth istemci kimlikleri ve release signing anahtarı PR-E öncesi hazırlanacak; anahtar üretimi ve Google Cloud değişiklikleri henüz yapılmadı.
 - İlgili PR'ların birleştirilmesi.
 - Herhangi bir staging/production dağıtımı veya kullanıcıya sürüm yayınlama.
 
@@ -76,7 +76,7 @@ Son güncelleme: 19 Aralık 2026 — PR #18 merged; D1 entegrasyon dalı oluştu
 3. PR #13 denetiminde D1 CRUD kodu ve kullanıcı-scope sorguları bulundu; ancak migration şema değişikliğidir ve ayrı onay olmadan aktarılmayacak.
 4. PR #13'ün API'si legacy `/chat` sözleşmesini kaldırıyor, Android test APK'sı `com.lala360.app.installtest` paketini kullanıyor ve create endpoint'i istemci UUID'sini kabul etmeyip sunucuda yeni UUID üretiyor. Bu nedenle PR #13 doğrudan taşınmayacak.
 5. Test issuer üretim koduna taşınmayacak. Staging/production kaynakları, migration ve dağıtım yapılmadı.
-6. Sıradaki teknik iş PR-A: form kaybını önleme ve yerel pending/outbox. Önce mevcut main uygulama sözleşmesi korunarak küçük kapsamlı uygulanacak.
+6. PR-A (#19) squash-merge edildi; sonraki iş PR-B1'dir. B1, `feature/d1-persistent-memory` hedefine ayrı PR olarak sunulacak.
 
 
 ## PR-A doğrulama güncellemesi (19 Aralık 2026)
