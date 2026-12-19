@@ -43,10 +43,12 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 private const val PREFS = "lala360_local_data"
 private const val CHAT = "chat_messages"
 private const val MEMORY = "saved_memories"
+private const val MEMORY_OUTBOX = "pending_memory_outbox"
 private const val GATEWAY_URL = "gateway_url"
 private const val CLIENT_TOKEN = "client_token"
 
@@ -75,11 +77,14 @@ class MainActivity : ComponentActivity() {
             var memories by remember {
                 mutableStateOf<List<MemoryItem>>(loadMemories(store))
             }
+            var pendingMemories by remember {
+                mutableStateOf<List<PendingMemory>>(loadPendingMemories(store))
+            }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
             var clientToken by remember { mutableStateOf(store.getString(CLIENT_TOKEN, "") ?: "") }
             var isSending by remember { mutableStateOf(false) }
             LalaApp(
-                messages, memories, gatewayUrl, clientToken, isSending,
+                messages, memories, pendingMemories, gatewayUrl, clientToken, isSending,
                 onSend = { text, fromVoice ->
                     val withUserMessage = messages + ChatMessage(text, true)
                     messages = withUserMessage
@@ -111,14 +116,36 @@ class MainActivity : ComponentActivity() {
                         .putString(CLIENT_TOKEN, clientToken).apply()
                 },
                 onAdd = { item ->
-                    val updatedMemories = listOf(item) + memories
-                    memories = updatedMemories
-                    store.edit().putString(MEMORY, encodeMemories(updatedMemories)).apply()
+                    val alreadyQueued = pendingMemories.any { it.id == item.id }
+                    if (alreadyQueued) {
+                        true
+                    } else if (pendingMemories.size >= MemoryOutbox.MAX_PENDING_RECORDS) {
+                        false
+                    } else {
+                        val updatedMemories = listOf(item) + memories
+                        val updatedPending = MemoryOutbox.enqueue(pendingMemories, PendingMemory(item.id, item.title, item.detail, System.currentTimeMillis()))
+                        val committed = store.edit()
+                            .putString(MEMORY, encodeMemories(updatedMemories))
+                            .putString(MEMORY_OUTBOX, MemoryOutbox.serialize(updatedPending))
+                            .commit()
+                        if (committed) {
+                            memories = updatedMemories
+                            pendingMemories = updatedPending
+                        }
+                        committed
+                    }
                 },
                 onDelete = { item ->
-                    val updatedMemories = memories - item
-                    memories = updatedMemories
-                    store.edit().putString(MEMORY, encodeMemories(updatedMemories)).apply()
+                    val updatedMemories = memories.filterNot { it.id == item.id }
+                    val updatedPending = pendingMemories.filterNot { it.id == item.id }
+                    val committed = store.edit()
+                        .putString(MEMORY, encodeMemories(updatedMemories))
+                        .putString(MEMORY_OUTBOX, MemoryOutbox.serialize(updatedPending))
+                        .commit()
+                    if (committed) {
+                        memories = updatedMemories
+                        pendingMemories = updatedPending
+                    }
                 },
                 onClear = {
                     val clearedMessages = listOf(ChatMessage("Sohbet geçmişini temizledik. Buradayım; nasıl yardımcı olayım?", false))
@@ -138,7 +165,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
-private data class MemoryItem(val title: String, val detail: String)
+private data class MemoryItem(val title: String, val detail: String, val id: String = UUID.randomUUID().toString())
 private enum class Tab { Chat, Memory, Settings }
 
 private fun requestLalaGateway(baseUrl: String, token: String, message: String, history: List<ChatMessage>, memories: List<MemoryItem>): String {
@@ -187,7 +214,7 @@ private fun loadMemories(store: android.content.SharedPreferences): List<MemoryI
     val a = JSONArray(store.getString(MEMORY, "[]") ?: "[]")
     (0 until a.length()).map { i ->
         val o = a.getJSONObject(i)
-        MemoryItem(o.optString("title"), o.optString("detail"))
+        MemoryItem(o.optString("title"), o.optString("detail"), o.optString("id").ifBlank { UUID.randomUUID().toString() })
     }
 } catch (_: Exception) { emptyList() }
 
@@ -199,9 +226,12 @@ private fun encodeMessages(items: List<ChatMessage>): String {
 
 private fun encodeMemories(items: List<MemoryItem>): String {
     val a = JSONArray()
-    items.forEach { a.put(JSONObject().put("title", it.title).put("detail", it.detail)) }
+    items.forEach { a.put(JSONObject().put("id", it.id).put("title", it.title).put("detail", it.detail)) }
     return a.toString()
 }
+
+private fun loadPendingMemories(store: android.content.SharedPreferences): List<PendingMemory> =
+    MemoryOutbox.deserialize(store.getString(MEMORY_OUTBOX, "") ?: "")
 
 private fun localReply(input: String, memories: List<MemoryItem>): String {
     val q = input.lowercase(Locale("tr", "TR"))
@@ -239,13 +269,14 @@ private fun localReply(input: String, memories: List<MemoryItem>): String {
 private fun LalaApp(
     messages: List<ChatMessage>,
     memories: List<MemoryItem>,
+    pendingMemories: List<PendingMemory>,
     gatewayUrl: String,
     clientToken: String,
     isSending: Boolean,
     onSend: (String, Boolean) -> Unit,
     onSpeak: (String) -> Unit,
     onSaveSettings: (String, String) -> Unit,
-    onAdd: (MemoryItem) -> Unit,
+    onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit,
     onClear: () -> Unit
 ) {
@@ -274,7 +305,7 @@ private fun LalaApp(
             Surface(Modifier.fillMaxSize().padding(padding)) {
                 when (tab) {
                     Tab.Chat -> ChatScreen(messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(), isSending, onSpeak)
-                    Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
+                    Tab.Memory -> MemoryScreen(memories, pendingMemories.map { it.id }.toSet(), onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, onSaveSettings)
                 }
             }
@@ -394,12 +425,14 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
 @Composable
 private fun MemoryScreen(
     memories: List<MemoryItem>,
-    onAdd: (MemoryItem) -> Unit,
+    pendingMemoryIds: Set<String>,
+    onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit
 ) {
     var dialog by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf("") }
+    var saveError by remember { mutableStateOf(false) }
 
     if (dialog) {
         AlertDialog(
@@ -407,16 +440,25 @@ private fun MemoryScreen(
             title = { Text("Hafızaya not ekle") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    OutlinedTextField(title, { title = it }, label = { Text("Başlık") }, singleLine = true)
-                    OutlinedTextField(detail, { detail = it }, label = { Text("Ayrıntı") }, minLines = 3)
+                    OutlinedTextField(title, { title = it; saveError = false }, label = { Text("Başlık") }, singleLine = true)
+                    OutlinedTextField(detail, { detail = it; saveError = false }, label = { Text("Ayrıntı") }, minLines = 3)
+                    if (saveError) Text(
+                        "Bekleyen hafıza kuyruğu dolu (en fazla 500 kayıt) veya kayıt telefona yazılamadı. Notun silinmedi; alanları temizlemeden yer açıp tekrar dene.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             },
             confirmButton = {
                 Button(
                     enabled = title.isNotBlank() && detail.isNotBlank(),
                     onClick = {
-                        onAdd(MemoryItem(title.trim(), detail.trim()))
-                        title = ""; detail = ""; dialog = false
+                        val saved = onAdd(MemoryItem(title.trim(), detail.trim()))
+                        val draftResult = applyMemoryDraftSaveResult(title, detail, saved)
+                        title = draftResult.title
+                        detail = draftResult.detail
+                        saveError = draftResult.showError
+                        if (saved) dialog = false
                     }
                 ) { Text("Kaydet") }
             },
@@ -453,6 +495,10 @@ private fun MemoryScreen(
                                 Text(item.title, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(4.dp))
                                 Text(item.detail, style = MaterialTheme.typography.bodyMedium)
+                                if (item.id in pendingMemoryIds) {
+                                    Spacer(Modifier.height(5.dp))
+                                    Text("Sunucuya aktarılmayı bekliyor", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                             IconButton(onClick = { onDelete(item) }) {
                                 Icon(Icons.Default.Delete, contentDescription = "Notu sil")

@@ -77,3 +77,29 @@ Son güncelleme: 19 Aralık 2026 — PR #18 merged; D1 entegrasyon dalı oluştu
 4. PR #13'ün API'si legacy `/chat` sözleşmesini kaldırıyor, Android test APK'sı `com.lala360.app.installtest` paketini kullanıyor ve create endpoint'i istemci UUID'sini kabul etmeyip sunucuda yeni UUID üretiyor. Bu nedenle PR #13 doğrudan taşınmayacak.
 5. Test issuer üretim koduna taşınmayacak. Staging/production kaynakları, migration ve dağıtım yapılmadı.
 6. Sıradaki teknik iş PR-A: form kaybını önleme ve yerel pending/outbox. Önce mevcut main uygulama sözleşmesi korunarak küçük kapsamlı uygulanacak.
+
+
+## PR-A doğrulama güncellemesi (19 Aralık 2026)
+- İlk PR-A dalı `feature/pr-a-memory-outbox` üzerinde GitHub Actions #255 başarısız oldu. Gerçek hata: `MainActivity.kt:322` satırında `pendingMemories` kapsamda değildi; bağlı `id/it` referansları çözümlenemedi. JUnit ve APK adımları bu nedenle çalışmadı.
+- Entegrasyon dalının PR-A öncesi dosya durumuna dönüşü reset/force-push ile yapılmadı. PR-A değişikliklerinin tersini uygulayan altı normal, ileri yönlü commit oluşturuldu; commit geçmişi korunuyor. Örnek ters değişiklik commitleri: `ad3ab1fe` (MainActivity), `c4131b18` (Gradle), `5c7ab7f6` (workflow), `e81908a8` (DURUM), `1659f437` (outbox), `48ee6f59` (test). Bunlar `git revert` komutuyla üretilmiş standart revert commitleri değil, GitHub Contents API üzerinden dosyalara ters içerik yazan normal commitlerdir. Force-push veya geçmiş yeniden yazma yapılmadı.
+- Entegrasyon dalının `main` ile ağaç karşılaştırmasında yalnızca `DURUM.md` farklıdır; PR-A kod dosyaları entegrasyon dalının mevcut dosya ağacında yoktur.
+- Temiz PR-A çalışma dalı `feature/pr-a-memory-outbox-clean`, entegrasyon dalının güncel ucundan oluşturuldu. Böylece eski PR-A dalındaki ayrışmış commit geçmişi yeni PR kapsamına taşınmayacak.
+- Form davranışı düzeltildi: SharedPreferences `commit()` başarılı olduğunda hafıza + outbox aynı işlemde kalıcı yazılır; ardından form alanları temizlenir ve diyalog kapanır. Ana Hafızam listesi yeni kaydı “Sunucuya aktarılmayı bekliyor” etiketiyle gösterir. Commit başarısızsa form metni korunur.
+- Outbox en fazla 500 kayıt tutar. Sınır dolduğunda yeni kayıt reddedilir; mevcut kuyruk değiştirilmez ve form girdisi korunur.
+- Kuyruk için sürümlü, UTF-8/Base64 URL güvenli serileştirme eklendi. Uygulama yeniden açıldığında kayıtlar SharedPreferences içinden geri yüklenir. Bozuk satır diğer geçerli satırları düşürmez; aynı UUID tekrar eklenmez.
+- Test kapsamı 8 JUnit testi: Türkçe/emoji, aynı UUID, 500 kayıt sınırı, serialize/deserialize ile yeniden başlatma geri yükleme, bozuk satır izolasyonu, hedefli ACK, bilinmeyen ACK ve mevcut listenin mutasyona uğramaması.
+- `.github/workflows/android.yml` değişikliği yalnızca `gradle --no-daemon testDebugUnitTest` adımını Worker testinden sonra ve APK derlemesinden önce ekler. Başka workflow satırı değiştirilmedi.
+- Yeni dalın CI/APK sonucu henüz bilinmiyor. PR açılmayacak; tüm testler ve debug APK build/signature verification başarılı olana kadar bekleniyor.
+
+
+## PR-A kuyruk sınırı ve form koruması (19 Aralık 2026)
+- CI #269 başarısız oldu. Worker testleri 20/20 geçti; Android unit test adımı Kotlin derlemesinde durdu. Hatalar: MainActivity'de eksik `loadPendingMemories`, eski `MemoryItem` modelinde UUID alanının bulunmaması ve `MemoryOutbox.kt` içinde ikinci/çakışan `MemoryItem` tanımı. Bu hatalar giderildi.
+- Hafıza modeline UUID eklendi; eski JSON kayıtları yüklenirken UUID yoksa geriye uyumlu kimlik atanıyor. Sonraki kalıcı yazmada UUID de saklanıyor.
+- Kuyruk modeli mevcut uygulamanın `MemoryItem` sınıfını ikinci kez tanımlamıyor; `PendingMemory` üzerinden çalışıyor.
+- Kuyruk 500 kayıtla sınırlı. Dolu olduğunda yeni kayıt reddediliyor; SharedPreferences'a yeni içerik yazılmıyor.
+- Kullanıcıya kayıt penceresinde açık hata uyarısı gösteriliyor: bekleyen kuyruk dolu veya yerel yazma başarısız. Başlık ve ayrıntı alanları korunuyor; form kapanmıyor. Başarılı kalıcı yazmada alanlar temizleniyor ve pencere kapanıyor.
+- Hafıza listesinde outbox içindeki UUID ile eşleşen notlara “Sunucuya aktarılmayı bekliyor” etiketi ekleniyor.
+- İki yeni JUnit testi eklendi: kuyruk doluyken kayıt reddi + hata durumu + taslak metninin korunması; başarılı kayıtta taslağın temizlenmesi. Toplam test sayısı 10.
+- Gerçek Compose UI/cihaz testi henüz yapılmadı; uyarı ve taslak davranışı ortak saf Kotlin karar fonksiyonu üzerinden birim testle doğrulanıyor, UI bağlantısı kod incelemesiyle doğrulandı.
+- Eski `feature/pr-a-memory-outbox` dalına dokunulmadı ve silinmedi.
+- CI sonucu bekleniyor. PR açılmayacak.
