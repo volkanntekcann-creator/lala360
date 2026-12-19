@@ -196,8 +196,8 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - `backend/cloudflare-worker/wrangler.toml` mevcut durumda yalnız varsayılan Worker/AI binding tanımını içeriyor; `env.staging` yapılandırması ve D1 binding henüz yok.
 - Staging için gerekli değişkenler: `DB` D1 binding; `AI` Workers AI binding; `GOOGLE_WEB_CLIENT_ID`, `LALA_SESSION_ISSUER`, `LALA_SESSION_AUDIENCE`; secret olarak `LALA_SESSION_SECRET` ve legacy `LALA_CLIENT_TOKEN`.
 - `docs/STAGING_DEPLOYMENT_RUNBOOK.md` staging kaynaklarının ayrıştırılması, migration sırası, secret adları, OAuth/Android eşleşmesi, dağıtım ve geri alma kontrollerini belgeler. Gerçek D1 kimliği Cloudflare tarafından kaynak oluşturulunca atanacağından config'e uydurma ID yazılmadı.
-- CI #374 (push, run ID `50482444827`) Maven Central HTTP 429 nedeniyle ilk denemede başarısız olmuştu; yeniden çalıştırma kontrol edildiğinde hâlâ `in_progress` durumundaydı. Sonuç kesinleşmeden başarılı/başarısız olarak raporlanmayacak.
+- CI #374 (push, run ID `50482444827`) ilk denemede Maven Central HTTP 429 nedeniyle başarısız oldu; ikinci deneme (attempt 2) 19 Aralık 2026 tarihinde başarılı tamamlandı. Worker testleri, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti.
 - PR-B2 merge commit: `fcc5b17cbdd64d910198138cf7fc946e701fd402`. Gerçek D1/Google/Android cihaz bütünleşik testi yapılmadı.
 - Sonraki adım: staging runbook PR'ı için CI doğrulaması; Cloudflare yetkili bağlantısı sağlandığında yalnız staging kaynaklarının oluşturulması ve uygulanması. Üretim ortamına dokunulmayacak.
 
-- Staging runbook dokümantasyon değişikliği için CI tetikleyicisi, feature branch'e yapılan son commit üzerinden doğrulanacak; docs-only dalında push workflow çalışmadığı için henüz CI sonucu yok.
+- PR #25 açıldıktan sonra dokümantasyon değişiklikleri incelendi: secret listesi iki gerçek Worker secret'ı (LALA_CLIENT_TOKEN, LALA_SESSION_SECRET) olacak şekilde düzeltildi; Google Web Client ID ve session issuer/audience non-secret staging vars olarak tanımlandı. PR #25 CI sonucu ayrıca doğrulanacak.
