@@ -2,6 +2,7 @@ package com.lala360.app
 
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.Base64
 
 class SessionTokenVaultTest {
     private class FakeStore : SessionTokenStore {
@@ -17,10 +18,10 @@ class SessionTokenVaultTest {
     }
 
     private class FakeCipher : TokenCipher {
-        override fun encrypt(plainText: String) = "encrypted:$plainText"
+        override fun encrypt(plainText: String) = "encrypted:" + Base64.getEncoder().encodeToString(plainText.toByteArray(Charsets.UTF_8))
         override fun decrypt(envelope: String): String {
             require(envelope.startsWith("encrypted:"))
-            return envelope.removePrefix("encrypted:")
+            return String(Base64.getDecoder().decode(envelope.removePrefix("encrypted:")), Charsets.UTF_8)
         }
     }
 
