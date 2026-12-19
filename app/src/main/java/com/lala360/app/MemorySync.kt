@@ -119,6 +119,7 @@ internal class MemorySyncEngine(
                 conflicts++
             }
         }
+        require(merged.size <= MemoryBackup.MAX_MEMORY_RECORDS) { "Senkronize hafıza 10.000 kayıt sınırını aşıyor; yerel kayıtlar korunuyor." }
         return MemorySyncResult(merged, remaining, activeSession, uploaded, conflicts, downloaded)
     }
 }
