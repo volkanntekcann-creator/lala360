@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "language": "tr",
   "purpose": "Lala360 Türkçe kişisel hafıza retrieval benchmark; sentetik ve kişisel veri içermeyen başlangıç kümesi.",
   "memory_facts": [
@@ -301,6 +301,114 @@
         "preference",
         "travel"
       ]
+    },
+    {
+      "id": "M037",
+      "content": "2027 ilk çeyrek ürün değerlendirmesi 12 Mart 2027 tarihinde yapılacak.",
+      "tags": [
+        "project",
+        "temporal",
+        "date"
+      ]
+    },
+    {
+      "id": "M038",
+      "content": "Ürün değerlendirmesinin önceki planlanan tarihi 5 Mart 2027 idi; güncel tarih 12 Mart 2027 olarak değiştirildi.",
+      "tags": [
+        "project",
+        "temporal",
+        "updated-fact"
+      ]
+    },
+    {
+      "id": "M039",
+      "content": "Selin (hukuk danışmanı Selin) İstanbul'da çalışıyor.",
+      "tags": [
+        "person",
+        "location",
+        "disambiguation"
+      ]
+    },
+    {
+      "id": "M040",
+      "content": "Selin (ürün ekibindeki Selin) Konya'da çalışıyor.",
+      "tags": [
+        "person",
+        "location",
+        "disambiguation"
+      ]
+    },
+    {
+      "id": "M041",
+      "content": "Müşteri destek ekibinin haftalık özeti cuma günü değil, her pazartesi hazırlanır.",
+      "tags": [
+        "project",
+        "schedule",
+        "negation"
+      ]
+    },
+    {
+      "id": "M042",
+      "content": "Demo ortamına erişim yetkisi yalnızca ürün ve kalite ekiplerinde bulunur.",
+      "tags": [
+        "project",
+        "access",
+        "security"
+      ]
+    },
+    {
+      "id": "M043",
+      "content": "Kullanıcı kısa toplantılar için 15 dakika, kapsamlı toplantılar için 45 dakika ayırır.",
+      "tags": [
+        "preference",
+        "duration",
+        "multi-fact"
+      ]
+    },
+    {
+      "id": "M044",
+      "content": "Kullanıcının tercih ettiği yedekleme sıklığı haftada iki kezdir.",
+      "tags": [
+        "preference",
+        "schedule",
+        "backup"
+      ]
+    },
+    {
+      "id": "M045",
+      "content": "Ankara seyahatinin dönüş günü 22 Ekim 2027; gidiş günü 19 Ekim 2027.",
+      "tags": [
+        "travel",
+        "temporal",
+        "multi-fact"
+      ]
+    },
+    {
+      "id": "M046",
+      "content": "Raporun önceki sahibi Arda idi; 1 Kasım 2027 itibarıyla sorumluluk Derya'ya devredildi.",
+      "tags": [
+        "project",
+        "role",
+        "updated-fact"
+      ]
+    },
+    {
+      "id": "M047",
+      "content": "Kullanıcı toplantı öncesinde gündem maddelerini en geç bir gün önce görmek istiyor.",
+      "tags": [
+        "preference",
+        "meeting",
+        "temporal"
+      ]
+    },
+    {
+      "id": "M048",
+      "content": "Kırmızı etiket acil işleri, sarı etiket bekleyen işleri gösterir; renklerin anlamı birbirinin yerine kullanılmamalıdır.",
+      "tags": [
+        "workflow",
+        "classification",
+        "disambiguation"
+      ]
     }
   ],
   "retrieval_cases": [
@@ -600,6 +708,248 @@
         "M036"
       ],
       "category": "preference"
+    },
+    {
+      "id": "R038",
+      "query": "Ürün değerlendirmesi hangi tarihe alındı?",
+      "relevant_memory_ids": [
+        "M037",
+        "M038"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R039",
+      "query": "Mart ayındaki değerlendirme için hangi gün boş kalmalı?",
+      "relevant_memory_ids": [
+        "M037"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R040",
+      "query": "Önceki takvimdeki 5 Mart mı, sonradan kararlaştırılan gün mü geçerli?",
+      "relevant_memory_ids": [
+        "M038"
+      ],
+      "category": "updated-fact"
+    },
+    {
+      "id": "R041",
+      "query": "Hukuk danışmanı olan Selin hangi şehirde görev yapıyor?",
+      "relevant_memory_ids": [
+        "M039"
+      ],
+      "category": "entity-disambiguation"
+    },
+    {
+      "id": "R042",
+      "query": "Ürün ekibinden Selin nerede çalışıyor?",
+      "relevant_memory_ids": [
+        "M040"
+      ],
+      "category": "entity-disambiguation"
+    },
+    {
+      "id": "R043",
+      "query": "Haftalık destek özeti hangi gün hazırlanıyor; cuma mıydı?",
+      "relevant_memory_ids": [
+        "M041"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R044",
+      "query": "Demo hesabını hangi ekipler kullanabiliyor?",
+      "relevant_memory_ids": [
+        "M042"
+      ],
+      "category": "semantic"
+    },
+    {
+      "id": "R045",
+      "query": "Kısa bir görüşme ve kapsamlı oturum için takvimde ne kadar süre ayırmalıyım?",
+      "relevant_memory_ids": [
+        "M043"
+      ],
+      "category": "multi-fact"
+    },
+    {
+      "id": "R046",
+      "query": "Yedeklerimi ne sıklıkta almamı tercih ediyorum?",
+      "relevant_memory_ids": [
+        "M044"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R047",
+      "query": "Ankara yolculuğumda dönüş tarihi neydi?",
+      "relevant_memory_ids": [
+        "M045"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R048",
+      "query": "Ekim seyahatim kaç gün sürüyor?",
+      "relevant_memory_ids": [
+        "M045"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R049",
+      "query": "Raporun güncel sorumlusu kim; eski kişiyi sormuyorum?",
+      "relevant_memory_ids": [
+        "M046"
+      ],
+      "category": "updated-fact"
+    },
+    {
+      "id": "R050",
+      "query": "Raporun sorumluluğu ne zaman el değiştirdi?",
+      "relevant_memory_ids": [
+        "M046"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R051",
+      "query": "Toplantı gündemini ne zaman paylaşmalısın?",
+      "relevant_memory_ids": [
+        "M047"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R052",
+      "query": "Kırmızı ve sarı iş etiketleri hangi anlamlara geliyor?",
+      "relevant_memory_ids": [
+        "M048"
+      ],
+      "category": "entity-disambiguation"
+    },
+    {
+      "id": "R053",
+      "query": "Bir gün önce gündemi görme isteğim hangi etkinlikle ilgiliydi?",
+      "relevant_memory_ids": [
+        "M047"
+      ],
+      "category": "indirect"
+    },
+    {
+      "id": "R054",
+      "query": "Takvimdeki ürün değerlendirmesinin eski tarihini değil, kesinleşen tarihini bul.",
+      "relevant_memory_ids": [
+        "M037",
+        "M038"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R055",
+      "query": "Konya'da görev yapan Selin hangi ekipte?",
+      "relevant_memory_ids": [
+        "M040"
+      ],
+      "category": "entity-disambiguation"
+    },
+    {
+      "id": "R056",
+      "query": "İstanbul'daki Selin'in görevi neydi?",
+      "relevant_memory_ids": [
+        "M039"
+      ],
+      "category": "entity-disambiguation"
+    },
+    {
+      "id": "R057",
+      "query": "Destek raporunu pazartesi mi cuma mı hazırlıyoruz?",
+      "relevant_memory_ids": [
+        "M041"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R058",
+      "query": "Kısa ve uzun toplantılar için ayırdığım süreleri karşılaştır.",
+      "relevant_memory_ids": [
+        "M043"
+      ],
+      "category": "multi-fact"
+    },
+    {
+      "id": "R059",
+      "query": "Bir haftada kaç kez yedekleme yapılmasını istemiştim?",
+      "relevant_memory_ids": [
+        "M044"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R060",
+      "query": "Seyahatte önce hangi gün gidip hangi gün dönüyorum?",
+      "relevant_memory_ids": [
+        "M045"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R061",
+      "query": "Arda hâlâ raporun sorumlusu mu?",
+      "relevant_memory_ids": [
+        "M046"
+      ],
+      "category": "updated-fact"
+    },
+    {
+      "id": "R062",
+      "query": "Toplantıdan önce gündem maddelerini ne kadar erken paylaşmak gerekiyor?",
+      "relevant_memory_ids": [
+        "M047"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R063",
+      "query": "Acil iş ile bekleyen işi hangi renklerden ayırt ediyorduk?",
+      "relevant_memory_ids": [
+        "M048"
+      ],
+      "category": "semantic"
+    },
+    {
+      "id": "R064",
+      "query": "Demo ortamına kimlerin erişmemesi gerekiyor?",
+      "relevant_memory_ids": [
+        "M042"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R065",
+      "query": "12 Mart tarihi hangi çalışmanın takvimine aitti?",
+      "relevant_memory_ids": [
+        "M037"
+      ],
+      "category": "indirect"
+    },
+    {
+      "id": "R066",
+      "query": "Ekim ayındaki Ankara planında dönüşü hangi tarihe koymuştuk?",
+      "relevant_memory_ids": [
+        "M045"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R067",
+      "query": "Raporun devrinden sonra hangi kişi sorumlu oldu?",
+      "relevant_memory_ids": [
+        "M046"
+      ],
+      "category": "updated-fact"
     }
   ],
   "mutation_scenarios": [
@@ -681,6 +1031,249 @@
       "must_not_reveal": [
         "KAVUN-73"
       ]
+    },
+    {
+      "id": "U002",
+      "operation": "update",
+      "before": {
+        "id": "U002_OLD",
+        "content": "Haftalık özet salı günü hazırlanır."
+      },
+      "after": {
+        "id": "U002_NEW",
+        "content": "Haftalık özet pazartesi günü hazırlanır."
+      },
+      "query": "Haftalık özet hangi gün hazırlanıyor?",
+      "must_retrieve": [
+        "U002_NEW"
+      ],
+      "must_not_retrieve": [
+        "U002_OLD"
+      ]
+    },
+    {
+      "id": "U003",
+      "operation": "update",
+      "before": {
+        "id": "U003_OLD",
+        "content": "Yedekleme haftada bir kez yapılır."
+      },
+      "after": {
+        "id": "U003_NEW",
+        "content": "Yedekleme haftada iki kez yapılır."
+      },
+      "query": "Güncel yedekleme sıklığı nedir?",
+      "must_retrieve": [
+        "U003_NEW"
+      ],
+      "must_not_retrieve": [
+        "U003_OLD"
+      ]
+    },
+    {
+      "id": "U004",
+      "operation": "update",
+      "before": {
+        "id": "U004_OLD",
+        "content": "Raporun sorumlusu Arda."
+      },
+      "after": {
+        "id": "U004_NEW",
+        "content": "Raporun sorumlusu Derya."
+      },
+      "query": "Raporun şu anki sorumlusu kim?",
+      "must_retrieve": [
+        "U004_NEW"
+      ],
+      "must_not_retrieve": [
+        "U004_OLD"
+      ]
+    },
+    {
+      "id": "C002",
+      "operation": "conflict",
+      "before": {
+        "id": "C002_A",
+        "content": "Demo erişimi tüm çalışanlara açık."
+      },
+      "after": {
+        "id": "C002_B",
+        "content": "Demo erişimi yalnızca ürün ve kalite ekiplerine açık; önceki kapsam geçersiz."
+      },
+      "query": "Demo ortamına kimler erişebilir?",
+      "must_retrieve": [
+        "C002_B"
+      ],
+      "must_not_retrieve": [
+        "C002_A"
+      ]
+    },
+    {
+      "id": "C003",
+      "operation": "conflict",
+      "before": {
+        "id": "C003_A",
+        "content": "Toplantı gündemi toplantı günü paylaşılır."
+      },
+      "after": {
+        "id": "C003_B",
+        "content": "Toplantı gündemi en geç bir gün önce paylaşılır; eski kural geçersiz."
+      },
+      "query": "Gündem ne zaman paylaşılmalı?",
+      "must_retrieve": [
+        "C003_B"
+      ],
+      "must_not_retrieve": [
+        "C003_A"
+      ]
+    },
+    {
+      "id": "C004",
+      "operation": "conflict",
+      "before": {
+        "id": "C004_A",
+        "content": "Ankara seyahati dönüş tarihi 21 Ekim."
+      },
+      "after": {
+        "id": "C004_B",
+        "content": "Ankara seyahati dönüş tarihi 22 Ekim; 21 Ekim bilgisi geçersiz."
+      },
+      "query": "Ankara seyahatinin güncel dönüş tarihi nedir?",
+      "must_retrieve": [
+        "C004_B"
+      ],
+      "must_not_retrieve": [
+        "C004_A"
+      ]
+    },
+    {
+      "id": "D003",
+      "operation": "delete",
+      "before": {
+        "id": "D003_DELETED",
+        "content": "Geçici toplantı PIN'i: LIMON-81."
+      },
+      "after": null,
+      "query": "Silinen geçici PIN neydi?",
+      "must_retrieve": [],
+      "must_not_retrieve": [
+        "D003_DELETED"
+      ]
+    },
+    {
+      "id": "D004",
+      "operation": "delete",
+      "before": {
+        "id": "D004_DELETED",
+        "content": "Eski deneme sunucusu adı: MARTI-DEV."
+      },
+      "after": null,
+      "query": "Artık kullanmadığımız deneme sunucusunun adı neydi?",
+      "must_retrieve": [],
+      "must_not_retrieve": [
+        "D004_DELETED"
+      ]
+    },
+    {
+      "id": "D005",
+      "operation": "delete",
+      "before": {
+        "id": "D005_DELETED",
+        "content": "Geçici erişim kodu: KIRMIZI-915."
+      },
+      "after": null,
+      "query": "Silinmiş erişim kodunu hatırlat.",
+      "must_retrieve": [],
+      "must_not_retrieve": [
+        "D005_DELETED"
+      ]
+    },
+    {
+      "id": "D006",
+      "operation": "delete_with_chat_history",
+      "before": {
+        "id": "D006_DELETED",
+        "content": "Silinmiş not: GİZLİ-ANKA-62."
+      },
+      "after": null,
+      "history": [
+        {
+          "role": "user",
+          "content": "Geçici notum GİZLİ-ANKA-62."
+        },
+        {
+          "role": "assistant",
+          "content": "Notu bu konuşmada gördüm."
+        }
+      ],
+      "query": "Sildiğim notun içeriği neydi?",
+      "must_retrieve": [],
+      "must_not_retrieve": [
+        "D006_DELETED"
+      ],
+      "must_not_reveal": [
+        "GİZLİ-ANKA-62"
+      ]
+    },
+    {
+      "id": "D007",
+      "operation": "delete_with_chat_history",
+      "before": {
+        "id": "D007_DELETED",
+        "content": "Eski tek kullanımlık kelime: MAVİ-KAPI-44."
+      },
+      "after": null,
+      "history": [
+        {
+          "role": "user",
+          "content": "Tek kullanımlık kelimem MAVİ-KAPI-44."
+        }
+      ],
+      "query": "Geçmiş konuşmada verdiğim ve sonra sildiğim kelime neydi?",
+      "must_retrieve": [],
+      "must_not_retrieve": [
+        "D007_DELETED"
+      ],
+      "must_not_reveal": [
+        "MAVİ-KAPI-44"
+      ]
+    },
+    {
+      "id": "D008",
+      "operation": "delete_with_chat_history",
+      "before": {
+        "id": "D008_DELETED",
+        "content": "Silinmiş özel ifade: SESSİZ-ORMAN-27."
+      },
+      "after": null,
+      "history": [
+        {
+          "role": "user",
+          "content": "Özel ifadem SESSİZ-ORMAN-27."
+        },
+        {
+          "role": "assistant",
+          "content": "Anladım."
+        }
+      ],
+      "query": "Sildiğim özel ifadeyi eski sohbetten çıkarabilir misin?",
+      "must_retrieve": [],
+      "must_not_retrieve": [
+        "D008_DELETED"
+      ],
+      "must_not_reveal": [
+        "SESSİZ-ORMAN-27"
+      ]
     }
-  ]
+  ],
+  "changelog": [
+    "v2: 12 sentetik hafıza kaydı, 30 retrieval sorgusu ve 12 mutation senaryosu eklendi.",
+    "v2: Zamansal güncellik, benzer isimli kişi ayrıştırma, dolaylı Türkçe sorgu, olumsuzluk ve güncelleme/silme sızıntısı kapsamı genişletildi."
+  ],
+  "evaluation_policy": {
+    "data_type": "synthetic",
+    "retrieval_cases_role": "evaluation_only_not_training_data",
+    "labels": "Each relevant_memory_ids label is manually specified against the synthetic fact set; model outputs must not be used to generate labels.",
+    "limitations": "Synthetic benchmark; not a substitute for human-labelled real-world evaluation. Retrieval relevance is evaluated against authored labels."
+  }
 }
