@@ -43,7 +43,7 @@ Ana dosyalar:
 2. **Token yaşam döngüsü:** Token için son kullanma, yenileme, kullanıcı bazlı iptal veya kapsamlandırma yok. Token sızarsa sunucu tarafında değiştirilene kadar erişim devam eder.
 3. **Şema yönetimi:** Uygulama açılışında `Base.metadata.create_all()` çağrılıyor. İlk tabloyu oluşturmak için yeterli; mevcut tabloya gelecek kolon/index değişikliklerini sürümlü ve kontrollü biçimde uygulayan Alembic benzeri migration sistemi değil.
 4. **Yerel veri aktarımı:** Normal ağ kesintisinde yerel kopya korunuyor; ancak aktarım için sunucu tarafında idempotency anahtarı veya kalıcı migration kaydı yok. Eşit title/detail içeren iki ayrı yerel not, ara kesinti halinde tek uzaktaki kayıtla eşleştirilip ikinci kopyanın kaybolmasına yol açabilir. Tam eşleşmeye dayalı deduplikasyon semantik olarak güvenilir bir kayıt kimliği değildir.
-5. **Çevrimdışı davranış:** API yapılandırılmamışken yeni not ekleme engelleniyor; silme callback'i ise yine remote API çağırıyor. Dolayısıyla yerel hafıza verisi ekranda görünse bile API bağlantısı yokken normal yerel CRUD davranışı korunmuyor.
+5. **Çevrimdışı davranış ve form kaybı:** API yapılandırılmamışken yeni not ekleme engelleniyor; silme callback'i ise yine remote API çağırıyor. Ayrıca MemoryScreen, `onAdd()` çağrısından hemen sonra form alanlarını temizleyip diyaloğu kapatıyor (`MainActivity.kt:519-520`). API yoksa veya istek başarısızsa yeni not yerel diske de yazılmıyor; kullanıcının girdiği metin formdan kayboluyor. Yerel hafıza verisi ekranda görünse bile çevrimdışı CRUD korunmuyor.
 6. **Android token saklama:** Hafıza token'ı SharedPreferences içine düz metin olarak yazılıyor; Android Keystore tabanlı şifreli saklama görünmüyor.
 7. **Kurulum imzası:** `applicationId` mevcut `com.lala360.app` ile aynı ve versionCode 3. Bu, ancak mevcut kurulu APK'nın imza sertifikasıyla aynı sertifika kullanılırsa yerinde güncelleme olur. CI'daki `apksigner verify` yalnızca APK imzasının geçerli olduğunu kanıtlar; telefondaki kurulu APK ile sertifika eşleşmesini kanıtlamaz. Önceki imza uyuşmazlığı nedeniyle yerinde güncelleme uyumluluğu doğrulanmış değil.
 8. **Hafıza kapsamı:** Android sohbet isteğine en fazla 20 not ekliyor. API tüm notları döndürse bile sohbet bağlamında yalnızca ilk 20 not var; anlamsal seçim yok.
@@ -98,6 +98,7 @@ Ana dosyalar:
 8. **Liste sınırı:** `GET /v1/memories` en fazla 100 kayıt döndürüyor; pagination/cursor yok. Android de en fazla 20 notu sohbet bağlamına ekliyor. 100'den fazla notta eski kayıtlar UI'da görünmez; migration deduplikasyonu da ilk 100 kayda bakarak karar verir.
 9. **Rate limit kapsamı:** Rate limiter token issuer'da ve IP bazlı; API'nin chat/memory endpoint'lerinde kullanıcı bazlı kota/rate limit yok. Issuer rate limiter'ın Cloudflare lokasyonları arasında global kesin kota olmadığı PR açıklamasında da belirtiliyor.
 10. **Android token saklama:** JWT SharedPreferences içinde düz metin tutuluyor; otomatik yenileme ve güvenli token deposu yok.
+13. **Çevrimdışı form kaybı:** `MemoryScreen` `onAdd()` çağrısından sonra alanları anında temizliyor (`MainActivity.kt:514-515`). API bağlantısı yoksa veya POST başarısızsa not yerel kayda alınmadığı için kullanıcının yazdığı içerik formdan kayboluyor.
 11. **Migration/backup:** SQL migration dosyası var; fakat staging D1 üzerinde migration'ın uygulanması, yedek/export ve geri yükleme denemesi kanıtlanmadı.
 12. **Chat hafızayı D1'den çekmiyor:** `handleChat()` D1 sorgusu yapmıyor; Android'in gönderdiği `memories` dizisini kullanıyor. Kalıcı depolama ile sohbet için sunucu tarafında retrieval birbirine bağlanmış değil.
 
@@ -156,7 +157,7 @@ Her iki PR'da Cloudflare botunun eski commit'ler için preview build failed / no
 - PR #13 gerçek D1 üzerinde migration, CRUD, veri kalıcılığı ve iki kullanıcı izolasyonu.
 - Her iki PR'da Android cihaz üzerinde ilk kurulum, mevcut veriyi koruma, ağ kesintisi ve uygulama yeniden başlatma testleri.
 - İki altyapının gerçek aylık maliyeti: kullanım hacmi, saklama, AI çağrıları, DB/hosting planı ve egress/limit bilgileri olmadan güvenilir rakam verilemez.
-- Her iki branch main'den geride ve GitHub PR metadata'sında `mergeable=false`. PR #10 main'den 3 commit, PR #13 2 commit geride. Güncel main'e göre yeniden doğrulama yapılmadı.
+- Her iki branch de mevcut main'den geride: PR #10 main'den 3 commit, PR #13 2 commit geride. GitHub PR metadata'sı son kontrolde ikisi için de `mergeable=true` gösteriyor; yine de main güncellemeleri sonrası son CI/entegrasyon doğrulaması yapılmadan merge kararı verilmemeli.
 
 ## Teknik kanaat ve önerilen karar sırası
 
