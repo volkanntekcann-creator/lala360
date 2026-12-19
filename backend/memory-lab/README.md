@@ -41,7 +41,7 @@ Bilgisayar veya yerel Python kurulumu olmadan Android telefondan deney başlatma
 3. Bilge modelini deneyeceksen Hugging Face **read** token'ını yalnızca maskeli giriş hücresine gir. Token notebook dosyasına, GitHub'a veya sohbete kaydedilmez. Bilge'yi denemeyeceksen `RUN_BILGE = False` yap.
 4. Modeller sabit commit revizyonuyla çalıştırılır. Sonuçlar Recall@5, MRR ve nDCG@5 olarak karşılaştırılır; sorgu bazlı CSV, model metaverisi ve JSON sıralamaları ZIP olarak indirilir.
 
-Colab ücretsiz GPU kaynakları değişkendir ve garanti edilmez. Ücretli plan veya compute unit satın alma; kaynak yoksa daha sonra yeniden dene. İlk deney kümesi 36 sentetik kayıt ve 37 sorgudan oluşur. Gerçek kullanıcı verisi, Google Drive, Lala360 API'si veya production veritabanı kullanılmaz. Notebook model dosyalarını yalnızca Colab'ın geçici çalışma alanına indirir; oturum silindiğinde bu dosyalar da silinir.
+Colab ücretsiz GPU kaynakları değişkendir ve garanti edilmez. Ücretli plan veya compute unit satın alma; kaynak yoksa daha sonra yeniden dene. Güncel v2 deney kümesi 48 sentetik kayıt, 67 retrieval sorgusu ve 16 mutation senaryosundan oluşur. Gerçek kullanıcı verisi, Google Drive, Lala360 API'si veya production veritabanı kullanılmaz. Notebook model dosyalarını yalnızca Colab'ın geçici çalışma alanına indirir; oturum silindiğinde bu dosyalar da silinir.
 
 Notebook ilk sürümde embedding modellerini kıyaslar. Reranker, gerçek kullanıcı verisiyle genişletilmiş etiketli küme ve canlı uygulama entegrasyonu ayrı deney aşamalarıdır.
 
@@ -66,7 +66,7 @@ node backend/memory-lab/evaluate.mjs \
   --results backend/memory-lab/results/qwen-qwen3-reranker-0.6b-reranked.json --k 5
 ```
 
-Embedding çalıştırıcısı her sorgu için sıralı adayları ve model revizyonu, model yükleme süresi, senkronize GPU inference süreleri, doküman throughput'u, sorgu gecikmeleri ve varsa tepe CUDA belleği metaverisini üretir. `--trust-remote-code` kullanılıyorsa `--revision` zorunludur; burada model deposunun değişmez commit SHA'sı verilmelidir. `HF_TOKEN` ortam değişkeni Hugging Face gated indirmesi için kullanılabilir. Reranker, embedding'in getirdiği adayları kişisel hafıza talimatıyla yeniden sıralar. Değerlendirici Recall@K, MRR ve nDCG@K hesaplar.
+Embedding çalıştırıcısı her sorgu için sıralı adayları ve model revizyonu, model yükleme süresi, senkronize GPU inference süreleri, doküman throughput'u, tekrarlı sorgu gecikmesi (ortalama/p50/p95/maksimum), örneklenmiş süreç RSS belleği ve varsa tepe CUDA belleği metaverisini üretir. Varsayılan olarak sorgu başına 2 ısınma ve 5 ölçümlü tekrar yapılır; `--latency-repeats` ve `--warmup-repeats` ile ayarlanabilir. `--trust-remote-code` kullanılıyorsa `--revision` zorunludur; burada model deposunun değişmez commit SHA'sı verilmelidir. `HF_TOKEN` ortam değişkeni Hugging Face gated indirmesi için kullanılabilir. Reranker, embedding'in getirdiği adayları kişisel hafıza talimatıyla yeniden sıralar. Değerlendirici Recall@K, MRR ve nDCG@K hesaplar.
 
 Diğer embedding modellerini denemek için `--model` değerini değiştir. Bilge dışındaki modellerde `--trust-remote-code` parametresini kullanma; modelin resmi dokümantasyonu özellikle gerektirmedikçe kapalı tut.
 
@@ -111,7 +111,7 @@ Bu dal yalnızca laboratuvar dosyalarını içerir. Staging Worker, D1 şeması,
 
 ## Veri kümesi kapsamı ve otomatik regresyonlar
 
-Mevcut sentetik küme 36 hafıza kaydı, 37 retrieval sorgusu ve 4 mutation senaryosu içerir. Sorgular; Türkçe yeniden ifade, kişi ayrıştırma, ekler ve olumsuzluk, tarih/güncellik, çoklu varlık, sayısal bilgi, belirsizlik ve ortam ayrımı kategorilerini kapsar. Bu kapsam, insan etiketli gerçek kullanım testinin yerini tutmaz.
+Güncel v2 sentetik küme 48 hafıza kaydı, 67 retrieval sorgusu ve 16 mutation senaryosu içerir. Sorgular; Türkçe yeniden ifade, kişi ayrıştırma, ekler ve olumsuzluk, tarih/güncellik, çoklu varlık, sayısal bilgi, belirsizlik ve ortam ayrımı kategorilerini kapsar. Bu kapsam, insan etiketli gerçek kullanım testinin yerini tutmaz.
 
 `test_evaluators.mjs` şu kontrolleri otomatik çalıştırır:
 - Kusursuz sıralama için Recall@K, MRR ve nDCG@K değerlerinin 1.0 olması.
@@ -124,7 +124,7 @@ Bu testler evaluator ve veri protokolünün doğruluğunu sınar; gerçek model 
 
 ## İlk gerçek model karşılaştırması — 19 Aralık 2026
 
-İlk Colab çalıştırmasında aynı 36 sentetik hafıza kaydı ve 37 retrieval sorgusu üzerinde iki embedding modeli karşılaştırıldı:
+İlk Colab çalıştırmasında aynı 48 sentetik hafıza kaydı ve 67 retrieval sorgusu üzerinde iki embedding modeli karşılaştırıldı:
 
 | Model | Sorgu | Recall@5 | MRR | nDCG@5 |
 |---|---:|---:|---:|---:|
@@ -133,6 +133,13 @@ Bu testler evaluator ve veri protokolünün doğruluğunu sınar; gerçek model 
 
 Qwen tüm ölçütlerde tam puan aldı. BGE-M3'ün tek belirgin gerilemesi temporal kategorisindedir (MRR 0.875, nDCG@5 0.908); diğer raporlanan kategorilerde iki model de tam puan aldı. Bu kategori yalnızca 4 sorgu içerdiğinden sonuç güçlü bir genelleme olarak yorumlanmamalıdır.
 
-İlk çalışma kaydındaki CPU sorgu gecikmesi: Qwen ortalama 72.05 ms / p50 70.54 ms; BGE-M3 ortalama 123.40 ms / p50 124.51 ms. Bu değerler 36 kayıtlık küçük sentetik kümedeki ölçümlerdir; uçtan uca uygulama gecikmesi, uzun dönem yük ve üretim kapasitesi değildir. CPU tepe RAM tüketimi için karşılaştırılabilir bir ölçüm henüz raporlanmadı.
+İlk çalışma kaydındaki CPU sorgu gecikmesi: Qwen ortalama 72.05 ms / p50 70.54 ms; BGE-M3 ortalama 123.40 ms / p50 124.51 ms. Bu değerler 48 kayıtlık sentetik kümedeki ölçümlerdir; uçtan uca uygulama gecikmesi, uzun dönem yük ve üretim kapasitesi değildir. CPU tepe RAM tüketimi için karşılaştırılabilir bir ölçüm henüz raporlanmadı.
 
 **Geçici karar:** Qwen3-Embedding-0.6B birinci aday; BGE-M3 kontrol modeli olarak korunur. Nihai seçim yapılmamıştır. Sonraki deney; temporal ve güncelleme/çelişki örneklerini artırmalı, benzer kişi/olayları ve dolaylı Türkçe sorguları genişletmeli, tekrarlı gecikme ve CPU RAM ölçümlerini eklemelidir. Bu sonuçlar yalnızca sentetik benchmark içindir; gerçek kullanıcı verisi veya production sistemi üzerinde test yapılmamıştır.
+
+
+## v2 deney kapsamı
+
+v2 kümesi 48 sentetik hafıza kaydı, 67 retrieval sorgusu ve 16 mutation senaryosu içerir. Zamansal sorgular, güncel/eski bilgi ayrımı, benzer isimli kişilerin ayrıştırılması, dolaylı Türkçe anlatım, olumsuzluk ve çoklu bilgi sorguları genişletildi. Retrieval sorguları yalnızca değerlendirme içindir; model eğitimi için kullanılmaz. Her etiket sentetik olgulara göre elle tanımlanmıştır. Sentetik test, gerçek kullanıcı çeşitliliğini temsil ettiği iddiasında değildir.
+
+Benchmark çalıştırıcısı sorgu başına varsayılan 2 warm-up ve 5 ölçümlü encode tekrarını kullanır. Gecikme istatistikleri tekrar örneklerinden hesaplanır; sıralama ilk ölçümlü sorgu vektörü ile üretilir. CPU bellek değerleri 50 ms aralıkla örneklenen süreç RSS değerleridir; Python, kütüphaneler, model ve tensörleri birlikte kapsar, model-only RAM değildir. GPU belleği ayrı raporlanır.
