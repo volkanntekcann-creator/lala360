@@ -68,6 +68,18 @@ internal class AuthSessionStore(context: Context) {
         }
     }
 
+    @Synchronized fun validAccessToken(baseUrl: String): String? {
+        val current = load() ?: return null
+        if (current.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L + 60L) return current.accessToken
+        return try {
+            AuthApi.refresh(baseUrl, current.refreshToken).also { save(it) }.accessToken
+        } catch (error: Exception) {
+            val message = error.message.orEmpty()
+            if (message.contains("REFRESH_REUSE_DETECTED") || message.contains("REFRESH_INVALID")) clear()
+            throw error
+        }
+    }
+
     @Synchronized fun clear() {
         preferences.edit().remove("session").commit()
     }
