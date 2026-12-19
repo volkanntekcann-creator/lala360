@@ -42,11 +42,11 @@ requireValue(sectionValue(api, "[[d1_databases]]", "migrations_dir"), "migration
 const databaseId = sectionValue(api, "[[d1_databases]]", "database_id");
 const placeholder = "REPLACE_WITH_STAGING_D1_DATABASE_ID";
 if (deployMode) {
-  if (!databaseId || databaseId === placeholder || !/^[a-f0-9]{32}$/i.test(databaseId)) {
-    throw new Error("Refusing staging deploy: set the real 32-character Cloudflare D1 database_id in wrangler.staging.toml first.");
+  if (!databaseId || databaseId === placeholder || !/^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(databaseId)) {
+    throw new Error("Refusing staging deploy: set the real Cloudflare D1 database_id in wrangler.staging.toml first.");
   }
-} else if (databaseId !== placeholder && !/^[a-f0-9]{32}$/i.test(databaseId || "")) {
-  throw new Error("Staging D1 database_id must be the explicit placeholder or a 32-character hexadecimal Cloudflare ID.");
+} else if (databaseId !== placeholder && !/^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(databaseId || "")) {
+  throw new Error("Staging D1 database_id must be the explicit placeholder or a 32-character hexadecimal or UUID Cloudflare ID.");
 }
 
 requireValue(valueOf(issuer, "name"), "lala360-staging-token-issuer", "Token issuer staging Worker name");
