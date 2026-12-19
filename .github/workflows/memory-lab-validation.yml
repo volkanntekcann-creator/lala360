@@ -28,6 +28,8 @@ jobs:
           python-version: "3.11"
       - name: Validate Python syntax
         run: python -m py_compile backend/memory-lab/run_embedding_benchmark.py backend/memory-lab/run_reranker.py
+      - name: Validate Colab notebook structure and Python cells
+        run: python backend/memory-lab/validate_colab_notebook.py
       - name: Validate JavaScript syntax
         run: |
           node --check backend/memory-lab/evaluate.mjs
