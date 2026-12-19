@@ -132,10 +132,11 @@ Son güncelleme: 19 Aralık 2026 — PR #19 ve PR #20 squash-merge edildi; PR-F,
 - Android Storage Access Framework kullanılır; uygulama depolama izni istemez.
 - Yedek biçimi `lala360-memory-backup`, `schemaVersion: 1`; yalnızca hafıza UUID/başlık/ayrıntı ve bekleyen outbox kayıtları/oluşturulma zamanı içerir.
 - Sohbet geçmişi, gateway adresi, istemci token'ı, API anahtarı ve diğer kimlik bilgileri yedeğe dahil edilmez.
-- Dosya boyutu en fazla 5 MB; UUID, alan, tarih, sürüm, tekrar ve outbox-hafıza eşleşmesi doğrulanır. Hatalı veya desteklenmeyen yedek içe aktarılmadan reddedilir.
+- Dosya boyutu en fazla 5 MB ve hafıza kaydı sayısı en fazla 10.000; UUID, alan, tarih, sürüm, tekrar ve outbox-hafıza eşleşmesi doğrulanır. Hem dışa aktarma hem içe aktarma birleştirme sonrası kayıt sayısı sınırı aşılırsa reddedilir; mevcut hafıza değiştirilmez.
 - İçe aktarma mevcut kayıtları silmez/değiştirmez: yeni UUID eklenir, aynı UUID ve aynı içerik tekrar sayılır, aynı UUID farklı içerik çakışma olarak raporlanır ve yerel kayıt korunur. Outbox 500 kayıt sınırını aşamaz.
 - Hafıza ve outbox tek SharedPreferences `commit()` işlemiyle yazılır; yazma başarısızsa Compose durumu değiştirilmez.
 - Otomatik yedekleme, bulut senkronizasyonu, sohbet geçmişi yedeği veya silinen kayıtları uzlaştırma bu PR'ın kapsamında değildir.
 - **PR #21 açık:** https://github.com/volkanntekcann-creator/lala360/pull/21 — `feature/f-memory-backup-restore` → `feature/d1-persistent-memory`. Kullanıcı onayı olmadan birleştirilmeyecek.
 - CI run #311 başarılı: Worker testleri 29/29; Android unit test görevi başarılı; debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi başarılı.
-- Gerçek cihazda dosya seçici/Compose etkileşim testi henüz yapılmadı; PR sonrasında ayrıca doğrulanmalı.
+- Ek incelemede dışa aktarma ve birleştirme tarafında 10.000 kayıt üst sınırının da uygulanması gerektiği tespit edildi; kod ve regresyon testi eklendi.
+- Güncel head için CI yeniden doğrulanacak. Gerçek cihazda dosya seçici/Compose etkileşim testi henüz yapılmadı; PR sonrasında ayrıca doğrulanmalı.
