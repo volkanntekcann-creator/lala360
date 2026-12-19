@@ -159,3 +159,12 @@
 - Worker testleri ve staging deploy guard kontrolleri başarılı; Android JVM unit testleri başarılı; debug APK derlendi ve APK imzası doğrulandı.
 - Gerçek Google hesabıyla uçtan uca test için Google Cloud Console'dan alınmış OAuth Web Client ID gereklidir; henüz sağlanmadığı için uygulamadaki Google giriş düğmesi güvenli biçimde devre dışıdır.
 - Worker deploy edilmedi; D1 şeması/migration'ları değiştirilmedi; production ve canlı kullanıcı verilerine dokunulmadı.
+
+
+## 2026-12-19 — Google OAuth derleme özelliği dokümantasyon düzeltmesi
+
+- PR #44 birleştirmesi sonrası Android derleme dosyası ile backend README arasında Google OAuth Web Client ID Gradle özelliği adının farklı olduğu tespit edildi.
+- README, gerçek Android kaynak koduyla uyumlu `GOOGLE_WEB_CLIENT_ID` özelliğini ve `-PGOOGLE_WEB_CLIENT_ID=<client-id>` kullanımını gösterecek şekilde düzeltildi.
+- Bu değişiklik yalnızca dokümantasyondur; OAuth Client ID eklenmedi, secret veya token kullanılmadı.
+- Google Cloud/Worker deploy'u, D1 veya production kaynaklarında değişiklik yapılmadı.
+- CI doğrulaması PR sürecinde yapılacaktır.
