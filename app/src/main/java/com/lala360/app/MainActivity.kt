@@ -72,6 +72,16 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "Kayıtlı bağlantı anahtarı açılamadı. Ayarlardan yeniden girmen gerekiyor.", Toast.LENGTH_LONG).show()
             ""
         }
+        val sessionVault = SessionTokenVault(
+            SharedPreferencesSessionTokenStore(store),
+            AndroidKeystoreTokenCipher("lala360_session_tokens_v1")
+        )
+        val initialSession = try {
+            sessionVault.load()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Lala360 oturumu güvenli depodan okunamadı. Yeniden giriş yapman gerekiyor.", Toast.LENGTH_LONG).show()
+            null
+        }
         setContent {
             var messages by remember {
                 mutableStateOf<List<ChatMessage>>(
@@ -91,9 +101,11 @@ class MainActivity : ComponentActivity() {
             }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
             var clientToken by remember { mutableStateOf(initialClientToken) }
+            var session by remember { mutableStateOf(initialSession) }
+            var isSigningIn by remember { mutableStateOf(false) }
             var isSending by remember { mutableStateOf(false) }
             LalaApp(
-                messages, memories, pendingMemories, gatewayUrl, clientToken, isSending,
+                messages, memories, pendingMemories, gatewayUrl, clientToken, session?.userId, isSigningIn, isSending,
                 onSend = { text, fromVoice ->
                     val withUserMessage = messages + ChatMessage(text, true)
                     messages = withUserMessage
@@ -117,6 +129,45 @@ class MainActivity : ComponentActivity() {
                 },
                 onSpeak = { text ->
                     speechOutput?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lala-reply")
+                },
+                onGoogleSignIn = {
+                    if (gatewayUrl.isBlank()) {
+                        Toast.makeText(this@MainActivity, "Önce sunucu adresini kaydet.", Toast.LENGTH_LONG).show()
+                    } else {
+                        lifecycleScope.launch {
+                            isSigningIn = true
+                            try {
+                                val newSession = GoogleSessionClient(
+                                    this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID
+                                ).signIn()
+                                val saved = withContext(Dispatchers.IO) { sessionVault.save(newSession) }
+                                if (!saved) throw IllegalStateException("Oturum telefona güvenli kaydedilemedi.")
+                                session = newSession
+                                Toast.makeText(this@MainActivity, "Lala360 hesabınla giriş yaptın.", Toast.LENGTH_LONG).show()
+                            } catch (error: Exception) {
+                                val reason = error.message ?: "Bilinmeyen hata"
+                                Toast.makeText(this@MainActivity, "Google girişi tamamlanamadı: " + reason, Toast.LENGTH_LONG).show()
+                            } finally {
+                                isSigningIn = false
+                            }
+                        }
+                    }
+                },
+                onSignOut = {
+                    val activeSession = session
+                    lifecycleScope.launch {
+                        if (activeSession != null && gatewayUrl.isNotBlank()) {
+                            try {
+                                GoogleSessionClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                    .logout(activeSession.refreshToken)
+                            } catch (_: Exception) {
+                                Toast.makeText(this@MainActivity, "Sunucu oturumu iptal edilemedi; telefondaki oturum temizleniyor.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        val cleared = withContext(Dispatchers.IO) { sessionVault.clear() }
+                        if (cleared) session = null
+                        else Toast.makeText(this@MainActivity, "Oturum telefondan silinemedi.", Toast.LENGTH_LONG).show()
+                    }
                 },
                 onSaveSettings = { url, token ->
                     val normalizedUrl = url.trim().trimEnd('/')
@@ -357,10 +408,14 @@ private fun LalaApp(
     pendingMemories: List<PendingMemory>,
     gatewayUrl: String,
     clientToken: String,
+    sessionUserId: String?,
+    isSigningIn: Boolean,
     isSending: Boolean,
     onSend: (String, Boolean) -> Unit,
     onSpeak: (String) -> Unit,
     onSaveSettings: (String, String) -> Boolean,
+    onGoogleSignIn: () -> Unit,
+    onSignOut: () -> Unit,
     onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit,
     onClear: () -> Unit,
@@ -406,7 +461,7 @@ private fun LalaApp(
                         onExportBackup = { exportBackupLauncher.launch("lala360-memory-backup.json") },
                         onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }
                     )
-                    Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, onSaveSettings)
+                    Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, sessionUserId, isSigningIn, onSaveSettings, onGoogleSignIn, onSignOut)
                 }
             }
         }
@@ -627,18 +682,45 @@ private fun MemoryScreen(
 }
 
 @Composable
-private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSave: (String, String) -> Boolean) {
+private fun GatewaySettingsScreen(
+    currentUrl: String,
+    currentToken: String,
+    sessionUserId: String?,
+    isSigningIn: Boolean,
+    onSave: (String, String) -> Boolean,
+    onGoogleSignIn: () -> Unit,
+    onSignOut: () -> Unit
+) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
     var saved by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve özel test erişim anahtarını gir. OpenAI API anahtarı buraya girilmez; yalnızca sunucuda saklanır.")
+        Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve mevcut geliştirme anahtarını kullan. Google hesabı Lala360 oturumu için ayrıca doğrulanır.")
         OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
-        OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
+        OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Mevcut geliştirme bağlantı anahtarı") }, singleLine = true)
         Button(onClick = { saved = onSave(url, token) }, enabled = url.trim().startsWith("https://") && token.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
         if (saved) Text("✓ Bağlantı ayarları kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-        else Text("Sunucu adresini ve özel bağlantı anahtarını girip kaydet.", style = MaterialTheme.typography.bodySmall)
-        Text("Güvenlik notu: Bu özel test anahtarı APK içinde tamamen gizli değildir. Uygulamayı başkalarıyla paylaşmadan önce kullanıcı bazlı kimlik doğrulama ve kota sistemi kurulmalıdır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        Divider()
+        Text("Lala360 hesabı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (sessionUserId.isNullOrBlank()) {
+            Button(
+                onClick = onGoogleSignIn,
+                enabled = !isSigningIn && url.trim().startsWith("https://") && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (isSigningIn) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text("Google ile giriş yap")
+            }
+            if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
+                Text("Google OAuth Web Client ID henüz yapılandırılmadı. Bu değer Google Cloud Console kurulumu tamamlandıktan sonra derleme ayarı olarak eklenecek.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            } else {
+                Text("Google kimliği sunucuda doğrulanır; Lala360 oturum anahtarları telefonda Android Keystore ile şifrelenir.", style = MaterialTheme.typography.bodySmall)
+            }
+        } else {
+            Text("Lala360 oturumu açık.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Lala360 oturumunu kapat") }
+        }
+        Text("Not: Bu sürümde eski geliştirme bağlantısı korunuyor. Sohbet ve hafıza isteklerinin yeni kullanıcı oturumuna geçirilmesi PR-B2 kapsamındadır.", style = MaterialTheme.typography.labelSmall)
     }
 }
