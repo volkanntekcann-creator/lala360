@@ -40,7 +40,7 @@ Son güncelleme: 19 Aralık 2026 — PR #19 squash-merge edildi; PR-B1 yerel/CI 
 6. Kalıcı hafıza kararlı hale geldikten sonra ses tetikleme ve uyarı motoruna geç.
 
 ## Açık riskler / sorular
-- PR #10 ve PR #13 farklı kalıcı hafıza altyapıları öneriyor. Tek mimari seçilmeden ikisini birden üretime almak veri tutarlılığı ve bakım karmaşası yaratabilir.
+- Mimari kararı Cloudflare Worker + D1 olarak verildi; PR #10 kullanılmayacak, PR #13 yalnız doğrulanmış bileşenler için referans.
 - PR #10'da `LALA_MEMORY_USER_ID` tanımsızsa `default` kullanıcı fallback'i var (`backend/memory-api/app/main.py:68-70`).
 - PR #10/#13 Android hafıza formu API sonucu beklenmeden temizleniyor (PR #10 `MainActivity.kt:519-520`; PR #13 `:514-515`); API hatasında not kaybolabilir.
 - Her iki PR'da istemci token'ları SharedPreferences düz metin tutuluyor (PR #10 `MainActivity.kt:83,139-143`; PR #13 `:78,134-138`).
