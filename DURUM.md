@@ -176,4 +176,5 @@
 - OAuth Client ID public istemci tanımlayıcısıdır; Client Secret veya başka bir özel anahtar depoya eklenmedi.
 - Staging deploy doğrulama testi, gerçek Client ID ve mevcut staging D1 hedefiyle başarılı preflight bekleyecek şekilde güncellendi. Bu test yalnızca yerel yapılandırma doğrulamasıdır; Worker dağıtımı yapmaz.
 - Android uygulama kimliği `com.lala360.app.installtest` olarak korundu; çalışan uygulamanın paket kimliği değiştirilmedi.
+- CI tetikleme dalı: `feature/google-oauth-client-id-staging`; Worker deploy'u için ayrıca onay gerekir.
 - Bu değişiklik staging yapılandırması içindir. Cloudflare Worker deploy'u, production ayarı, D1 şeması/migration'ı ve kullanıcı verileri değiştirilmedi.
