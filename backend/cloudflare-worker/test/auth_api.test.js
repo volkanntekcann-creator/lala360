@@ -157,13 +157,13 @@ test("Google ID token rejects wrong audience and wrong nonce", async () => {
     challenge_id: challenge.challenge_id,
     id_token: await googleToken(challenge.nonce, { aud: "another-client.apps.googleusercontent.com" })
   });
-  assert.equal(wrongAudience.status, 503);
+  assert.equal(wrongAudience.status, 401);
   const challenge2 = await (await post(db, "/v1/auth/challenge", {})).json();
   const wrongNonce = await post(db, "/v1/auth/google", {
     challenge_id: challenge2.challenge_id,
     id_token: await googleToken("not-the-server-nonce")
   });
-  assert.equal(wrongNonce.status, 503);
+  assert.equal(wrongNonce.status, 401);
 });
 
 test("refresh rotates token and stores only SHA-256 token hashes", async () => {
