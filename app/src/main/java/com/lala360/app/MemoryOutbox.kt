@@ -2,12 +2,6 @@ package com.lala360.app
 
 import java.util.Base64
 
-internal data class MemoryItem(
-    val id: String,
-    val title: String,
-    val detail: String
-)
-
 internal data class PendingMemory(
     val id: String,
     val title: String,
@@ -25,12 +19,11 @@ internal object MemoryOutbox {
 
     fun enqueue(
         current: List<PendingMemory>,
-        item: MemoryItem,
-        queuedAtEpochMs: Long
+        item: PendingMemory
     ): List<PendingMemory> {
         if (current.any { it.id == item.id }) return current
         if (current.size >= MAX_PENDING_RECORDS) return current
-        return current + PendingMemory(item.id, item.title, item.detail, queuedAtEpochMs)
+        return current + item
     }
 
     fun acknowledge(current: List<PendingMemory>, acknowledgedId: String): List<PendingMemory> =
