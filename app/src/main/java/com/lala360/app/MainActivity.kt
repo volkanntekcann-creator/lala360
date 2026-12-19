@@ -408,10 +408,14 @@ private fun LalaApp(
     pendingMemories: List<PendingMemory>,
     gatewayUrl: String,
     clientToken: String,
+    sessionUserId: String?,
+    isSigningIn: Boolean,
     isSending: Boolean,
     onSend: (String, Boolean) -> Unit,
     onSpeak: (String) -> Unit,
     onSaveSettings: (String, String) -> Boolean,
+    onGoogleSignIn: () -> Unit,
+    onSignOut: () -> Unit,
     onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit,
     onClear: () -> Unit,
@@ -457,7 +461,7 @@ private fun LalaApp(
                         onExportBackup = { exportBackupLauncher.launch("lala360-memory-backup.json") },
                         onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }
                     )
-                    Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, onSaveSettings)
+                    Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, sessionUserId, isSigningIn, onSaveSettings, onGoogleSignIn, onSignOut)
                 }
             }
         }
@@ -678,18 +682,45 @@ private fun MemoryScreen(
 }
 
 @Composable
-private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSave: (String, String) -> Boolean) {
+private fun GatewaySettingsScreen(
+    currentUrl: String,
+    currentToken: String,
+    sessionUserId: String?,
+    isSigningIn: Boolean,
+    onSave: (String, String) -> Boolean,
+    onGoogleSignIn: () -> Unit,
+    onSignOut: () -> Unit
+) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
     var saved by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve özel test erişim anahtarını gir. OpenAI API anahtarı buraya girilmez; yalnızca sunucuda saklanır.")
+        Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve mevcut geliştirme anahtarını kullan. Google hesabı Lala360 oturumu için ayrıca doğrulanır.")
         OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
-        OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
+        OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Mevcut geliştirme bağlantı anahtarı") }, singleLine = true)
         Button(onClick = { saved = onSave(url, token) }, enabled = url.trim().startsWith("https://") && token.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
         if (saved) Text("✓ Bağlantı ayarları kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-        else Text("Sunucu adresini ve özel bağlantı anahtarını girip kaydet.", style = MaterialTheme.typography.bodySmall)
-        Text("Güvenlik notu: Bu özel test anahtarı APK içinde tamamen gizli değildir. Uygulamayı başkalarıyla paylaşmadan önce kullanıcı bazlı kimlik doğrulama ve kota sistemi kurulmalıdır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        Divider()
+        Text("Lala360 hesabı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (sessionUserId.isNullOrBlank()) {
+            Button(
+                onClick = onGoogleSignIn,
+                enabled = !isSigningIn && url.trim().startsWith("https://") && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (isSigningIn) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text("Google ile giriş yap")
+            }
+            if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
+                Text("Google OAuth Web Client ID henüz yapılandırılmadı. Bu değer Google Cloud Console kurulumu tamamlandıktan sonra derleme ayarı olarak eklenecek.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            } else {
+                Text("Google kimliği sunucuda doğrulanır; Lala360 oturum anahtarları telefonda Android Keystore ile şifrelenir.", style = MaterialTheme.typography.bodySmall)
+            }
+        } else {
+            Text("Oturum açık: " + sessionUserId, style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Lala360 oturumunu kapat") }
+        }
+        Text("Not: Bu sürümde eski geliştirme bağlantısı korunuyor. Sohbet ve hafıza isteklerinin yeni kullanıcı oturumuna geçirilmesi PR-B2 kapsamındadır.", style = MaterialTheme.typography.labelSmall)
     }
 }
