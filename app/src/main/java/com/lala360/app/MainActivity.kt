@@ -1,6 +1,9 @@
 package com.lala360.app
 
 import android.content.Context
+import android.net.Uri
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import android.content.Intent
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -151,6 +154,50 @@ class MainActivity : ComponentActivity() {
                     val clearedMessages = listOf(ChatMessage("Sohbet geçmişini temizledik. Buradayım; nasıl yardımcı olayım?", false))
                     messages = clearedMessages
                     store.edit().putString(CHAT, encodeMessages(clearedMessages)).apply()
+                },
+                onExportBackup = { uri ->
+                    lifecycleScope.launch {
+                        try {
+                            val backup = MemoryBackup.encode(memories, pendingMemories)
+                            withContext(Dispatchers.IO) {
+                                val output = contentResolver.openOutputStream(uri)
+                                    ?: throw IllegalStateException("Yedek dosyası yazmak için açılamadı.")
+                                output.bufferedWriter(Charsets.UTF_8).use { it.write(backup) }
+                            }
+                            Toast.makeText(this@MainActivity, "Lala360 hafıza yedeği oluşturuldu.", Toast.LENGTH_LONG).show()
+                        } catch (error: Exception) {
+                            Toast.makeText(this@MainActivity, "Yedek oluşturulamadı: ${error.message ?: "Dosya hatası"}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
+                onImportBackup = { uri ->
+                    lifecycleScope.launch {
+                        try {
+                            val raw = withContext(Dispatchers.IO) {
+                                val input = contentResolver.openInputStream(uri)
+                                    ?: throw IllegalStateException("Yedek dosyası okunmak için açılamadı.")
+                                input.use { readUtf8Limited(it) }
+                            }
+                            val incoming = MemoryBackup.decode(raw)
+                            val merged = MemoryBackup.merge(memories, pendingMemories, incoming)
+                            val committed = withContext(Dispatchers.IO) {
+                                store.edit()
+                                    .putString(MEMORY, encodeMemories(merged.memories))
+                                    .putString(MEMORY_OUTBOX, MemoryOutbox.serialize(merged.pendingOutbox))
+                                    .commit()
+                            }
+                            if (!committed) throw IllegalStateException("Birleştirilmiş hafıza telefona kaydedilemedi.")
+                            memories = merged.memories
+                            pendingMemories = merged.pendingOutbox
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Yedek aktarıldı: ${merged.memoriesAdded} yeni not, ${merged.memoriesSkippedAsDuplicates} tekrar, ${merged.conflictingMemoryIds.size} çakışma, ${merged.pendingAdded} bekleyen kayıt eklendi.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } catch (error: Exception) {
+                            Toast.makeText(this@MainActivity, "Yedek içe aktarılamadı: ${error.message ?: "Dosya hatası"}. Mevcut hafızan değiştirilmedi.", Toast.LENGTH_LONG).show()
+                        }
+                    }
                 }
             )
         }
@@ -165,7 +212,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
-private data class MemoryItem(val title: String, val detail: String, val id: String = UUID.randomUUID().toString())
+internal data class MemoryItem(val title: String, val detail: String, val id: String = UUID.randomUUID().toString())
 private enum class Tab { Chat, Memory, Settings }
 
 private fun requestLalaGateway(baseUrl: String, token: String, message: String, history: List<ChatMessage>, memories: List<MemoryItem>): String {
@@ -202,6 +249,20 @@ private fun requestLalaGateway(baseUrl: String, token: String, message: String, 
     } finally { connection.disconnect() }
 }
 
+private fun readUtf8Limited(input: InputStream): String {
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        total += count
+        require(total <= MemoryBackup.MAX_FILE_BYTES) { "Yedek dosyası 5 MB sınırını aşıyor." }
+        output.write(buffer, 0, count)
+    }
+    return String(output.toByteArray(), Charsets.UTF_8)
+}
+
 private fun loadMessages(store: android.content.SharedPreferences): List<ChatMessage> = try {
     val a = JSONArray(store.getString(CHAT, "[]") ?: "[]")
     (0 until a.length()).map { i ->
@@ -212,10 +273,16 @@ private fun loadMessages(store: android.content.SharedPreferences): List<ChatMes
 
 private fun loadMemories(store: android.content.SharedPreferences): List<MemoryItem> = try {
     val a = JSONArray(store.getString(MEMORY, "[]") ?: "[]")
-    (0 until a.length()).map { i ->
+    var assignedLegacyIds = false
+    val restored = (0 until a.length()).map { i ->
         val o = a.getJSONObject(i)
-        MemoryItem(o.optString("title"), o.optString("detail"), o.optString("id").ifBlank { UUID.randomUUID().toString() })
+        val existingId = o.optString("id")
+        if (existingId.isBlank()) assignedLegacyIds = true
+        MemoryItem(o.optString("title"), o.optString("detail"), existingId.ifBlank { UUID.randomUUID().toString() })
     }
+    // Persist generated IDs once so backup/restore identities remain stable across restarts.
+    if (assignedLegacyIds) store.edit().putString(MEMORY, encodeMemories(restored)).commit()
+    restored
 } catch (_: Exception) { emptyList() }
 
 private fun encodeMessages(items: List<ChatMessage>): String {
@@ -278,9 +345,17 @@ private fun LalaApp(
     onSaveSettings: (String, String) -> Unit,
     onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onExportBackup: (Uri) -> Unit,
+    onImportBackup: (Uri) -> Unit
 ) {
     var tab by remember { mutableStateOf(Tab.Chat) }
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> if (uri != null) onExportBackup(uri) }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) onImportBackup(uri) }
     MaterialTheme {
         Scaffold(
             topBar = {
@@ -305,7 +380,14 @@ private fun LalaApp(
             Surface(Modifier.fillMaxSize().padding(padding)) {
                 when (tab) {
                     Tab.Chat -> ChatScreen(messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(), isSending, onSpeak)
-                    Tab.Memory -> MemoryScreen(memories, pendingMemories.map { it.id }.toSet(), onAdd, onDelete)
+                    Tab.Memory -> MemoryScreen(
+                        memories,
+                        pendingMemories.map { it.id }.toSet(),
+                        onAdd,
+                        onDelete,
+                        onExportBackup = { exportBackupLauncher.launch("lala360-memory-backup.json") },
+                        onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }
+                    )
                     Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, onSaveSettings)
                 }
             }
@@ -427,7 +509,9 @@ private fun MemoryScreen(
     memories: List<MemoryItem>,
     pendingMemoryIds: Set<String>,
     onAdd: (MemoryItem) -> Boolean,
-    onDelete: (MemoryItem) -> Unit
+    onDelete: (MemoryItem) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit
 ) {
     var dialog by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
@@ -478,6 +562,14 @@ private fun MemoryScreen(
                 Text("Ekle")
             }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onImportBackup, modifier = Modifier.weight(1f)) {
+                Text("Yedekten geri yükle")
+            }
+            Button(onClick = onExportBackup, modifier = Modifier.weight(1f)) {
+                Text("Yedek oluştur")
+            }
+        }
         if (memories.isEmpty()) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp)) {
@@ -509,7 +601,7 @@ private fun MemoryScreen(
             }
         }
         Text(
-            "Gizlilik: Notlar telefonda saklanır; AI yanıtı isterken en fazla 20 not güvenli bağlantı üzerinden sunucuya gönderilir. Uygulama verilerini silersen kayıtlar da silinir.",
+            "Gizlilik: Notlar telefonda saklanır; AI yanıtı isterken en fazla 20 not güvenli bağlantı üzerinden sunucuya gönderilir. Yedek yalnızca hafıza notları ve bekleyen aktarım kuyruğunu içerir; sohbetler, bağlantı adresi ve erişim anahtarları dışarı aktarılmaz.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
