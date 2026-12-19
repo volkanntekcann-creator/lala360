@@ -288,7 +288,7 @@ private fun LalaApp(
     onSend: (String, Boolean) -> Unit,
     onSpeak: (String) -> Unit,
     onSaveSettings: (String, String) -> Unit,
-    onAdd: (MemoryItem) -> Unit,
+    onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit,
     onClear: () -> Unit
 ) {
