@@ -27,7 +27,7 @@ Son güncelleme: 19 Aralık 2026 — PR #19 squash-merge edildi; PR-B1 yerel/CI 
 - **PR #18 – Kalıcı hafıza mimari karar ve uygulama planı:** Birleştirildi (squash); karar ve uygulama kapıları `docs/PERSISTENT_MEMORY_DECISION_PLAN.md` içinde.
 - Kullanıcının ilettiği Claude bağımsız denetim özeti dikkate alındı. Ham Claude raporu bu çalışma alanında bulunmadığından, Claude'ye atfedilen ek bulgular kullanıcının aktardığı beş maddeyle sınırlı.
 - PR #10 (FastAPI/PostgreSQL) reddedildi. PR #13 (Cloudflare D1) main'e birleştirilmeyecek; yalnız doğrulanmış parçalar seçilerek aktarılıyor. D1 kaynağı oluşturulmadı, migration uygulanmadı, staging/production dağıtımı yapılmadı.
-- PR #17 ve #18 ikisi de `DURUM.md` değiştiriyor. PR #17 merge edilirse PR #18'in bu dosyası ana dala göre yeniden güncellenip kontroller tekrarlanmalı.
+- PR #17 ve #18 dokümantasyon PR'ları olarak birleştirildi; bu eski çakışma riski artık geçerli değil.
 - Ortak düzeltme sırası: PR-A yerel outbox (tamamlandı, #19); PR-B1 Worker idempotent API (geliştirme/CI); PR-D Android Keystore; PR-E Google auth/session; PR-B2 Android sync. PR-C kapsam dışı.
 - Kullanıcı Cloudflare Worker + D1 mimarisini (A) seçti. KVKK yurt dışı aktarım incelemesi genel yayın öncesi zorunlu kapıdır.
 
@@ -53,7 +53,7 @@ Son güncelleme: 19 Aralık 2026 — PR #19 squash-merge edildi; PR-B1 yerel/CI 
 
 ## Onay bekleyenler
 - PR-B1/PR-E için onaylanan D1 şeması ve auth tabloları ayrı migration kapılarından geçecek; migration uygulaması henüz onaylı değil.
-- Gerçek kullanıcı girişi: Google Credential Manager, Firebase email-link veya başka sağlayıcı mı?
+- Gerçek kullanıcı girişi: Google Credential Manager seçildi; backend Google ID token doğrulayıp Lala360 oturum token'ı üretecek.
 - Şifreleme/anahtar yönetimi, ses saklama, veri dışa aktarma/silme ve log saklama politikası.
 - Google OAuth istemci kimlikleri ve release signing anahtarı PR-E öncesi hazırlanacak; anahtar üretimi ve Google Cloud değişiklikleri henüz yapılmadı.
 - İlgili PR'ların birleştirilmesi.
@@ -63,9 +63,9 @@ Son güncelleme: 19 Aralık 2026 — PR #19 squash-merge edildi; PR-B1 yerel/CI 
 - Mimari: Cloudflare Worker + D1. PR #10 (FastAPI/PostgreSQL) reddedildi; PR #13 main'e merge edilmeyecek, yalnız doğrulanmış bileşenleri aktarılacak.
 - PR #17 birleştirildi: `04c9838dd99190280247a31a1a52b90f67a41327`.
 - PR #18 bu kararı ve yürütme kapılarını belgeleyen dokümantasyon PR'ıdır.
-- Kod dalı: `feature/d1-persistent-memory`, güncel main tabanlı. PR-A, PR-B, PR-D, PR-E ayrı ve sıralı; bir önceki incelenip entegrasyon dalına alınmadan sonraki açılmaz.
+- Kod dalı: `feature/d1-persistent-memory`, güncel main tabanlı. PR-A, PR-B1, PR-D, PR-E ve PR-B2 ayrı ve sıralı; bir önceki incelenip entegrasyon dalına alınmadan sonraki açılmaz.
 - PR-E: ilk sürümde yalnız Google Credential Manager; backend ID token doğrulaması yapar. `user-a/user-b` test issuer üretim koduna taşınmaz. Firebase/e-posta girişi sonraki aşamadır.
-- PR-C kapsam dışı. Per-user ayrı encryption key ertelendi. İlk sürüm öncesi PR-A/B/D/E + backup/restore provası + yerel hafıza taşıma testi gerekir. Genel yayın öncesi PR-G + KVKK metinleri gerekir.
+- PR-C kapsam dışı. Per-user ayrı encryption key ertelendi. İlk sürüm öncesi PR-A/B1/D/E/B2 + backup/restore provası + yerel hafıza taşıma testi gerekir. Genel yayın öncesi PR-G + KVKK metinleri gerekir.
 - Üretim Worker'ına dokunulmaz; yeni sürüm ayrı staging Worker'da çalışır. Staging kaynağı, migration, dağıtım ve her şema değişikliği için ayrı açık onay gerekir.
 - APK imzası debug/release olarak kanıtlanacak. Sabit release keystore önerisi ve iki konumlu şifreli yedekleme planı hazırlanacak; kullanıcı onayı olmadan anahtar üretilmeyecek.
 - Her PR, staging ve APK için geri alma planı ve mevcut telefondaki yerel hafızanın kayıpsız taşınma testi zorunludur.
