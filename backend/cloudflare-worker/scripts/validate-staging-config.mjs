@@ -41,7 +41,7 @@ requireValue(sectionValue(api, "[[d1_databases]]", "migrations_dir"), "migration
 
 const googleWebClientId = valueOf(api, "GOOGLE_WEB_CLIENT_ID");
 const googleClientPlaceholder = "REPLACE_WITH_GOOGLE_WEB_CLIENT_ID";
-const googleClientPattern = /^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$/;
+const googleClientPattern = /^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/;
 if (googleWebClientId !== googleClientPlaceholder && !googleClientPattern.test(googleWebClientId || "")) {
   throw new Error("GOOGLE_WEB_CLIENT_ID must be the explicit placeholder or a valid Google OAuth Web Client ID.");
 }
