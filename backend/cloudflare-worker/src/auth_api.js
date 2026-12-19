@@ -148,7 +148,13 @@ export async function handleAuthRequest(request, env, url) {
       if (!challenge || challenge.consumed_at !== null || challenge.expires_at <= now) {
         return json({ error: { code: "CHALLENGE_INVALID" } }, 401);
       }
-      let identity;\n      try {\n        identity = await verifyGoogleIdToken(body.id_token, env.GOOGLE_WEB_CLIENT_ID, challenge.nonce);\n      } catch (error) {\n        if (error instanceof GoogleKeyUnavailable) return json({ error: { code: "GOOGLE_KEYS_UNAVAILABLE" } }, 503);\n        return json({ error: { code: "GOOGLE_TOKEN_INVALID" } }, 401);\n      }
+      let identity;
+      try {
+        identity = await verifyGoogleIdToken(body.id_token, env.GOOGLE_WEB_CLIENT_ID, challenge.nonce);
+      } catch (error) {
+        if (error instanceof GoogleKeyUnavailable) return json({ error: { code: "GOOGLE_KEYS_UNAVAILABLE" } }, 503);
+        return json({ error: { code: "GOOGLE_TOKEN_INVALID" } }, 401);
+      }
       const consumed = await env.DB.prepare(
         "UPDATE auth_login_challenges SET consumed_at = ? WHERE challenge_id = ? AND consumed_at IS NULL AND expires_at > ?"
       ).bind(now, body.challenge_id, now).run();
