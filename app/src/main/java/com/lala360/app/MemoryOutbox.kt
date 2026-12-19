@@ -13,6 +13,16 @@ internal data class PendingMemory(
  * Durable local outbox codec and bounded queue operations.
  * A record remains pending until an explicit server acknowledgement.
  */
+internal data class MemoryDraftSaveResult(
+    val title: String,
+    val detail: String,
+    val showError: Boolean
+)
+
+internal fun applyMemoryDraftSaveResult(title: String, detail: String, saved: Boolean): MemoryDraftSaveResult =
+    if (saved) MemoryDraftSaveResult("", "", false)
+    else MemoryDraftSaveResult(title, detail, true)
+
 internal object MemoryOutbox {
     const val MAX_PENDING_RECORDS = 500
     private const val FORMAT_HEADER = "LALA_OUTBOX_V1"
