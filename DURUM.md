@@ -90,3 +90,16 @@ Son güncelleme: 19 Aralık 2026 — PR #18 merged; D1 entegrasyon dalı oluştu
 - Test kapsamı 8 JUnit testi: Türkçe/emoji, aynı UUID, 500 kayıt sınırı, serialize/deserialize ile yeniden başlatma geri yükleme, bozuk satır izolasyonu, hedefli ACK, bilinmeyen ACK ve mevcut listenin mutasyona uğramaması.
 - `.github/workflows/android.yml` değişikliği yalnızca `gradle --no-daemon testDebugUnitTest` adımını Worker testinden sonra ve APK derlemesinden önce ekler. Başka workflow satırı değiştirilmedi.
 - Yeni dalın CI/APK sonucu henüz bilinmiyor. PR açılmayacak; tüm testler ve debug APK build/signature verification başarılı olana kadar bekleniyor.
+
+
+## PR-A kuyruk sınırı ve form koruması (19 Aralık 2026)
+- CI #269 başarısız oldu. Worker testleri 20/20 geçti; Android unit test adımı Kotlin derlemesinde durdu. Hatalar: MainActivity'de eksik `loadPendingMemories`, eski `MemoryItem` modelinde UUID alanının bulunmaması ve `MemoryOutbox.kt` içinde ikinci/çakışan `MemoryItem` tanımı. Bu hatalar giderildi.
+- Hafıza modeline UUID eklendi; eski JSON kayıtları yüklenirken UUID yoksa geriye uyumlu kimlik atanıyor. Sonraki kalıcı yazmada UUID de saklanıyor.
+- Kuyruk modeli mevcut uygulamanın `MemoryItem` sınıfını ikinci kez tanımlamıyor; `PendingMemory` üzerinden çalışıyor.
+- Kuyruk 500 kayıtla sınırlı. Dolu olduğunda yeni kayıt reddediliyor; SharedPreferences'a yeni içerik yazılmıyor.
+- Kullanıcıya kayıt penceresinde açık hata uyarısı gösteriliyor: bekleyen kuyruk dolu veya yerel yazma başarısız. Başlık ve ayrıntı alanları korunuyor; form kapanmıyor. Başarılı kalıcı yazmada alanlar temizleniyor ve pencere kapanıyor.
+- Hafıza listesinde outbox içindeki UUID ile eşleşen notlara “Sunucuya aktarılmayı bekliyor” etiketi ekleniyor.
+- İki yeni JUnit testi eklendi: kuyruk doluyken kayıt reddi + hata durumu + taslak metninin korunması; başarılı kayıtta taslağın temizlenmesi. Toplam test sayısı 10.
+- Gerçek Compose UI/cihaz testi henüz yapılmadı; uyarı ve taslak davranışı ortak saf Kotlin karar fonksiyonu üzerinden birim testle doğrulanıyor, UI bağlantısı kod incelemesiyle doğrulandı.
+- Eski `feature/pr-a-memory-outbox` dalına dokunulmadı ve silinmedi.
+- CI sonucu bekleniyor. PR açılmayacak.
