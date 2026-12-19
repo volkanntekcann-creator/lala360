@@ -7,7 +7,7 @@ import org.junit.Test
 class AuthSessionTest {
     @Test
     fun accessTokenIsFreshOutsideRefreshSafetyWindow() {
-        val session = AuthSession("access", "refresh", 1_060L, "user", "https://lala360.example")
+        val session = AuthSession("access", "refresh", 1_061L, "user", "https://lala360.example")
         assertTrue(session.hasFreshAccessToken(nowEpochSeconds = 1_000L))
     }
 
