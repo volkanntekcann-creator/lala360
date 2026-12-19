@@ -43,10 +43,12 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 private const val PREFS = "lala360_local_data"
 private const val CHAT = "chat_messages"
 private const val MEMORY = "saved_memories"
+private const val MEMORY_OUTBOX = "pending_memory_outbox"
 private const val GATEWAY_URL = "gateway_url"
 private const val CLIENT_TOKEN = "client_token"
 
@@ -75,11 +77,14 @@ class MainActivity : ComponentActivity() {
             var memories by remember {
                 mutableStateOf<List<MemoryItem>>(loadMemories(store))
             }
+            var pendingMemories by remember {
+                mutableStateOf<List<PendingMemory>>(loadPendingMemories(store))
+            }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
             var clientToken by remember { mutableStateOf(store.getString(CLIENT_TOKEN, "") ?: "") }
             var isSending by remember { mutableStateOf(false) }
             LalaApp(
-                messages, memories, gatewayUrl, clientToken, isSending,
+                messages, memories, pendingMemories, gatewayUrl, clientToken, isSending,
                 onSend = { text, fromVoice ->
                     val withUserMessage = messages + ChatMessage(text, true)
                     messages = withUserMessage
@@ -111,14 +116,34 @@ class MainActivity : ComponentActivity() {
                         .putString(CLIENT_TOKEN, clientToken).apply()
                 },
                 onAdd = { item ->
-                    val updatedMemories = listOf(item) + memories
-                    memories = updatedMemories
-                    store.edit().putString(MEMORY, encodeMemories(updatedMemories)).apply()
+                    val alreadyQueued = pendingMemories.any { it.id == item.id }
+                    if (!alreadyQueued && pendingMemories.size >= MemoryOutbox.MAX_PENDING_RECORDS) {
+                        false
+                    } else {
+                        val updatedMemories = listOf(item) + memories
+                        val updatedPending = MemoryOutbox.enqueue(pendingMemories, item, System.currentTimeMillis())
+                        val committed = store.edit()
+                            .putString(MEMORY, encodeMemories(updatedMemories))
+                            .putString(MEMORY_OUTBOX, MemoryOutbox.serialize(updatedPending))
+                            .commit()
+                        if (committed) {
+                            memories = updatedMemories
+                            pendingMemories = updatedPending
+                        }
+                        committed
+                    }
                 },
                 onDelete = { item ->
-                    val updatedMemories = memories - item
-                    memories = updatedMemories
-                    store.edit().putString(MEMORY, encodeMemories(updatedMemories)).apply()
+                    val updatedMemories = memories.filterNot { it.id == item.id }
+                    val updatedPending = pendingMemories.filterNot { it.id == item.id }
+                    val committed = store.edit()
+                        .putString(MEMORY, encodeMemories(updatedMemories))
+                        .putString(MEMORY_OUTBOX, MemoryOutbox.serialize(updatedPending))
+                        .commit()
+                    if (committed) {
+                        memories = updatedMemories
+                        pendingMemories = updatedPending
+                    }
                 },
                 onClear = {
                     val clearedMessages = listOf(ChatMessage("Sohbet geçmişini temizledik. Buradayım; nasıl yardımcı olayım?", false))
@@ -239,6 +264,7 @@ private fun localReply(input: String, memories: List<MemoryItem>): String {
 private fun LalaApp(
     messages: List<ChatMessage>,
     memories: List<MemoryItem>,
+    pendingMemories: List<PendingMemory>,
     gatewayUrl: String,
     clientToken: String,
     isSending: Boolean,
