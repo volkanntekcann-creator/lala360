@@ -46,6 +46,7 @@ private const val GATEWAY_URL = "gateway_url"
 private const val CLIENT_TOKEN = "client_token"
 private const val MEMORY_API_URL = "memory_api_url"
 private const val MEMORY_API_TOKEN = "memory_api_token"
+private const val CHAT_CONTEXT_START_INDEX = "chat_context_start_index"
 
 class MainActivity : ComponentActivity() {
     private var speechOutput: TextToSpeech? = null
@@ -68,6 +69,9 @@ class MainActivity : ComponentActivity() {
                         ))
                     }
                 )
+            }
+            var chatContextStartIndex by remember {
+                mutableIntStateOf(store.getInt(CHAT_CONTEXT_START_INDEX, 0).coerceAtLeast(0))
             }
             var memories by remember {
                 mutableStateOf<List<MemoryItem>>(loadMemories(store))
@@ -112,7 +116,7 @@ class MainActivity : ComponentActivity() {
                         val reply = try {
                             if (gatewayUrl.isNotBlank() && clientToken.isNotBlank()) {
                                 withContext(Dispatchers.IO) {
-                                    requestLalaGateway(gatewayUrl, clientToken, text, withUserMessage.dropLast(1), memories)
+                                    requestLalaGateway(gatewayUrl, clientToken, text, historyAfterMemoryForget(withUserMessage.dropLast(1), chatContextStartIndex), memories)
                                 }
                             } else localReply(text, memories)
                         } catch (e: Exception) {
@@ -154,21 +158,36 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onDelete = { item ->
-                    lifecycleScope.launch {
-                        memoryStatus = "Hafızadan siliniyor…"
-                        try {
-                            withContext(Dispatchers.IO) { deleteRemoteMemory(memoryApiUrl, memoryApiToken, item.id) }
-                            memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, memoryApiToken) }
-                            memoryStatus = "Not kalıcı olarak silindi."
-                        } catch (e: Exception) {
-                            memoryStatus = "Silme başarısız: " + (e.message ?: "Sunucu hatası")
+                    if (isSending) {
+                        memoryStatus = "Önce Lala'nın mevcut yanıtı tamamlansın; ardından notu güvenle silebilirsin."
+                    } else {
+                        lifecycleScope.launch {
+                            memoryStatus = "Hafızadan siliniyor…"
+                            // Persist the context boundary BEFORE the remote delete. If the app closes after
+                            // the server deletes the note but before its response arrives, old chat turns
+                            // must still never be re-sent on the next launch.
+                            chatContextStartIndex = messages.size
+                            if (!store.edit().putInt(CHAT_CONTEXT_START_INDEX, chatContextStartIndex).commit()) {
+                                memoryStatus = "Güvenli sohbet sınırı kaydedilemedi; silme işlemi başlatılmadı."
+                                return@launch
+                            }
+                            try {
+                                withContext(Dispatchers.IO) { deleteRemoteMemory(memoryApiUrl, memoryApiToken, item.id) }
+                                memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, memoryApiToken) }
+                                memoryStatus = "Not silindi. Önceki sohbet mesajları yeni AI isteklerine aktarılmayacak."
+                            } catch (e: Exception) {
+                                memoryStatus = "Silme başarısız: " + (e.message ?: "Sunucu hatası") +
+                                    ". Önceki sohbet bağlamı güvenlik için aktarılmayacak; kaydı yeniden silmeyi dene."
+                            }
                         }
                     }
                 },
                 onClear = {
                     val clearedMessages = listOf(ChatMessage("Sohbet geçmişini temizledik. Buradayım; nasıl yardımcı olayım?", false))
                     messages = clearedMessages
-                    store.edit().putString(CHAT, encodeMessages(clearedMessages)).apply()
+                    chatContextStartIndex = 0
+                    store.edit().putString(CHAT, encodeMessages(clearedMessages))
+                        .putInt(CHAT_CONTEXT_START_INDEX, chatContextStartIndex).apply()
                 }
             )
         }

@@ -1,0 +1,39 @@
+name: Memory Lab Validation
+
+on:
+  push:
+    branches: [feature/turkish-memory-lab]
+    paths:
+      - "backend/memory-lab/**"
+      - ".github/workflows/memory-lab-validation.yml"
+  pull_request:
+    branches: [staging]
+    paths:
+      - "backend/memory-lab/**"
+      - ".github/workflows/memory-lab-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate Python syntax
+        run: python -m py_compile backend/memory-lab/run_embedding_benchmark.py backend/memory-lab/run_reranker.py
+      - name: Validate JavaScript syntax
+        run: |
+          node --check backend/memory-lab/evaluate.mjs
+          node --check backend/memory-lab/evaluate_mutations.mjs
+          node --check backend/memory-lab/validate_dataset.mjs
+      - name: Validate benchmark dataset
+        run: node backend/memory-lab/validate_dataset.mjs
+      - name: Run evaluator regression tests
+        run: node backend/memory-lab/test_evaluators.mjs
