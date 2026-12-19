@@ -75,3 +75,15 @@
 - README'ye lisans/güvenlik uyarıları ve HF_TOKEN'ın yalnızca ortam secret'ı olarak sağlanması kuralı eklendi.
 - Henüz model indirilmedi, benchmark çalıştırılmadı, GPU sağlayıcısı seçilmedi veya ücretli kaynak kullanılmadı. GitHub secret oluşturulmadı.
 - Staging, production Worker, D1, Android uygulaması ve canlı veriler değiştirilmedi.
+
+
+## 2026-12-19 — Bilge benchmark güvenliği ve Colab çalışma arayüzü
+
+- PR #36 kullanıcı onayı sonrasında squash yöntemiyle birleştirildi. Birleştirme commit'i: 51bf6a30f2637e97cbbbafc3587e08faace47dbf.
+- PR #36 ile Bilge için immutable model revision zorunluluğu, senkronize CUDA zamanlaması, model yükleme süresi, doküman throughput'u, GPU bellek ölçümü ve lisans/güvenlik dokümantasyonu eklendi.
+- Memory Lab Validation ve Android CI başarılı. Maintenance Watchdog'daki Android unit test bağımlılık indirmesi Maven Central HTTP 429 nedeniyle kesildi; hafıza laboratuvarı doğrulamaları bu job'da başarıyla tamamlandı.
+- Bilge model API'sinden güncel sabit revision SHA doğrulandı: fe80faa4a8fbf0844916e9e6933da7984f9ec229. Notebook çalışma anında model revision bilgisini API'den alıp çalıştırıcıya geçirir.
+- backend/memory-lab/Hafiza_Laboratuvari_Turkce_Retrieval.ipynb eklendi. Android telefondan Google Colab ile açılacak şekilde tasarlandı; BGE-M3, Qwen3-Embedding-0.6B ve Bilge-embedding-1B deneylerini aynı veri kümesiyle yürütür; Recall@5, MRR ve nDCG@5 üretir ve sonuçları ZIP olarak indirir.
+- Notebook henüz PR dalındadır; GitHub Actions doğrulaması ve notebook JSON/Python hücre kontrolleri PR sürecinde yapılacaktır.
+- Colab ücretsiz GPU erişimi garanti edilmez. Ücretli GPU/compute başlatılmadı. Bilge token'ı yalnızca notebook'ta maskeli girişle runtime ortamına verilir; repo secret'ı veya dosyası olarak kaydedilmez.
+- Hiçbir model ağırlığı henüz indirilmedi ve gerçek model benchmark sonucu henüz üretilmedi. Production Worker, D1, Android uygulaması veya canlı veri değişmedi.
