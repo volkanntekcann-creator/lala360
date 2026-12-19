@@ -43,12 +43,10 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.UUID
 
 private const val PREFS = "lala360_local_data"
 private const val CHAT = "chat_messages"
 private const val MEMORY = "saved_memories"
-private const val MEMORY_OUTBOX = "pending_memory_outbox"
 private const val GATEWAY_URL = "gateway_url"
 private const val CLIENT_TOKEN = "client_token"
 
@@ -76,9 +74,6 @@ class MainActivity : ComponentActivity() {
             }
             var memories by remember {
                 mutableStateOf<List<MemoryItem>>(loadMemories(store))
-            }
-            var pendingMemories by remember {
-                mutableStateOf<List<PendingMemory>>(loadPendingMemories(store))
             }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
             var clientToken by remember { mutableStateOf(store.getString(CLIENT_TOKEN, "") ?: "") }
@@ -117,28 +112,13 @@ class MainActivity : ComponentActivity() {
                 },
                 onAdd = { item ->
                     val updatedMemories = listOf(item) + memories
-                    val updatedPending = MemoryOutbox.enqueue(pendingMemories, item, System.currentTimeMillis())
-                    val committed = store.edit()
-                        .putString(MEMORY, encodeMemories(updatedMemories))
-                        .putString(MEMORY_OUTBOX, encodePendingMemories(updatedPending))
-                        .commit()
-                    if (committed) {
-                        memories = updatedMemories
-                        pendingMemories = updatedPending
-                    }
-                    committed
+                    memories = updatedMemories
+                    store.edit().putString(MEMORY, encodeMemories(updatedMemories)).apply()
                 },
                 onDelete = { item ->
-                    val updatedMemories = memories.filterNot { it.id == item.id }
-                    val updatedPending = pendingMemories.filterNot { it.id == item.id }
-                    val committed = store.edit()
-                        .putString(MEMORY, encodeMemories(updatedMemories))
-                        .putString(MEMORY_OUTBOX, encodePendingMemories(updatedPending))
-                        .commit()
-                    if (committed) {
-                        memories = updatedMemories
-                        pendingMemories = updatedPending
-                    }
+                    val updatedMemories = memories - item
+                    memories = updatedMemories
+                    store.edit().putString(MEMORY, encodeMemories(updatedMemories)).apply()
                 },
                 onClear = {
                     val clearedMessages = listOf(ChatMessage("Sohbet geçmişini temizledik. Buradayım; nasıl yardımcı olayım?", false))
@@ -158,6 +138,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
+private data class MemoryItem(val title: String, val detail: String)
 private enum class Tab { Chat, Memory, Settings }
 
 private fun requestLalaGateway(baseUrl: String, token: String, message: String, history: List<ChatMessage>, memories: List<MemoryItem>): String {
@@ -206,20 +187,8 @@ private fun loadMemories(store: android.content.SharedPreferences): List<MemoryI
     val a = JSONArray(store.getString(MEMORY, "[]") ?: "[]")
     (0 until a.length()).map { i ->
         val o = a.getJSONObject(i)
-        MemoryItem(
-            id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
-            title = o.optString("title"),
-            detail = o.optString("detail")
-        )
+        MemoryItem(o.optString("title"), o.optString("detail"))
     }
-} catch (_: Exception) { emptyList() }
-
-private fun loadPendingMemories(store: android.content.SharedPreferences): List<PendingMemory> = try {
-    val a = JSONArray(store.getString(MEMORY_OUTBOX, "[]") ?: "[]")
-    (0 until a.length()).map { i ->
-        val o = a.getJSONObject(i)
-        PendingMemory(o.optString("id"), o.optString("title"), o.optString("detail"), o.optLong("queuedAtEpochMs"))
-    }.filter { it.id.isNotBlank() }
 } catch (_: Exception) { emptyList() }
 
 private fun encodeMessages(items: List<ChatMessage>): String {
@@ -230,19 +199,7 @@ private fun encodeMessages(items: List<ChatMessage>): String {
 
 private fun encodeMemories(items: List<MemoryItem>): String {
     val a = JSONArray()
-    items.forEach { a.put(JSONObject().put("id", it.id).put("title", it.title).put("detail", it.detail)) }
-    return a.toString()
-}
-
-private fun encodePendingMemories(items: List<PendingMemory>): String {
-    val a = JSONArray()
-    items.forEach { item ->
-        a.put(JSONObject()
-            .put("id", item.id)
-            .put("title", item.title)
-            .put("detail", item.detail)
-            .put("queuedAtEpochMs", item.queuedAtEpochMs))
-    }
+    items.forEach { a.put(JSONObject().put("title", it.title).put("detail", it.detail)) }
     return a.toString()
 }
 
@@ -288,7 +245,7 @@ private fun LalaApp(
     onSend: (String, Boolean) -> Unit,
     onSpeak: (String) -> Unit,
     onSaveSettings: (String, String) -> Unit,
-    onAdd: (MemoryItem) -> Boolean,
+    onAdd: (MemoryItem) -> Unit,
     onDelete: (MemoryItem) -> Unit,
     onClear: () -> Unit
 ) {
@@ -317,12 +274,7 @@ private fun LalaApp(
             Surface(Modifier.fillMaxSize().padding(padding)) {
                 when (tab) {
                     Tab.Chat -> ChatScreen(messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(), isSending, onSpeak)
-                    Tab.Memory -> MemoryScreen(
-                        memories = memories,
-                        pendingMemoryIds = pendingMemories.map { it.id }.toSet(),
-                        onAdd = onAdd,
-                        onDelete = onDelete
-                    )
+                    Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, onSaveSettings)
                 }
             }
@@ -442,15 +394,12 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
 @Composable
 private fun MemoryScreen(
     memories: List<MemoryItem>,
-    pendingMemoryIds: Set<String>,
-    onAdd: (MemoryItem) -> Boolean,
+    onAdd: (MemoryItem) -> Unit,
     onDelete: (MemoryItem) -> Unit
 ) {
     var dialog by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf("") }
-    var queuedCurrentDraft by remember { mutableStateOf(false) }
-    var saveError by remember { mutableStateOf(false) }
 
     if (dialog) {
         AlertDialog(
@@ -458,32 +407,18 @@ private fun MemoryScreen(
             title = { Text("Hafızaya not ekle") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    OutlinedTextField(title, {
-                        title = it
-                        queuedCurrentDraft = false
-                        saveError = false
-                    }, label = { Text("Başlık") }, singleLine = true)
-                    OutlinedTextField(detail, {
-                        detail = it
-                        queuedCurrentDraft = false
-                        saveError = false
-                    }, label = { Text("Ayrıntı") }, minLines = 3)
-                    if (queuedCurrentDraft) {
-                        Text("Not telefona kalıcı kaydedildi. Sunucu aktarımı henüz etkin değil; PR-B'de bağlanacak. Bu taslak ve bekleyen kayıt korunuyor.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                    }
-                    if (saveError) {
-                        Text("Yerel kayıt tamamlanamadı. Metnin korunuyor; tekrar deneyebilirsin.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
+                    OutlinedTextField(title, { title = it }, label = { Text("Başlık") }, singleLine = true)
+                    OutlinedTextField(detail, { detail = it }, label = { Text("Ayrıntı") }, minLines = 3)
                 }
             },
             confirmButton = {
                 Button(
-                    enabled = title.isNotBlank() && detail.isNotBlank() && !queuedCurrentDraft,
+                    enabled = title.isNotBlank() && detail.isNotBlank(),
                     onClick = {
-                        val item = MemoryItem(UUID.randomUUID().toString(), title.trim(), detail.trim())
-                        if (onAdd(item)) queuedCurrentDraft = true else saveError = true
+                        onAdd(MemoryItem(title.trim(), detail.trim()))
+                        title = ""; detail = ""; dialog = false
                     }
-                ) { Text(if (queuedCurrentDraft) "Sıraya alındı" else "Kaydet ve sıraya al") }
+                ) { Text("Kaydet") }
             },
             dismissButton = { TextButton(onClick = { dialog = false }) { Text("Vazgeç") } }
         )
@@ -518,9 +453,6 @@ private fun MemoryScreen(
                                 Text(item.title, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(4.dp))
                                 Text(item.detail, style = MaterialTheme.typography.bodyMedium)
-                                if (item.id in pendingMemoryIds) {
-                                    Text("Sunucuya aktarılmayı bekliyor", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-                                }
                             }
                             IconButton(onClick = { onDelete(item) }) {
                                 Icon(Icons.Default.Delete, contentDescription = "Notu sil")
@@ -531,7 +463,7 @@ private fun MemoryScreen(
             }
         }
         Text(
-            "Yeni notlar önce telefona kalıcı olarak yazılır. Sunucu aktarımı henüz etkin değil; PR-B'de bağlanacak. Bu aşamada bekleyen kayıtlar cihazda korunur.",
+            "Gizlilik: Notlar telefonda saklanır; AI yanıtı isterken en fazla 20 not güvenli bağlantı üzerinden sunucuya gönderilir. Uygulama verilerini silersen kayıtlar da silinir.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
