@@ -165,3 +165,12 @@ node backend/memory-lab/run_lab.mjs \\
 Döngü özeti `backend/memory-lab/state/lab-state.json` konumuna yazılır. Bu dosya çalışma çıktısıdır; kaynak koda/versiyon kontrolüne eklenmesi gerekmez. Deney çalıştırma komutları yalnızca laboratuvar içindeki sabit evaluator betikleridir; serbest shell komutu veya dış hizmet çalıştırılmaz.
 
 **Sınır:** v1, yerel/Colab oturumunda başlatılan tek döngülü bir orkestratördür. Sürekli çalışan servis, zamanlayıcı veya kendi kendine GPU işi başlatma sağlamaz. Gerçek zamanlanmış özerklik için kalıcı bir runner gerekir; ücretsiz Colab oturumu bunu garanti etmez. Ücretli altyapı veya Lala360 production entegrasyonu bu kapsamın dışındadır.
+
+
+## Kalıcı deney kuyruğu (orchestrator v2)
+
+Her kontrol döngüsü, önerilen işleri `state/experiment-queue.json` dosyasında saklar. Kuyruk; öncelik, gerekçe, ihtiyaç duyulan kanıt, ilk oluşturulma zamanı ve son güncellenme zamanını taşır. Sonraki döngüde artık gerekli görünmeyen bekleyen işler `resolved` durumuna alınır; tamamlandı olarak işaretlenmiş işler korunur. Döngü özeti ayrıca `queue_summary` alanında bekleyen/çözülen sayısını verir.
+
+`state/` çalışma zamanı verisidir ve Git'e commit edilmemelidir. Süreç aynı kalıcı çalışma alanında yeniden başlatılırsa kuyruk korunur. Colab veya GitHub Actions gibi geçici runner'larda kalıcılık için üretilen state dosyalarının artifact ya da harici depolama ile ayrıca saklanması gerekir.
+
+**Özerklik sınırı:** Bu sürüm deneyleri kendi başına GPU üzerinde başlatmaz ve yeni etiketleri kendiliğinden doğrulamaz. Kuyruk, kanıtı eksik işleri görünür ve izlenebilir hale getirir; model çalıştırma, insan etiketlemesi, ücretli kaynak ve production değişikliği ayrı güvenlik kapılarıdır.
