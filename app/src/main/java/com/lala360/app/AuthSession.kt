@@ -25,7 +25,10 @@ internal data class AuthSession(
     val refreshToken: String,
     val expiresAtEpochSeconds: Long,
     val userId: String
-)
+) {
+    fun hasFreshAccessToken(nowEpochSeconds: Long, safetyWindowSeconds: Long = 60L): Boolean =
+        expiresAtEpochSeconds > nowEpochSeconds + safetyWindowSeconds
+}
 
 internal class AuthSessionStore(context: Context) {
     private val preferences = context.getSharedPreferences("lala360_auth_vault", Context.MODE_PRIVATE)
@@ -70,7 +73,7 @@ internal class AuthSessionStore(context: Context) {
 
     @Synchronized fun validAccessToken(baseUrl: String): String? {
         val current = load() ?: return null
-        if (current.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L + 60L) return current.accessToken
+        if (current.hasFreshAccessToken(System.currentTimeMillis() / 1000L)) return current.accessToken
         return try {
             AuthApi.refresh(baseUrl, current.refreshToken).also { save(it) }.accessToken
         } catch (error: Exception) {
