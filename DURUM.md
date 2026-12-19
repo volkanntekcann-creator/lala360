@@ -215,3 +215,16 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - PR #22 Keystore token kasası ve PR #23 Google oturum yaşam döngüsü CI'da doğrulanmıştır; gerçek cihaz Keystore migrasyonu, Google OAuth konfigürasyonu ve canlı staging uçtan uca testi henüz yapılmamıştır.
 - PR #24 senkronizasyonunda sunucudan silme/tombstone uzlaştırması kapsam dışıdır; yerel silme daha önce sunucuya aktarılmış kaydı uzaktan silmez. Bu davranış ayrı tasarım kararı gerektirir.
 - Kullanıcının staging onayı D1 şema/migration uygulaması ve staging dağıtımı için geçerlidir; üretim kaynakları, üretim secret'ları, üretim OAuth veya kullanıcıya yayın için geçerli değildir.
+
+
+## Staging D1 schema compatibility — 19 Aralık 2026
+
+- Cloudflare erişimi yeniden bağlandı; hesap ve kaynaklar salt okunur olarak doğrulandı. Üretim Worker'ı `lala360` üzerinde değişiklik yapılmadı.
+- Mevcut staging Worker: `lala360-staging`, adresi `https://lala360-staging.volkann-tekcann.workers.dev`; kaynak GitHub `staging` dalı ve `backend/cloudflare-worker/wrangler.staging.toml` yapılandırması.
+- Worker'ın `DB` binding'i yalnız `lala360-memory-staging` D1 veritabanına bağlıdır (ID: `26305032-dcaf-45d0-9039-fab9081d4d72`). Bu hesapta yalnız bu D1 veritabanı listelenmiştir.
+- Salt okunur D1 incelemesi: uygulama tabloları yalnızca `memories`; eski şema `id TEXT PRIMARY KEY` kullanıyor ve güncel API'nin beklediği `PRIMARY KEY (user_id, id)` ile uyumlu değil. `memories` satır sayısı 0. `auth_login_challenges` ve `auth_refresh_tokens` tabloları henüz yok.
+- Mevcut staging Worker'da `AI_MODEL`, `LALA_SESSION_ISSUER`, `LALA_SESSION_AUDIENCE`, `LALA_SESSION_SECRET` mevcut. `LALA_CLIENT_TOKEN` ve `GOOGLE_WEB_CLIENT_ID` mevcut değil; secret değerleri görüntülenmedi veya kaydedilmedi.
+- Kullanıcı 19 Aralık 2026 tarihinde yalnız `lala360-memory-staging` içindeki eski `memories` tablosunu veri koruyarak `(user_id, id)` bileşik anahtarına yükselten `0003` migration'ına açık onay verdi. Bu onay production için geçerli değildir.
+- PR #27 adayı: `0003_upgrade_legacy_memories.sql` tabloyu yeniden adlandırır, aynı kayıtları yeni kısıtlı şemaya kopyalar, eski tabloyu kopyalama sonrasında kaldırır ve kullanıcı/tarih indeksini yeniden kurar. `DELETE` veya `TRUNCATE` kullanılmaz. CI için migration güvenlik regresyon testleri eklendi.
+- Migration henüz Cloudflare'a uygulanmadı; PR açılmadan önce CI ve APK doğrulaması bekleniyor. `0001` ve `0002` migration'larının da staging'e sıralı uygulanması, migration geçmişi ve tablo şeması kontrol edildikten sonra yapılacak. Google OAuth Client ID ve legacy client token yapılandırması hâlâ eksik.
+- Sıradaki adım: PR #27 CI başarılı olursa tam değişen dosya listesi ve CI sonucu kullanıcıya sunulacak; kullanıcı onayı gelmeden merge yapılmayacak. Merge sonrası yalnız staging D1 migration'ları ve Worker hazırlığı devam edecek.

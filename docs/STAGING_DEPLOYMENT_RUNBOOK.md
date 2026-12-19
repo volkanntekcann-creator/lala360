@@ -87,3 +87,20 @@ If the staging deployment fails, redeploy the previously recorded staging Worker
 - Production Worker, production D1, production secrets, production OAuth configuration, and production APK release.
 - KVKK/legal approval for cross-border personal-data processing.
 - Any destructive rollback or deletion of staging data.
+
+
+## Verified live staging snapshot — 19 December 2026
+
+The following was confirmed in the Cloudflare dashboard using read-only inspection:
+
+- Worker: `lala360-staging`, URL `https://lala360-staging.volkann-tekcann.workers.dev`.
+- Worker source: GitHub branch `staging`, root `backend/cloudflare-worker`, config `wrangler.staging.toml`.
+- D1 binding: `DB` → `lala360-memory-staging`, database ID `26305032-dcaf-45d0-9039-fab9081d4d72`.
+- Workers AI binding: `AI`.
+- The account's D1 list showed only this one database. The production Worker is a separate Worker and was not modified.
+- The current `memories` table has the legacy schema with `id` as its sole primary key. It contains zero rows. The current authenticated API requires a composite primary key `(user_id, id)`.
+- The current staging database contains no application auth tables yet. The `0002` auth-session migration remains to be applied after migration history is checked.
+- Present staging variables/secrets by name: `AI_MODEL`, `LALA_SESSION_ISSUER`, `LALA_SESSION_AUDIENCE`, `LALA_SESSION_SECRET`.
+- Missing staging configuration by name: `LALA_CLIENT_TOKEN` and `GOOGLE_WEB_CLIENT_ID`. Secret values were not viewed or recorded.
+
+The approved forward migration `0003_upgrade_legacy_memories.sql` preserves existing rows by copying them into the new composite-key table before dropping the legacy table. It must be applied only to `lala360-memory-staging`. Do not point this migration at production. The user approved this staging-only schema change on 19 December 2026; no migration has yet been executed.
