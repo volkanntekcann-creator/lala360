@@ -120,3 +120,19 @@ Mevcut sentetik küme 36 hafıza kaydı, 37 retrieval sorgusu ve 4 mutation sena
 - Sohbet geçmişinde bulunan silinmiş sentinel bilginin cevapta tekrar görünmesi durumunda testin başarısız olması.
 
 Bu testler evaluator ve veri protokolünün doğruluğunu sınar; gerçek model kalitesini veya canlı uygulamanın silme davranışını kanıtlamaz.
+
+
+## İlk gerçek model karşılaştırması — 19 Aralık 2026
+
+İlk Colab çalıştırmasında aynı 36 sentetik hafıza kaydı ve 37 retrieval sorgusu üzerinde iki embedding modeli karşılaştırıldı:
+
+| Model | Sorgu | Recall@5 | MRR | nDCG@5 |
+|---|---:|---:|---:|---:|
+| Qwen3-Embedding-0.6B | 37 | 1.0000 | 1.0000 | 1.0000 |
+| BGE-M3 | 37 | 1.0000 | 0.9865 | 0.9900 |
+
+Qwen tüm ölçütlerde tam puan aldı. BGE-M3'ün tek belirgin gerilemesi temporal kategorisindedir (MRR 0.875, nDCG@5 0.908); diğer raporlanan kategorilerde iki model de tam puan aldı. Bu kategori yalnızca 4 sorgu içerdiğinden sonuç güçlü bir genelleme olarak yorumlanmamalıdır.
+
+İlk çalışma kaydındaki CPU sorgu gecikmesi: Qwen ortalama 72.05 ms / p50 70.54 ms; BGE-M3 ortalama 123.40 ms / p50 124.51 ms. Bu değerler 36 kayıtlık küçük sentetik kümedeki ölçümlerdir; uçtan uca uygulama gecikmesi, uzun dönem yük ve üretim kapasitesi değildir. CPU tepe RAM tüketimi için karşılaştırılabilir bir ölçüm henüz raporlanmadı.
+
+**Geçici karar:** Qwen3-Embedding-0.6B birinci aday; BGE-M3 kontrol modeli olarak korunur. Nihai seçim yapılmamıştır. Sonraki deney; temporal ve güncelleme/çelişki örneklerini artırmalı, benzer kişi/olayları ve dolaylı Türkçe sorguları genişletmeli, tekrarlı gecikme ve CPU RAM ölçümlerini eklemelidir. Bu sonuçlar yalnızca sentetik benchmark içindir; gerçek kullanıcı verisi veya production sistemi üzerinde test yapılmamıştır.

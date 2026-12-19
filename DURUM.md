@@ -97,3 +97,16 @@
 - Notebook varsayılan olarak Bilge modelini kapalı tutar; ilk deneme token gerektirmeyen BGE-M3 ve Qwen3-Embedding-0.6B ile yapılabilir. Bilge isteğe bağlıdır ve Hugging Face Read token gerektirir.
 - Laboratuvar kodu/arayüzü ve CI doğrulaması hazırdır. Ancak model ağırlıkları Colab'da henüz indirilmedi, üç model üzerinde gerçek inference/benchmark çalıştırılmadı ve ölçüm sonuçları üretilmedi. Bu nedenle model karşılaştırma aşaması henüz tamamlanmış değildir.
 - Ücretli GPU/compute kullanılmadı. Production Worker, D1, Android uygulaması ve canlı kullanıcı verileri değiştirilmedi.
+
+
+## 2026-12-19 — Hafıza Laboratuvarı ilk model karşılaştırması
+
+- Colab üzerinden 36 sentetik hafıza kaydı ve 37 retrieval sorgusuyla Qwen3-Embedding-0.6B ve BGE-M3 karşılaştırıldı.
+- Qwen3-Embedding-0.6B: Recall@5 1.0000, MRR 1.0000, nDCG@5 1.0000.
+- BGE-M3: Recall@5 1.0000, MRR 0.9865, nDCG@5 0.9900.
+- BGE-M3 temporal kategorisi: MRR 0.875, nDCG@5 0.908. Bu kategori yalnızca 4 sorgu içerdiğinden örneklem sınırlıdır.
+- CPU sorgu gecikmesi: Qwen ortalama 72.05 ms / p50 70.54 ms; BGE-M3 ortalama 123.40 ms / p50 124.51 ms. CPU RAM karşılaştırması henüz tamamlanmadı.
+- Geçici model kararı: Qwen birinci aday, BGE-M3 kontrol modeli. Nihai model seçimi yapılmadı.
+- Sonraki deney için temporal, güncelleme/çelişki, kişi/olay ayrımı ve dolaylı Türkçe sorguların kapsamı genişletilecek; tekrarlı gecikme ve RAM ölçümleri eklenecek.
+- Bu karşılaştırma sentetik veriyle sınırlıdır; üretim doğruluğu veya gerçek kullanıcı davranışı hakkında iddia oluşturmaz.
+- Uygulama kodu, Worker, D1, production veya canlı kullanıcı verileri değiştirilmedi.
