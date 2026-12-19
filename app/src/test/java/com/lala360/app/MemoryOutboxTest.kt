@@ -77,4 +77,30 @@ class MemoryOutboxTest {
         assertNotSame(existing, updated)
         assertTrue(updated.last().id == "two")
     }
+    @Test
+    fun fullQueueShowsErrorAndPreservesDraftText() {
+        val full = (0 until MemoryOutbox.MAX_PENDING_RECORDS).map {
+            PendingMemory("id-$it", "Başlık", "Ayrıntı", it.toLong())
+        }
+        val originalTitle = "Önemli not"
+        val originalDetail = "Bu metin kaybolmamalı"
+        val rejected = MemoryOutbox.enqueue(
+            full,
+            PendingMemory("overflow", originalTitle, originalDetail, 999L)
+        )
+        val draft = applyMemoryDraftSaveResult(originalTitle, originalDetail, rejected.size > full.size)
+        assertEquals(full, rejected)
+        assertEquals(originalTitle, draft.title)
+        assertEquals(originalDetail, draft.detail)
+        assertTrue(draft.showError)
+    }
+
+    @Test
+    fun successfulSaveClearsDraftAndError() {
+        val draft = applyMemoryDraftSaveResult("Başlık", "Ayrıntı", true)
+        assertEquals("", draft.title)
+        assertEquals("", draft.detail)
+        assertTrue(!draft.showError)
+    }
+
 }
