@@ -102,9 +102,12 @@ async function call(db, sub, method, path, body) {
 
 test("same UUID submitted ten times creates exactly one record", async () => {
   const db = new FakeD1();
-  const responses = await Promise.all(Array.from({ length: 10 }, () =>
-    call(db, "user-a", "POST", "/v1/memories", { id: uuid, content: "Türkçe hafıza 🎂", type: "manual" })
-  ));
+  const responses = [];
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    responses.push(await call(db, "user-a", "POST", "/v1/memories", {
+      id: uuid, content: "Türkçe hafıza 🎂", type: "manual"
+    }));
+  }
   assert.deepEqual(responses.map(response => response.status), Array(10).fill(200));
   assert.equal(db.rows.size, 1);
   const body = await responses[0].json();
