@@ -168,7 +168,7 @@ class MainActivity : ComponentActivity() {
                         val previous = authStore.load()
                         try {
                             if (previous != null && previous.serverUrl == gatewayUrl.trimEnd('/') && gatewayUrl.isNotBlank()) {
-                                withContext(Dispatchers.IO) { AuthApi.logout(gatewayUrl, previous.refreshToken) }
+                                withContext(Dispatchers.IO) { AuthApi.logout(previous.serverUrl, previous.refreshToken) }
                             }
                         } catch (_: Exception) {
                             authStatus = "Sunucu çıkışı doğrulanamadı; yerel oturum kapatılacak."
