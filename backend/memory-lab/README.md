@@ -20,9 +20,13 @@ TR-TEB skorları yayımlanmış genel retrieval sonuçlarıdır; Lala360'ın ki�
 
 ## Bilge modeli: erişim ve güvenlik
 
-Bilge-embedding-1B model kartı Sentence Transformers kullanımını ve `trust_remote_code=True` gereksinimini belirtiyor. Retrieval sorgularında `encode_query`, hafıza kayıtlarında `encode_document` kullanılmalı; modelin kayıtlı Türkçe query yönergesi sorgu tarafına otomatik uygulanır. İki tarafta da aynı prompt yaklaşımını korumak zorunludur. Model 2048 boyutlu embedding üretir ve Matryoshka boyut küçültmeyi desteklemez. Hugging Face model dosyalarına erişmek için Bilge Community License, kabul edilebilir kullanım şartları ve marka politikasının kabul edilmesi gerekiyor. Lisansın ek şartları üretim öncesinde ayrıca incelenmelidir.
+Bilge-embedding-1B model kartı Sentence Transformers kullanımında `trust_remote_code=True` gereksinimini belirtiyor. Retrieval sorgularında `encode_query`, hafıza kayıtlarında `encode_document` kullanılmalı; modelin kayıtlı Türkçe query yönergesi sorgu tarafına otomatik uygulanır. Model 2048 boyutlu embedding üretir ve Matryoshka boyut küçültmeyi desteklemez. Hesabımızda model deposu erişimi doğrulandı; bu, lisans metninin ticari risklerini ortadan kaldırmaz.
 
-Özel model kodu çalıştırmak bir tedarik zinciri riskidir. `--trust-remote-code` yalnızca resmi model deposundaki kod gözden geçirildikten sonra açılmalıdır. Hugging Face token'ını GitHub'a, kaynak dosyalarına veya komut satırı geçmişine yazma; çalışma ortamının gizli değişkenlerinde tut.
+Lisans `bilge-community-1.0` olup Apache 2.0'a ek koşullar içerir. Araştırma ve ticari kullanım izni bulunsa da kamuya açık ürün/hizmette **Built with Bilge** ibaresi ve https://bilge.gov.tr/license bağlantısı gerekir. Türetilmiş model adları kendi ayırt edici markanızla başlamalı; TÜBİTAK/BİLGEM onayı veya ortaklığı ima edilmemelidir. Kabul edilebilir kullanım, tazminat, fesih ve Ankara mahkemelerinin yetkisi hükümleri üretim öncesi hukuki incelemeye alınmalıdır. Lisans metni için `LICENSE` ve `TRADEMARK.md` dosyalarına bakın.
+
+`modeling_llama_bidirect.py` dosyası statik olarak incelendi: ağ/dosya/alt süreç/kimlik bilgisi işlemi veya dinamik kod çalıştırma tespit edilmedi; model ağırlıkları `safetensors` biçiminde. Bu inceleme bağımlılıkları veya çalışma zamanını kapsamaz. `trust_remote_code=True` kodu yükleme sırasında çalıştırdığı için yalnızca incelenmiş kod ve sabitlenmiş model commit'i ile kullanılmalıdır. Benchmark çalıştırıcısı bu nedenle `--trust-remote-code` ile birlikte değişmez bir `--revision` commit SHA'sı ister.
+
+Hugging Face erişim token'ını kaynak dosyalarına, komut satırı argümanlarına veya loglara yazma. İndirme ortamında `HF_TOKEN` adlı ortam değişkeni/secret olarak sağla; token'ı sohbete gönderme. Henüz bir GPU sağlayıcısı veya ücretli çalışma ortamı seçilmedi. GPU maliyeti açıkça onaylanmadan Bilge benchmark'ı başlatılmamalıdır.
 
 ## Kurulum ve çalıştırma
 
@@ -33,7 +37,7 @@ pip install -r backend/memory-lab/requirements.txt
 
 python backend/memory-lab/run_embedding_benchmark.py \
   --model BILGEM-AI/Bilge-embedding-1B \
-  --trust-remote-code --top-k 10
+  --revision <MODEL_COMMIT_SHA> --trust-remote-code --top-k 10
 
 node backend/memory-lab/evaluate.mjs \
   --results backend/memory-lab/results/bilgem-ai-bilge-embedding-1b.json --k 5
@@ -45,7 +49,7 @@ node backend/memory-lab/evaluate.mjs \
   --results backend/memory-lab/results/qwen-qwen3-reranker-0.6b-reranked.json --k 5
 ```
 
-Embedding çalıştırıcısı her sorgu için sıralı adayları ve model/cihaz/gecikme metaverisini üretir. Reranker, embedding'in getirdiği adayları kişisel hafıza talimatıyla yeniden sıralar. Değerlendirici Recall@K, MRR ve nDCG@K hesaplar.
+Embedding çalıştırıcısı her sorgu için sıralı adayları ve model revizyonu, model yükleme süresi, senkronize GPU inference süreleri, doküman throughput'u, sorgu gecikmeleri ve varsa tepe CUDA belleği metaverisini üretir. `--trust-remote-code` kullanılıyorsa `--revision` zorunludur; burada model deposunun değişmez commit SHA'sı verilmelidir. `HF_TOKEN` ortam değişkeni Hugging Face gated indirmesi için kullanılabilir. Reranker, embedding'in getirdiği adayları kişisel hafıza talimatıyla yeniden sıralar. Değerlendirici Recall@K, MRR ve nDCG@K hesaplar.
 
 Diğer embedding modellerini denemek için `--model` değerini değiştir. Bilge dışındaki modellerde `--trust-remote-code` parametresini kullanma; modelin resmi dokümantasyonu özellikle gerektirmedikçe kapalı tut.
 

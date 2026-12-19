@@ -62,3 +62,16 @@
 - Android CI yeniden denemede başarılı oldu: Android JVM unit testleri geçti, debug APK oluşturuldu ve imza doğrulandı.
 - Memory Lab Validation ve Maintenance Watchdog kontrolleri de başarılı tamamlandı.
 - PR #34 yalnızca `DURUM.md` ve `backend/memory-lab/README.md` dokümantasyonunu değiştirdi; uygulama kodu, veritabanı şeması, migration, Worker deploy'u veya production kaynağı değiştirilmedi.
+
+
+## 2026-12-19 — Bilge-embedding-1B erişim, lisans ve statik güvenlik incelemesi
+
+- Hugging Face hesabıyla BILGEM-AI/Bilge-embedding-1B deposuna erişim doğrulandı; model dosyaları ve Files and versions görünümü açıldı. Dosyalar indirilmedi.
+- README.md, LICENSE, TRADEMARK.md ve modeling_llama_bidirect.py dosyaları tarayıcı üzerinden salt-okunur incelendi; model kodu çalıştırılmadı.
+- Lisansın bilge-community-1.0 olduğu, Apache 2.0'a ek şartlar içerdiği kaydedildi. Kamuya açık ürünlerde “Built with Bilge” bildirimi, marka/adlandırma sınırlamaları, kabul edilebilir kullanım, tazminat ve Ankara yetkisi hükümleri üretim öncesi değerlendirme gerektiriyor.
+- Statik Python kaynak incelemesinde ağ, dosya sistemi, alt süreç, kimlik bilgisi erişimi, dinamik kod çalıştırma veya güvensiz serileştirme göstergesi bulunmadı. Bu sonuç bağımlılıkları ve çalışma zamanı güvenliğini kapsamaz.
+- feature/bilge-benchmark-hardening dalında benchmark çalıştırıcısı, trust_remote_code etkinleştirildiğinde değişmez --revision commit SHA'sını zorunlu kılacak şekilde güncellendi.
+- GPU ölçümleri için CUDA senkronizasyonu, model yükleme süresi, doküman throughput'u, tepe CUDA bellek kullanımı ve model revizyonu metaverisi eklendi.
+- README'ye lisans/güvenlik uyarıları ve HF_TOKEN'ın yalnızca ortam secret'ı olarak sağlanması kuralı eklendi.
+- Henüz model indirilmedi, benchmark çalıştırılmadı, GPU sağlayıcısı seçilmedi veya ücretli kaynak kullanılmadı. GitHub secret oluşturulmadı.
+- Staging, production Worker, D1, Android uygulaması ve canlı veriler değiştirilmedi.
