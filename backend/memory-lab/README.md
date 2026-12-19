@@ -143,3 +143,25 @@ Qwen tüm ölçütlerde tam puan aldı. BGE-M3'ün tek belirgin gerilemesi tempo
 v2 kümesi 48 sentetik hafıza kaydı, 67 retrieval sorgusu ve 16 mutation senaryosu içerir. Zamansal sorgular, güncel/eski bilgi ayrımı, benzer isimli kişilerin ayrıştırılması, dolaylı Türkçe anlatım, olumsuzluk ve çoklu bilgi sorguları genişletildi. Retrieval sorguları yalnızca değerlendirme içindir; model eğitimi için kullanılmaz. Her etiket sentetik olgulara göre elle tanımlanmıştır. Sentetik test, gerçek kullanıcı çeşitliliğini temsil ettiği iddiasında değildir.
 
 Benchmark çalıştırıcısı sorgu başına varsayılan 2 warm-up ve 5 ölçümlü encode tekrarını kullanır. Gecikme istatistikleri tekrar örneklerinden hesaplanır; sıralama ilk ölçümlü sorgu vektörü ile üretilir. CPU bellek değerleri 50 ms aralıkla örneklenen süreç RSS değerleridir; Python, kütüphaneler, model ve tensörleri birlikte kapsar, model-only RAM değildir. GPU belleği ayrı raporlanır.
+
+
+## İlk kontrol döngüsü (orchestrator v1)
+
+Kontrol katmanı, laboratuvarın mevcut doğrulayıcı ve değerlendiricilerini tek bir döngüde çalıştırır; deney çıktılarının eksik olduğu alanları tespit ederek kalıcı bir sonraki-adım kuyruğu üretir.
+
+```sh
+node backend/memory-lab/run_lab.mjs
+node --test backend/memory-lab/run_lab.test.mjs
+```
+
+Mevcut retrieval veya mutation sonuçlarını değerlendirmeye katmak için:
+
+```sh
+node backend/memory-lab/run_lab.mjs \\
+  --retrieval-results results/model.json \\
+  --mutation-results results/mutations.json
+```
+
+Döngü özeti `backend/memory-lab/state/lab-state.json` konumuna yazılır. Bu dosya çalışma çıktısıdır; kaynak koda/versiyon kontrolüne eklenmesi gerekmez. Deney çalıştırma komutları yalnızca laboratuvar içindeki sabit evaluator betikleridir; serbest shell komutu veya dış hizmet çalıştırılmaz.
+
+**Sınır:** v1, yerel/Colab oturumunda başlatılan tek döngülü bir orkestratördür. Sürekli çalışan servis, zamanlayıcı veya kendi kendine GPU işi başlatma sağlamaz. Gerçek zamanlanmış özerklik için kalıcı bir runner gerekir; ücretsiz Colab oturumu bunu garanti etmez. Ücretli altyapı veya Lala360 production entegrasyonu bu kapsamın dışındadır.
