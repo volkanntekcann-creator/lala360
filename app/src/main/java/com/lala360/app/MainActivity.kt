@@ -108,6 +108,9 @@ class MainActivity : ComponentActivity() {
             fun startMemorySync() {
                 val activeSession = session ?: return
                 if (gatewayUrl.isBlank() || isSyncingMemories) return
+                val syncMemories = memories
+                val syncPending = pendingMemories
+                val syncPendingIds = syncPending.map { it.id }.toSet()
                 isSyncingMemories = true
                 lifecycleScope.launch {
                     try {
@@ -118,17 +121,23 @@ class MainActivity : ComponentActivity() {
                             { refreshed -> sessionVault.save(refreshed) }
                         )
                         val result = withContext(Dispatchers.IO) {
-                            engine.sync(gatewayUrl, activeSession, memories, pendingMemories)
+                            engine.sync(gatewayUrl, activeSession, syncMemories, syncPending)
                         }
+                        val acknowledgedIds = syncPendingIds - result.pendingOutbox.map { it.id }.toSet()
+                        val mergedMemories = memories + result.memories.filter { remote ->
+                            syncMemories.none { it.id.equals(remote.id, ignoreCase = true) } &&
+                                memories.none { it.id.equals(remote.id, ignoreCase = true) }
+                        }
+                        val mergedPending = pendingMemories.filterNot { it.id in acknowledgedIds }
                         val committed = withContext(Dispatchers.IO) {
                             store.edit()
-                                .putString(MEMORY, encodeMemories(result.memories))
-                                .putString(MEMORY_OUTBOX, MemoryOutbox.serialize(result.pendingOutbox))
+                                .putString(MEMORY, encodeMemories(mergedMemories))
+                                .putString(MEMORY_OUTBOX, MemoryOutbox.serialize(mergedPending))
                                 .commit()
                         }
                         if (!committed) throw IllegalStateException("Senkronize hafıza telefona kaydedilemedi.")
-                        memories = result.memories
-                        pendingMemories = result.pendingOutbox
+                        memories = mergedMemories
+                        pendingMemories = mergedPending
                         session = result.session
                         if (result.uploaded > 0 || result.downloaded > 0 || result.conflicts > 0) {
                             Toast.makeText(
@@ -145,6 +154,9 @@ class MainActivity : ComponentActivity() {
                         ).show()
                     } finally {
                         isSyncingMemories = false
+                        if (session != null && pendingMemories.any { it.id !in syncPendingIds }) {
+                            startMemorySync()
+                        }
                     }
                 }
             }
