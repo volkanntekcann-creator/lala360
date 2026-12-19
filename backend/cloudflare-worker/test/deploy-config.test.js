@@ -27,8 +27,8 @@ test("staging config structure accepts the configured Cloudflare D1 UUID", () =>
   assert.match(result.stdout, /structure validated/);
 });
 
-test("staging deploy is blocked until a real Google OAuth Web Client ID is configured", () => {
+test("staging deploy preflight accepts the configured Google OAuth Web Client ID and staging D1 target", () => {
   const result = spawnSync(process.execPath, [validator, "--for-deploy"], { encoding: "utf8" });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /configure GOOGLE_WEB_CLIENT_ID from Google Cloud Console first/);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.match(result.stdout, /Staging deployment configuration validated/);
 });
