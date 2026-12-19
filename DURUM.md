@@ -123,3 +123,13 @@
 - Cloudflare Worker deploy edilmedi; production Worker ve canlı kullanıcı verilerine dokunulmadı.
 - Google OAuth Web Client ID henüz yapılandırılmadı. Bu nedenle staging deploy validator'ı bilerek başarısız olur; gerçek değer Google Cloud Console'dan alındıktan sonra konfigürasyona eklenmelidir.
 - Android CI, son kod commit'i için çalıştırılıyor. CI tamamlanmadan PR açılmayacak.
+
+
+## 2026-12-19 — Google oturum API CI testi düzeltmesi
+
+- İlk CI run `50526678436`, Worker test aşamasında başarısız oldu: 39 testten 38'i geçti.
+- Tek başarısız test, Google OAuth Web Client ID placeholder durumunda deploy doğrulayıcısının başarılı olmasını bekliyordu. Bu beklenti güvenlik kuralıyla çelişiyordu; doğrulayıcı gerçek Client ID yokken dağıtımı durdurmalıdır.
+- `backend/cloudflare-worker/test/deploy-config.test.js` testi, deploy'un Client ID tanımlanana kadar engellenmesini bekleyecek şekilde düzeltildi.
+- Düzeltme commit'i: `9f88e9205cb805ea6ae212363a238da964fe6368`.
+- Yeni CI run `50526808648` başlatıldı; son kontrol anında kuyruktaydı. Android unit testleri, APK derlemesi ve imza doğrulaması henüz çalışmadı.
+- PR açılmadı. Worker deploy edilmedi; D1 migration çalıştırılmadı; production kaynaklarına dokunulmadı.
