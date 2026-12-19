@@ -1,6 +1,7 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
+class GoogleKeyUnavailable extends Error {}
 const ACCESS_TTL_SECONDS = 600;
 const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
 const CHALLENGE_TTL_SECONDS = 5 * 60;
@@ -31,9 +32,9 @@ let jwksExpiresAt = 0;
 async function getGoogleJwks() {
   if (jwksCache && Date.now() < jwksExpiresAt) return jwksCache;
   const response = await fetch(GOOGLE_JWKS_URL, { headers: { Accept: "application/json" } });
-  if (!response.ok) throw new Error("Google signing keys unavailable");
+  if (!response.ok) throw new GoogleKeyUnavailable("Google signing keys unavailable");
   const data = await response.json();
-  if (!Array.isArray(data.keys)) throw new Error("Invalid Google signing keys");
+  if (!Array.isArray(data.keys)) throw new GoogleKeyUnavailable("Invalid Google signing keys");
   jwksCache = data.keys;
   const cacheControl = response.headers.get("cache-control") || "";
   const maxAge = Number(cacheControl.match(/max-age=(\d+)/i)?.[1] || 3600);
@@ -147,7 +148,7 @@ export async function handleAuthRequest(request, env, url) {
       if (!challenge || challenge.consumed_at !== null || challenge.expires_at <= now) {
         return json({ error: { code: "CHALLENGE_INVALID" } }, 401);
       }
-      const identity = await verifyGoogleIdToken(body.id_token, env.GOOGLE_WEB_CLIENT_ID, challenge.nonce);
+      let identity;\n      try {\n        identity = await verifyGoogleIdToken(body.id_token, env.GOOGLE_WEB_CLIENT_ID, challenge.nonce);\n      } catch (error) {\n        if (error instanceof GoogleKeyUnavailable) return json({ error: { code: "GOOGLE_KEYS_UNAVAILABLE" } }, 503);\n        return json({ error: { code: "GOOGLE_TOKEN_INVALID" } }, 401);\n      }
       const consumed = await env.DB.prepare(
         "UPDATE auth_login_challenges SET consumed_at = ? WHERE challenge_id = ? AND consumed_at IS NULL AND expires_at > ?"
       ).bind(now, body.challenge_id, now).run();
