@@ -191,21 +191,30 @@ export async function handleAuthRequest(request, env, url) {
         return json({ error: { code: "REFRESH_REUSE_DETECTED" } }, 401);
       }
 
+      // Sign before mutating the current token so a configuration failure cannot strand the session.
+      const access = await signAccessToken(row.user_id, env);
       const nextRefresh = randomToken(48);
       const nextHash = await sha256(nextRefresh);
-      const rotated = await env.DB.prepare(
-        "UPDATE auth_refresh_tokens SET revoked_at = ?, replaced_by_hash = ? WHERE token_hash = ? AND revoked_at IS NULL AND replaced_by_hash IS NULL AND expires_at > ?"
-      ).bind(now, nextHash, tokenHash, now).run();
-      if (!rotated.meta || rotated.meta.changes !== 1) {
+      // D1 batch is transactional: the old token update and replacement insert either both commit or both roll back.
+      const rotation = await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE auth_refresh_tokens SET revoked_at = ?, replaced_by_hash = ? WHERE token_hash = ? AND revoked_at IS NULL AND replaced_by_hash IS NULL AND expires_at > ?"
+        ).bind(now, nextHash, tokenHash, now),
+        env.DB.prepare(
+          "INSERT INTO auth_refresh_tokens (token_hash, family_id, user_id, created_at, expires_at, revoked_at, replaced_by_hash) SELECT ?, ?, ?, ?, ?, NULL, NULL WHERE EXISTS (SELECT 1 FROM auth_refresh_tokens WHERE token_hash = ? AND replaced_by_hash = ? AND revoked_at = ?)"
+        ).bind(nextHash, row.family_id, row.user_id, now, now + REFRESH_TTL_SECONDS, tokenHash, nextHash, now)
+      ]);
+      const rotated = rotation?.[0];
+      const inserted = rotation?.[1];
+      if (!rotated?.meta || rotated.meta.changes !== 1) {
         await env.DB.prepare(
           "UPDATE auth_refresh_tokens SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL"
         ).bind(now, row.family_id).run();
         return json({ error: { code: "REFRESH_REUSE_DETECTED" } }, 401);
       }
-      await env.DB.prepare(
-        "INSERT INTO auth_refresh_tokens (token_hash, family_id, user_id, created_at, expires_at, revoked_at, replaced_by_hash) VALUES (?, ?, ?, ?, ?, NULL, NULL)"
-      ).bind(nextHash, row.family_id, row.user_id, now, now + REFRESH_TTL_SECONDS).run();
-      const access = await signAccessToken(row.user_id, env);
+      if (!inserted?.meta || inserted.meta.changes !== 1) {
+        throw new Error("Refresh token rotation did not create its replacement.");
+      }
       return json({ ...access, refresh_token: nextRefresh, refresh_expires_in: REFRESH_TTL_SECONDS, user_id: row.user_id });
     }
 
@@ -233,9 +242,9 @@ async function createSession(env, userId, now) {
   const familyId = randomToken(18);
   const refreshToken = randomToken(48);
   const tokenHash = await sha256(refreshToken);
+  const access = await signAccessToken(userId, env);
   await env.DB.prepare(
     "INSERT INTO auth_refresh_tokens (token_hash, family_id, user_id, created_at, expires_at, revoked_at, replaced_by_hash) VALUES (?, ?, ?, ?, ?, NULL, NULL)"
   ).bind(tokenHash, familyId, userId, now, now + REFRESH_TTL_SECONDS).run();
-  const access = await signAccessToken(userId, env);
   return json({ ...access, refresh_token: refreshToken, refresh_expires_in: REFRESH_TTL_SECONDS, user_id: userId });
 }

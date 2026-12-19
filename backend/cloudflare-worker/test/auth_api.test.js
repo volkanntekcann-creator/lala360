@@ -47,6 +47,18 @@ class FakeD1 {
   constructor() {
     this.challenges = new Map();
     this.tokens = new Map();
+    this.failNextRefreshInsert = false;
+  }
+  async batch(statements) {
+    const snapshot = new Map([...this.tokens].map(([key, value]) => [key, { ...value }]));
+    try {
+      const results = [];
+      for (const statement of statements) results.push(await statement.run());
+      return results;
+    } catch (error) {
+      this.tokens = snapshot;
+      throw error;
+    }
   }
   prepare(sql) {
     const db = this;
@@ -66,8 +78,18 @@ class FakeD1 {
           row.consumed_at = consumed;
           return { meta: { changes: 1 } };
         }
+        if (sql.startsWith("INSERT INTO auth_refresh_tokens") && sql.includes("SELECT ?")) {
+          const [hash, family, user, created, expires, oldHash, replacementHash, revokedAt] = args;
+          const old = db.tokens.get(oldHash);
+          if (!old || old.replaced_by_hash !== replacementHash || old.revoked_at !== revokedAt) return { meta: { changes: 0 } };
+          if (db.failNextRefreshInsert) { db.failNextRefreshInsert = false; throw new Error("simulated replacement insert failure"); }
+          if (db.tokens.has(hash)) throw new Error("duplicate token");
+          db.tokens.set(hash, { token_hash: hash, family_id: family, user_id: user, created_at: created, expires_at: expires, revoked_at: null, replaced_by_hash: null });
+          return { meta: { changes: 1 } };
+        }
         if (sql.startsWith("INSERT INTO auth_refresh_tokens")) {
           const [hash, family, user, created, expires] = args;
+          if (db.failNextRefreshInsert) { db.failNextRefreshInsert = false; throw new Error("simulated refresh insert failure"); }
           if (db.tokens.has(hash)) throw new Error("duplicate token");
           db.tokens.set(hash, { token_hash: hash, family_id: family, user_id: user, created_at: created, expires_at: expires, revoked_at: null, replaced_by_hash: null });
           return { meta: { changes: 1 } };
@@ -180,6 +202,17 @@ test("refresh rotates token and stores only SHA-256 token hashes", async () => {
   assert.ok(old.revoked_at !== null);
 });
 
+test("refresh rotation rolls back the old-token revocation if replacement insertion fails", async () => {
+  const db = new FakeD1();
+  const session = await (await (await signIn(db)).loginResponse).json();
+  db.failNextRefreshInsert = true;
+  const response = await post(db, "/v1/auth/refresh", { refresh_token: session.refresh_token });
+  assert.equal(response.status, 503);
+  assert.equal(db.tokens.size, 1);
+  const onlyToken = [...db.tokens.values()][0];
+  assert.equal(onlyToken.revoked_at, null);
+  assert.equal(onlyToken.replaced_by_hash, null);
+});
 test("reuse of a rotated refresh token revokes the complete token family", async () => {
   const db = new FakeD1();
   const session = await (await (await signIn(db)).loginResponse).json();

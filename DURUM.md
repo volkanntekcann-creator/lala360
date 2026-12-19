@@ -135,3 +135,11 @@
 - PR açılmadı. Worker deploy edilmedi; D1 migration çalıştırılmadı; production kaynaklarına dokunulmadı.
 
 - CI job yeniden denemesinde Cloudflare Worker ve staging deploy guard testleri başarılı tamamlandı; ancak aynı sırada dalın yeni commit alması nedeniyle Android build aşamasına geçilmeden job iptal edildi. Son dal HEAD'i için tam CI yeniden tetiklenmelidir.
+
+## 2026-12-19 — Google oturum API birleştirme ve refresh atomikliği incelemesi
+
+- PR #42, staging dalına GitHub tarafından birleştirildi. Merge commit: f0080a8117f391b51b49dbe5e4365722609728c4.
+- Bağımsız kod incelemesinde refresh akışında eski token'ın iptali ile yeni token'ın eklenmesinin ayrı D1 işlemleri olduğu; ikinci işlem veya access-token imzası başarısız olursa kullanıcının oturumsuz kalabileceği belirlendi.
+- Bu hata için fix/atomic-refresh-rotation dalında düzeltme hazırlandı: access token veritabanı değişikliğinden önce imzalanıyor; eski token güncellemesi ve yeni token eklemesi tek D1 batch transaction içinde yürütülüyor.
+- Fake D1 testine işlem hatasında rollback doğrulaması eklendi. PR ve CI sonucu henüz bekleniyor.
+- Bu düzeltme D1 şemasını/migration'ları değiştirmez; Worker deploy edilmedi ve production kaynaklarına dokunulmadı.

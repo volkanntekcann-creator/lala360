@@ -89,7 +89,7 @@ The API Worker exposes Google challenge-based sign-in and refresh endpoints:
 - `POST /v1/auth/refresh`
 - `POST /v1/auth/logout`
 
-The Worker verifies the Google ID token signature against Google's published JWKS, then checks issuer, audience, nonce, expiry and issue time. Login challenges are single-use. Refresh tokens are stored only as SHA-256 hashes, rotated on refresh, and the token family is revoked on detected reuse.
+The Worker verifies the Google ID token signature against Google's published JWKS, then checks issuer, audience, nonce, expiry and issue time. Login challenges are single-use. Refresh tokens are stored only as SHA-256 hashes. Rotation updates the old token and inserts its replacement in one transactional D1 batch, so a failed insert cannot leave the session half-rotated; detected reuse revokes the token family.
 
 Before a staging deployment, replace `REPLACE_WITH_GOOGLE_WEB_CLIENT_ID` in `wrangler.staging.toml` with the OAuth **Web application** client ID from Google Cloud Console. This identifier is public configuration, not a secret. The Android build must use the same Web Client ID through the Gradle property `LALA360_GOOGLE_WEB_CLIENT_ID`. The deployment validator intentionally blocks deployment while the placeholder remains.
 
