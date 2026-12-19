@@ -1,4 +1,5 @@
 import { handleMemoryRequest } from "./memory_api.js";
+import { handleAuthRequest } from "./auth_api.js";
 
 const json = (value, status = 200, extraHeaders = {}) =>
   new Response(JSON.stringify(value), {
@@ -58,6 +59,9 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") {
+      if (url.pathname.startsWith("/v1/auth")) {
+        return new Response(null, { status: 204, headers: corsHeaders });
+      }
       if (url.pathname.startsWith("/v1/memories")) {
         return new Response(null, {
           status: 204,
@@ -71,6 +75,9 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders });
     }
 
+    if (url.pathname === "/v1/auth/challenge" || url.pathname.startsWith("/v1/auth/")) {
+      return handleAuthRequest(request, env, url);
+    }
     if (url.pathname === "/v1/memories" || url.pathname.startsWith("/v1/memories/")) {
       return handleMemoryRequest(request, env, url);
     }
