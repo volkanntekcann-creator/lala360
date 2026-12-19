@@ -62,7 +62,9 @@ try {
       "perfect ranking metric sanity",
       "unknown memory ID rejection",
       "valid update/delete mutation fixture",
-      "deleted-content leakage rejection"
+      "deleted-content leakage rejection",
+      "unknown mutation memory ID rejection",
+      "duplicate mutation memory ID rejection"
     ]
   }, null, 2));
 } finally {
