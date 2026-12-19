@@ -14,6 +14,7 @@ test("staging schema migration preserves rows and installs the authenticated com
   const dropAt = normalized.indexOf("DROP TABLE memories_legacy_v1");
   const indexAt = normalized.indexOf("CREATE INDEX IF NOT EXISTS idx_memories_user_created");
 
+  assert.ok(normalized.includes("DROP INDEX IF EXISTS idx_memories_user_created"), "legacy index must be dropped before table rename");
   assert.ok(renameAt >= 0, "legacy table must be renamed before replacement");
   assert.ok(createAt > renameAt, "new table must be created after preserving the legacy table");
   assert.ok(copyAt > createAt, "all legacy rows must be copied into the new table");
