@@ -6,7 +6,6 @@ import { reconcileExperimentQueue } from "./experiment_queue.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(ROOT, "state");
-const STATE_FILE = path.join(STATE_DIR, "lab-state.json");
 
 function parseArgs(argv) {
   const args = {};
