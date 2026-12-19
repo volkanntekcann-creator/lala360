@@ -151,6 +151,7 @@ class MainActivity : ComponentActivity() {
                                 authSession = session
                                 clientToken = session.accessToken
                                 memoryApiToken = session.accessToken
+                                if (memoryApiUrl.isBlank()) memoryApiUrl = gatewayUrl
                                 authStatus = "Google girişi başarılı. Oturum Android Keystore ile şifrelenerek saklandı."
                             } catch (error: Exception) {
                                 authStatus = "Google giriş başarısız: " + (error.message ?: "Bilinmeyen hata")
@@ -178,13 +179,15 @@ class MainActivity : ComponentActivity() {
                 },
                 onSaveSettings = { url, token, memoryUrl, memoryToken ->
                     gatewayUrl = url.trim().trimEnd('/')
-                    clientToken = token.trim()
+                    val manualClientToken = token.trim().ifBlank { store.getString(CLIENT_TOKEN, "") ?: "" }
+                    val manualMemoryToken = memoryToken.trim().ifBlank { store.getString(MEMORY_API_TOKEN, "") ?: manualClientToken }
+                    clientToken = authSession?.accessToken ?: manualClientToken
                     memoryApiUrl = memoryUrl.trim().trimEnd('/').ifBlank { gatewayUrl }
-                    memoryApiToken = memoryToken.trim().ifBlank { clientToken }
+                    memoryApiToken = authSession?.accessToken ?: manualMemoryToken
                     store.edit().putString(GATEWAY_URL, gatewayUrl)
-                        .putString(CLIENT_TOKEN, clientToken)
+                        .putString(CLIENT_TOKEN, manualClientToken)
                         .putString(MEMORY_API_URL, memoryApiUrl)
-                        .putString(MEMORY_API_TOKEN, memoryApiToken).apply()
+                        .putString(MEMORY_API_TOKEN, manualMemoryToken).apply()
                 },
                 onAdd = { item ->
                     if (memoryApiUrl.isBlank() || memoryApiToken.isBlank()) {
@@ -660,9 +663,9 @@ private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, curr
         OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("JWT oturum belirteci") }, singleLine = true)
         OutlinedTextField(memoryUrl, { memoryUrl = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Kalıcı hafıza API adresi (AI Worker ile aynı)") }, placeholder = { Text("Boş bırakırsan AI sunucusu kullanılır") }, singleLine = true)
         OutlinedTextField(memoryToken, { memoryToken = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Hafıza JWT belirteci (AI belirteciyle aynı)") }, singleLine = true)
-        Button(onClick = { onSave(url, token, memoryUrl, memoryToken); saved = true }, enabled = url.trim().startsWith("https://") && token.isNotBlank() && (memoryUrl.isBlank() || memoryUrl.trim().startsWith("https://")) && (memoryUrl.isBlank() || memoryToken.isNotBlank()), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
+        Button(onClick = { onSave(url, token, memoryUrl, memoryToken); saved = true }, enabled = url.trim().startsWith("https://") && (memoryUrl.isBlank() || memoryUrl.trim().startsWith("https://")) && (memoryUrl.isBlank() || memoryToken.isNotBlank()), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
         if (saved) Text("✓ Bağlantı ayarları kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-        else Text("Aynı Cloudflare Worker adresi ve anahtarı kullanılacaksa hafıza alanlarını boş bırakabilirsin.", style = MaterialTheme.typography.bodySmall)
+        else Text("Google girişi kullanacaksan yalnızca HTTPS sunucu adresini kaydetmen yeterli. Manuel JWT kullanımı için belirteç alanlarını doldur.", style = MaterialTheme.typography.bodySmall)
         Text("Güvenlik: JWT imzası sunucuda doğrulanır; kullanıcı kimliği istemciden alınmaz. Test belirtecini kimseyle paylaşma ve süreli tut.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
     }
 }
