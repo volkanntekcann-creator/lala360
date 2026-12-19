@@ -37,7 +37,7 @@ android {
     }
 
     val googleWebClientId = providers.gradleProperty("GOOGLE_WEB_CLIENT_ID").orElse("").get()
-    defaultConfig.buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\\"$googleWebClientId\\"")
+    defaultConfig.buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
