@@ -273,10 +273,16 @@ private fun loadMessages(store: android.content.SharedPreferences): List<ChatMes
 
 private fun loadMemories(store: android.content.SharedPreferences): List<MemoryItem> = try {
     val a = JSONArray(store.getString(MEMORY, "[]") ?: "[]")
-    (0 until a.length()).map { i ->
+    var assignedLegacyIds = false
+    val restored = (0 until a.length()).map { i ->
         val o = a.getJSONObject(i)
-        MemoryItem(o.optString("title"), o.optString("detail"), o.optString("id").ifBlank { UUID.randomUUID().toString() })
+        val existingId = o.optString("id")
+        if (existingId.isBlank()) assignedLegacyIds = true
+        MemoryItem(o.optString("title"), o.optString("detail"), existingId.ifBlank { UUID.randomUUID().toString() })
     }
+    // Persist generated IDs once so backup/restore identities remain stable across restarts.
+    if (assignedLegacyIds) store.edit().putString(MEMORY, encodeMemories(restored)).commit()
+    restored
 } catch (_: Exception) { emptyList() }
 
 private fun encodeMessages(items: List<ChatMessage>): String {
@@ -595,7 +601,7 @@ private fun MemoryScreen(
             }
         }
         Text(
-            "Gizlilik: Notlar telefonda saklanır; AI yanıtı isterken en fazla 20 not güvenli bağlantı üzerinden sunucuya gönderilir. Uygulama verilerini silersen kayıtlar da silinir.",
+            "Gizlilik: Notlar telefonda saklanır; AI yanıtı isterken en fazla 20 not güvenli bağlantı üzerinden sunucuya gönderilir. Yedek yalnızca hafıza notları ve bekleyen aktarım kuyruğunu içerir; sohbetler, bağlantı adresi ve erişim anahtarları dışarı aktarılmaz.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
