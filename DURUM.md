@@ -87,3 +87,13 @@
 - Notebook henüz PR dalındadır; GitHub Actions doğrulaması ve notebook JSON/Python hücre kontrolleri PR sürecinde yapılacaktır.
 - Colab ücretsiz GPU erişimi garanti edilmez. Ücretli GPU/compute başlatılmadı. Bilge token'ı yalnızca notebook'ta maskeli girişle runtime ortamına verilir; repo secret'ı veya dosyası olarak kaydedilmez.
 - Hiçbir model ağırlığı henüz indirilmedi ve gerçek model benchmark sonucu henüz üretilmedi. Production Worker, D1, Android uygulaması veya canlı veri değişmedi.
+
+
+## 2026-12-19 — Colab laboratuvarı staging'e alındı
+
+- PR #37 kullanıcı onayıyla squash yöntemiyle birleştirildi. Birleştirme commit'i: fe7ccb845a46845e39e829d19bd8890ccd44b6d4.
+- Android Colab notebook'u artık staging dalında kalıcıdır. README'deki Colab açılış bağlantısı staging notebook'una yönlendirildi.
+- PR #37 CI sonuçları: Memory Lab Validation başarılı; Android CI başarılı (Android unit testleri, debug APK derlemesi ve imza doğrulaması); Maintenance Watchdog başarılı.
+- Notebook varsayılan olarak Bilge modelini kapalı tutar; ilk deneme token gerektirmeyen BGE-M3 ve Qwen3-Embedding-0.6B ile yapılabilir. Bilge isteğe bağlıdır ve Hugging Face Read token gerektirir.
+- Laboratuvar kodu/arayüzü ve CI doğrulaması hazırdır. Ancak model ağırlıkları Colab'da henüz indirilmedi, üç model üzerinde gerçek inference/benchmark çalıştırılmadı ve ölçüm sonuçları üretilmedi. Bu nedenle model karşılaştırma aşaması henüz tamamlanmış değildir.
+- Ücretli GPU/compute kullanılmadı. Production Worker, D1, Android uygulaması ve canlı kullanıcı verileri değiştirilmedi.
