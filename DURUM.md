@@ -143,3 +143,19 @@
 - Bu hata için fix/atomic-refresh-rotation dalında düzeltme hazırlandı: access token veritabanı değişikliğinden önce imzalanıyor; eski token güncellemesi ve yeni token eklemesi tek D1 batch transaction içinde yürütülüyor.
 - Fake D1 testine işlem hatasında rollback doğrulaması eklendi. PR ve CI sonucu henüz bekleniyor.
 - Bu düzeltme D1 şemasını/migration'ları değiştirmez; Worker deploy edilmedi ve production kaynaklarına dokunulmadı.
+
+
+## 2026-12-19 — Android Google oturum entegrasyonu (PR hazırlığı)
+
+- `feature/android-google-session` dalında mevcut uygulama akışını koruyarak Android Credential Manager üzerinden Google ID token alma akışı eklendi.
+- Giriş öncesi staging auth API'den tek kullanımlık challenge/nonce alınır; nonce Google ID token isteğine bağlanır ve token `/v1/auth/google` ile backend'e gönderilir.
+- Access ve refresh token'ları Android Keystore'da tutulan AES-256-GCM anahtarıyla şifrelenerek ayrı bir SharedPreferences kasasında saklanır. Mevcut sohbet, hafıza ve manuel bağlantı ayarları silinmedi.
+- Access token süresi dolmadan 60 saniye önce refresh token rotasyonu yapılır; yenilenen oturum güvenli kasaya tekrar yazılır. Çıkışta backend logout çağrısı ve yerel oturum temizliği uygulanır.
+- AI Gateway ve hafıza istekleri mevcut Google oturumunu kullanacak şekilde bağlandı; manuel JWT alanları geriye dönük uyumluluk için korundu.
+- Google OAuth Web Client ID, Gradle `GOOGLE_WEB_CLIENT_ID` özelliği üzerinden derlemeye verilir. Gerçek değer henüz yapılandırılmadığından gerçek Google hesabıyla uçtan uca giriş testi henüz yapılamaz.
+- Access token yenileme güvenlik penceresi için JVM birim testleri eklendi.
+- Oturum, giriş yapılan Worker adresine kriptografik kasada bağlanır; Worker adresi değişirse refresh token yeni adrese gönderilmez. Manuel JWT ayarları da korunur.
+- İlk CI denemesinde yalnızca yeni süre sınırı testinin eşitlik beklentisi hatalıydı; test düzeltildi. Son dal HEAD'i için Android CI başarılı tamamlandı (run: 50529005165).
+- Worker testleri ve staging deploy guard kontrolleri başarılı; Android JVM unit testleri başarılı; debug APK derlendi ve APK imzası doğrulandı.
+- Gerçek Google hesabıyla uçtan uca test için Google Cloud Console'dan alınmış OAuth Web Client ID gereklidir; henüz sağlanmadığı için uygulamadaki Google giriş düğmesi güvenli biçimde devre dışıdır.
+- Worker deploy edilmedi; D1 şeması/migration'ları değiştirilmedi; production ve canlı kullanıcı verilerine dokunulmadı.
