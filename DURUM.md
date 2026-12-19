@@ -26,7 +26,7 @@ Son güncelleme: 19 Aralık 2026
 - PR #13 kullanıcı kimliği ve veri izolasyonu açısından daha doğru temel sunuyor; ancak gerçek kullanıcı auth/refresh, D1 entegrasyonu, production Worker config ve eski `/chat` uyumluluğu çözülmeden üretime hazır değil.
 - PR #10 daha az API kırılımı yaratıyor; ancak statik token ve tek-owner modeli çok kullanıcılı kalıcı ürün mimarisi olamaz.
 - Her iki PR'ın GitHub Actions CI'sı mevcut head commit'lerinde başarılı. PR #10: 4 Python testi + 20 Worker testi + APK build/imza. PR #13: 29 Worker/token issuer testi + staging static guard + APK build/imza. Gerçek D1, canlı staging ve cihaz uçtan uca testleri yapılmadı.
-- Her iki branch main'den geride ve PR metadata'sında `mergeable=false`; güncel main'e karşı yeniden doğrulama gerekiyor.
+- PR #10 main'den 3 commit, PR #13 2 commit geride. GitHub son kontrolde ikisi için de `mergeable=true` gösteriyor; güncel main'e göre son CI/entegrasyon doğrulaması yine gerekli.
 - PR #13 default `wrangler.toml` içindeki D1 database_id placeholder; eski APK'nın kullandığı `/chat` endpoint'i yeni Worker kodunda kaldırılmış.
 - Bu PR'lardan hiçbiri merge edilmedi; DB şeması uygulanmadı ve staging/production dağıtımı yapılmadı.
 
@@ -40,7 +40,7 @@ Son güncelleme: 19 Aralık 2026
 ## Açık riskler / bilinmeyenler
 - PR #10: PostgreSQL hosting/DB, TLS, yedekleme-restore, token rotation ve kurulu APK sertifika eşleşmesi doğrulanmadı.
 - PR #13: gerçek D1 kaynağı, migration, token issuer, Cloudflare Access, rate limit, token yenileme ve gerçek iki kullanıcı izolasyonu doğrulanmadı.
-- Her iki PR'da Android cihaz üzerinde ağ kesintisi, uygulama yeniden başlatma ve veri aktarımı testleri yok.
+- Her iki PR'da Android cihaz üzerinde ağ kesintisi, uygulama yeniden başlatma ve veri aktarımı testleri yok. Ayrıca hafıza ekleme formu, API hatasında da anında temizlendiği için girilen not kaybolabiliyor.
 - PR #13'te 100 kayıt API liste sınırı ve 20 not sohbet bağlamı sınırı var.
 - İki PR da elle eklenen notların CRUD/storage katmanıdır; otomatik hafıza çıkarımı veya sunucu tarafı anlamsal retrieval sağlamaz.
 - Maliyet, gerçek kullanım hacmi ve servis planları belirlenmeden kesin hesaplanamaz.
