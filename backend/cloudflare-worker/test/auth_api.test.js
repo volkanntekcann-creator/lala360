@@ -132,7 +132,7 @@ test("Google challenge sign-in returns Lala360 access and refresh tokens", async
   const session = await loginResponse.json();
   assert.equal(session.expires_in, 600);
   assert.equal(session.refresh_expires_in, 30 * 24 * 60 * 60);
-  assert.equal(session.user_id, "google:google-user-123");
+  assert.match(session.user_id, /^google:[A-Za-z0-9_-]{43}$/);
   assert.equal(session.access_token.split(".").length, 3);
   assert.equal(db.tokens.size, 1);
   assert.notEqual([...db.tokens.keys()][0], session.refresh_token);
