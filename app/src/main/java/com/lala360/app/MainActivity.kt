@@ -72,6 +72,16 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "Kayıtlı bağlantı anahtarı açılamadı. Ayarlardan yeniden girmen gerekiyor.", Toast.LENGTH_LONG).show()
             ""
         }
+        val sessionVault = SessionTokenVault(
+            SharedPreferencesSessionTokenStore(store),
+            AndroidKeystoreTokenCipher("lala360_session_tokens_v1")
+        )
+        val initialSession = try {
+            sessionVault.load()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Lala360 oturumu güvenli depodan okunamadı. Yeniden giriş yapman gerekiyor.", Toast.LENGTH_LONG).show()
+            null
+        }
         setContent {
             var messages by remember {
                 mutableStateOf<List<ChatMessage>>(
@@ -91,9 +101,11 @@ class MainActivity : ComponentActivity() {
             }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
             var clientToken by remember { mutableStateOf(initialClientToken) }
+            var session by remember { mutableStateOf(initialSession) }
+            var isSigningIn by remember { mutableStateOf(false) }
             var isSending by remember { mutableStateOf(false) }
             LalaApp(
-                messages, memories, pendingMemories, gatewayUrl, clientToken, isSending,
+                messages, memories, pendingMemories, gatewayUrl, clientToken, session?.userId, isSigningIn, isSending,
                 onSend = { text, fromVoice ->
                     val withUserMessage = messages + ChatMessage(text, true)
                     messages = withUserMessage
@@ -117,6 +129,45 @@ class MainActivity : ComponentActivity() {
                 },
                 onSpeak = { text ->
                     speechOutput?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lala-reply")
+                },
+                onGoogleSignIn = {
+                    if (gatewayUrl.isBlank()) {
+                        Toast.makeText(this@MainActivity, "Önce sunucu adresini kaydet.", Toast.LENGTH_LONG).show()
+                    } else {
+                        lifecycleScope.launch {
+                            isSigningIn = true
+                            try {
+                                val newSession = GoogleSessionClient(
+                                    this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID
+                                ).signIn()
+                                val saved = withContext(Dispatchers.IO) { sessionVault.save(newSession) }
+                                if (!saved) throw IllegalStateException("Oturum telefona güvenli kaydedilemedi.")
+                                session = newSession
+                                Toast.makeText(this@MainActivity, "Lala360 hesabınla giriş yaptın.", Toast.LENGTH_LONG).show()
+                            } catch (error: Exception) {
+                                val reason = error.message ?: "Bilinmeyen hata"
+                                Toast.makeText(this@MainActivity, "Google girişi tamamlanamadı: " + reason, Toast.LENGTH_LONG).show()
+                            } finally {
+                                isSigningIn = false
+                            }
+                        }
+                    }
+                },
+                onSignOut = {
+                    val activeSession = session
+                    lifecycleScope.launch {
+                        if (activeSession != null && gatewayUrl.isNotBlank()) {
+                            try {
+                                GoogleSessionClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                    .logout(activeSession.refreshToken)
+                            } catch (_: Exception) {
+                                Toast.makeText(this@MainActivity, "Sunucu oturumu iptal edilemedi; telefondaki oturum temizleniyor.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        val cleared = withContext(Dispatchers.IO) { sessionVault.clear() }
+                        if (cleared) session = null
+                        else Toast.makeText(this@MainActivity, "Oturum telefondan silinemedi.", Toast.LENGTH_LONG).show()
+                    }
                 },
                 onSaveSettings = { url, token ->
                     val normalizedUrl = url.trim().trimEnd('/')
