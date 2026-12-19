@@ -71,7 +71,7 @@ Son güncelleme: 19 Aralık 2026 — PR #17 merged; D1 planı onaylandı
 - Her PR, staging ve APK için geri alma planı ve mevcut telefondaki yerel hafızanın kayıpsız taşınma testi zorunludur.
 
 ## Güncel sıradaki görev
-1. PR #18 dokümantasyon değişikliklerini güncel main ile çatışmasız hale getirip CI/mergeability kontrolü yapmak.
+1. PR #18'in son dokümantasyon commit'inde CI ve mergeability kanıtını kontrol etmek; dosya listesini kullanıcıya sunmak ve dokümantasyon yetkisi kapsamında birleştirmek.
 2. PR #18 merge edildikten sonra `feature/d1-persistent-memory` dalını güncel main üzerinden oluşturmak.
 3. PR #13'ten doğrulanmış D1 bileşenlerini salt kod incelemesiyle seçmek; test issuer'ı hariç tutmak. Şema/staging/deploy yok.
 4. PR-A'yı tek başına geliştirmek, test etmek ve açmak; review/integration sonrası PR-B, ardından PR-D ve PR-E.
