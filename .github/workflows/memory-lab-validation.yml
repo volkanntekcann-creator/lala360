@@ -35,6 +35,7 @@ jobs:
           node --check backend/memory-lab/evaluate.mjs
           node --check backend/memory-lab/evaluate_mutations.mjs
           node --check backend/memory-lab/validate_dataset.mjs
+          node --check backend/memory-lab/run_lab.mjs
       - name: Validate benchmark dataset
         run: node backend/memory-lab/validate_dataset.mjs
       - name: Run evaluator regression tests
