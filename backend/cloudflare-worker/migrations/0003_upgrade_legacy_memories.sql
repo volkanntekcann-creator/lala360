@@ -2,6 +2,10 @@
 -- Preserve every existing row while changing the primary key from id to (user_id, id).
 -- Safe for the currently verified empty staging table; also copies compatible rows if present.
 
+-- The legacy table may already own this index name after the table rename.
+-- Drop it first so the replacement table can recreate the index reliably.
+DROP INDEX IF EXISTS idx_memories_user_created;
+
 ALTER TABLE memories RENAME TO memories_legacy_v1;
 
 CREATE TABLE memories (
