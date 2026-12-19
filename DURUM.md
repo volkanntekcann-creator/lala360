@@ -185,3 +185,5 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - Silme tombstone/uzlaştırma bu PR kapsamına alınmadı; bu nedenle mevcut yerel silme işlemi daha önce sunucuya aktarılmış bir kaydı uzaktan silmez. Bu davranış ayrı bir tasarım kararı gerektirir.
 - Gerçek Google hesabı, canlı D1, Cloudflare secret'ları, staging ve cihaz testi yapılmadı. Migration uygulanmadı, kaynak/secret/deployment oluşturulmadı ve telefondaki kurulum değiştirilmedi.
 - CI/APK doğrulaması PR açıldıktan sonra yapılacak; sonuç burada güncellenecek.
+
+- İlk tam CI doğrulaması, head `29ba461cdd45c10f3d76a20411a101cb93cf4e72` üzerinde GitHub Actions run #371 (ID `50481659128`) ile tamamlandı: Worker testleri başarılı, Android unit testleri başarılı, debug APK derlemesi başarılı, APK imza doğrulaması başarılı ve artifact yüklemesi başarılı. Bu sonuç PR açılmadan önce alınmıştır.
