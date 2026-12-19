@@ -1,0 +1,7 @@
+{
+  "name": "lala360-staging-token-issuer",
+  "private": true,
+  "scripts": {
+    "deploy:staging": "node ../scripts/validate-staging-config.mjs --for-deploy && npx wrangler deploy --config wrangler.staging.toml"
+  }
+}

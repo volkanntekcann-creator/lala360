@@ -1,38 +1,80 @@
-# Lala360 AI Gateway
+# Lala360 AI Gateway + Persistent Memory
 
-This Cloudflare Worker is the server-side gateway for the Lala360 Android MVP. It uses the Cloudflare Workers AI binding; it does not call the OpenAI API.
+Cloudflare Worker provides the Lala360 AI gateway and a D1-backed memory API. The PR branch implements a versioned API with server-verified JWT identity. This configuration is for controlled testing only and has not been deployed.
 
-## Required binding and secret
+## Resource separation
 
-- Workers AI binding: `AI` (configured in `wrangler.toml`).
-- Worker variable: `AI_MODEL` (defaults to `@cf/meta/llama-3.1-8b-instruct-fp8-fast`).
-- Secret: `LALA_CLIENT_TOKEN`, a random private-test bearer token.
+| Component | Working directory | Wrangler config | Worker name |
+|---|---|---|---|
+| Existing/production API config | `backend/cloudflare-worker` | `wrangler.toml` | `lala360` |
+| Staging API | `backend/cloudflare-worker` | `wrangler.staging.toml` | `lala360-staging` |
+| Staging token issuer | `backend/cloudflare-worker/token-issuer` | `wrangler.staging.toml` | `lala360-staging-token-issuer` |
 
-Never commit secrets to Git or send them in chat. The Android MVP currently stores the bearer token in app-local preferences. A token distributed in an APK can be extracted; this is suitable only for a controlled private test, not a public multi-user release.
+The token issuer intentionally has no default `wrangler.toml`. Its only checked-in Wrangler config is the staging-specific file. Always run commands from the component's working directory and pass its config explicitly. Never use a bare `wrangler deploy`, `wrangler dev`, or `wrangler preview` as a staging command: Wrangler may select a default config or a different execution mode. In particular, `wrangler preview` is not the staging deployment command.
 
-## Deploy
+## Staging deployment guardrails
 
-From this directory, deploy with:
+The staging API config binds only to the D1 database named `lala360-memory-staging`. Its `database_id` is intentionally a placeholder until a separate staging D1 database is provisioned. Static CI validation allows that exact placeholder; deployment validation rejects it and requires a 32-character hexadecimal Cloudflare D1 ID.
 
-```sh
-npx wrangler deploy --config wrangler.toml
-npx wrangler secret put LALA_CLIENT_TOKEN --config wrangler.toml
+Run the following only after the separate staging resources have been explicitly approved and provisioned:
+
+```bash
+cd backend/cloudflare-worker
+npm run validate:staging:static
+npm run validate:staging:deploy
+npm run deploy:staging
+npm run deploy:staging:issuer
 ```
 
-Verify `GET /health`, then test `POST /chat` with a valid bearer token. The public health route does not prove that the AI binding or secret is configured; a successful authenticated chat request is required for end-to-end verification.
+The deployment scripts always pass the component-specific `--config` path. The API script selects only `wrangler.staging.toml`; the issuer script runs from `token-issuer/` and selects that directory's own `wrangler.staging.toml`. Both scripts first validate the API and issuer names, entrypoints, D1 identity, and rate-limit binding. The issuer configuration is checked to ensure it does not bind the API D1 database.
 
-## Request
+The static check is safe for CI and does not contact Cloudflare. The deploy check is a local preflight only; it does not create resources, configure secrets, deploy, or guarantee that Cloudflare account resources/secrets exist. Do not run deployment scripts until there is a separate explicit approval for Cloudflare-side changes.
 
-```http
-POST /chat
-Authorization: Bearer <LALA_CLIENT_TOKEN>
-Content-Type: application/json
-```
+## Cloudflare resources and secrets
 
-```json
-{"message":"Merhaba Lala","history":[{"role":"user","content":"Önceki soru"},{"role":"assistant","content":"Önceki yanıt"}]}
-```
+- Staging API: Workers AI binding `AI`; D1 binding `DB` to `lala360-memory-staging`.
+- Staging API variables: `AI_MODEL`, `LALA_SESSION_ISSUER`, and `LALA_SESSION_AUDIENCE`.
+- Staging API secret: `LALA_SESSION_SECRET` (at least 32 characters; never commit it).
+- Staging issuer: separate Worker, separate rate-limit binding, no D1 binding.
+- Staging issuer secrets: `ADMIN_TOKEN` and the same `LALA_SESSION_SECRET` used by the staging API.
+- Both Workers must use `iss=lala360` and `aud=lala360-api`.
 
-Response: `{"reply":"..."}`.
+Provisioning D1, applying migrations, creating Workers, setting secrets, configuring Cloudflare Access, and deploying are separate operations. None are performed by CI or by these validation scripts. The current production Cloudflare service and its settings are outside this PR's deployment workflow.
 
-The Worker accepts only user/assistant history entries, limits history to the latest 12 messages, validates request sizes, and does not expose provider error details to the client. The current token gate is not user authentication. Before public release, add per-user authentication, rate limiting/quotas, abuse monitoring, and a privacy policy.
+## API v1
+
+Every endpoint requires `Authorization: Bearer <JWT>`. The Worker verifies an HS256 signature and the `sub`, `iat`, `exp`, `iss`, and `aud` claims. Tokens must expire within 24 hours. The JWT signing secret is stored only as a Worker secret.
+
+The verified JWT `sub` is the only source of the D1 `user_id`. Client-supplied `user_id` values in JSON, query parameters, or headers are never used for ownership or authorization.
+
+Endpoints:
+
+- `POST /v1/chat`
+- `GET /v1/memories`
+- `POST /v1/memories` with JSON `{"content":"...","type":"manual"}`
+- `PUT /v1/memories/{id}` with JSON `{"content":"...","type":"manual"}`
+- `DELETE /v1/memories/{id}`
+
+Successful responses use `{"data":...,"request_id":"..." }`; errors use `{"error":{"code":"...","message":"...","request_id":"..."}}`.
+
+The Android PR test client stores the JWT session token in its local app preferences and calls the versioned endpoints. Do not distribute this test build publicly. A production release requires a trusted authentication/token-issuance service, rate limits and quotas, abuse monitoring, secure token storage/refresh, and a privacy policy. This PR implements token verification, not a public login or token-issuance service.
+
+D1 is never exposed directly to the Android client. All D1 queries are scoped to the verified subject.
+
+## Staging JWT issuer
+
+The separate token-issuer Worker is under `token-issuer/`. Its staging config is `token-issuer/wrangler.staging.toml`; the API verifier config is `wrangler.staging.toml`.
+
+- Endpoint: `POST /issue`
+- Allowed subjects: exactly `user-a` and `user-b`; the JSON request body is the only accepted identity source.
+- Default token lifetime: 900 seconds. Optional `ttlSeconds` must be a positive safe integer no greater than 86400.
+- Required controls: server-side `ADMIN_TOKEN`, server-side `LALA_SESSION_SECRET`, and an IP-keyed Cloudflare rate-limit binding (10 requests per 60 seconds). Missing rate limiting fails closed.
+- The issuer has no CORS allowance and accepts no query-string subject.
+
+Apply a Cloudflare Access policy in front of the issuer hostname as an additional administrative boundary. The issuer returns only a signed session token and its metadata; it never returns the HMAC secret. Neither secret belongs in Android, source control, build logs, or client-side configuration.
+
+Cloudflare's Worker Rate Limiting binding is approximate and per-location, not a strict global quota. Keep the high-entropy `ADMIN_TOKEN` and Cloudflare Access policy as primary access controls; do not treat rate limiting as a substitute for authentication.
+
+## Verification status
+
+Node unit tests and static configuration checks run in CI. They do not constitute live token issuance, Cloudflare rate-limit, D1 CRUD/persistence, or Android end-to-end verification. The staging Worker services and D1 resource have not been provisioned or deployed.

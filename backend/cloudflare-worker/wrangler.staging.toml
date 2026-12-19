@@ -1,0 +1,17 @@
+name = "lala360-staging"
+main = "src/index.js"
+compatibility_date = "2026-12-14"
+
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lala360-memory-staging"
+database_id = "26305032-dcaf-45d0-9039-fab9081d4d72"
+migrations_dir = "migrations"
+
+[vars]
+AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
+LALA_SESSION_ISSUER = "lala360"
+LALA_SESSION_AUDIENCE = "lala360-api"
