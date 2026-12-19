@@ -454,14 +454,11 @@ private fun MemoryScreen(
                     enabled = title.isNotBlank() && detail.isNotBlank(),
                     onClick = {
                         val saved = onAdd(MemoryItem(title.trim(), detail.trim()))
-                        if (saved) {
-                            title = ""
-                            detail = ""
-                            saveError = false
-                            dialog = false
-                        } else {
-                            saveError = true
-                        }
+                        val draftResult = applyMemoryDraftSaveResult(title, detail, saved)
+                        title = draftResult.title
+                        detail = draftResult.detail
+                        saveError = draftResult.showError
+                        if (saved) dialog = false
                     }
                 ) { Text("Kaydet") }
             },
