@@ -356,12 +356,11 @@ Aşağıdaki sıra, her PR'ın tek küçük ve gözden geçirilebilir kapsamda t
 | 2 | PR-B: UUID + idempotent create/migration | PR-A | Orta-yüksek; duplicate/loss | Tekrarlı POST, response loss, crash/retry, gerçek DB testleri |
 | 3 | PR-D: Android Keystore token storage | PR-A/PR-B sırası sonrası | Orta | Plaintext scan, upgrade migration, API 26+ cihaz testi |
 | 4 | PR-E: Google login + refresh lifecycle | PR-D ve auth kararı | Yüksek; auth/session schema | Google token verification, rotation/replay/revoke, A/B isolation |
-| 5 | PR-F: server-side encryption + audio retention | Separate decision | High | Ciphertext, key rotation, log/backup scan |
-| 6 | PR-F: server-side encryption + audio retention | Şifreleme tehdit modeli ve key provider kararı | Yüksek; key loss/restore | Ciphertext, key rotation, log/backup scan |
-| 7 | PR-G: export/delete/audit | Veri yaşam döngüsü ve retention kararı | Yüksek; silme geri döndürülemez | Export completeness, delete cascade, access audit |
-| 8 | API legacy compatibility + package/signing release gate | Seçilen backend; PR #13 için zorunlu | Çok yüksek; eski uygulamayı bozma | Legacy /chat contract, installed APK update, cert digest |
-| 9 | Staging integration & migration proof | Önceki PR'lar; açık staging onayı | Çok yüksek; gerçek veri/ortam | Gerçek D1 veya PostgreSQL, migration, A/B isolation, preview + CI |
-| 10 | Production release | Tüm kapılar + ayrı kullanıcı onayı | Çok yüksek | Rollback/backup, APK update, monitoring, explicit release approval |
+| 5 | PR-F: server-side encryption + audio retention | Şifreleme tehdit modeli ve key provider kararı | Yüksek; key loss/restore | Ciphertext, key rotation, log/backup scan |
+| 6 | PR-G: export/delete/audit | Veri yaşam döngüsü ve retention kararı | Yüksek; silme geri döndürülemez | Export completeness, delete cascade, access audit |
+| 7 | API legacy compatibility + package/signing release gate | Seçilen backend; PR #13 için zorunlu | Çok yüksek; eski uygulamayı bozma | Legacy /chat contract, installed APK update, cert digest |
+| 8 | Staging integration & migration proof | Önceki PR'lar; açık staging onayı | Çok yüksek; gerçek veri/ortam | Gerçek D1, migration, A/B isolation, preview + CI |
+| 9 | Production release | Tüm kapılar + ayrı kullanıcı onayı | Çok yüksek | Rollback/backup, APK update, monitoring, explicit release approval |
 
 **PR kapsam kuralı:** PR-A, PR-B, PR-D ve PR-E ayrı PR'lardır ve sırayla açılır. Önceki PR entegrasyon dalına alınmadan sonraki başlatılmaz. PR-C kapsam dışıdır. PR #13 main'e merge edilmez; yalnızca doğrulanmış bileşenleri yeni dala aktarılır.
 
