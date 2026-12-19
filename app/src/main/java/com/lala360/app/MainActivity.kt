@@ -425,7 +425,8 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
 @Composable
 private fun MemoryScreen(
     memories: List<MemoryItem>,
-    onAdd: (MemoryItem) -> Unit,
+    pendingMemoryIds: Set<String>,
+    onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit
 ) {
     var dialog by remember { mutableStateOf(false) }
@@ -439,7 +440,7 @@ private fun MemoryScreen(
             title = { Text("Hafızaya not ekle") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    OutlinedTextField(title, { title = it }, label = { Text("Başlık") }, singleLine = true)
+                    OutlinedTextField(title, { title = it; saveError = false }, label = { Text("Başlık") }, singleLine = true)
                     OutlinedTextField(detail, { detail = it; saveError = false }, label = { Text("Ayrıntı") }, minLines = 3)
                     if (saveError) Text(
                         "Bekleyen hafıza kuyruğu dolu (en fazla 500 kayıt) veya kayıt telefona yazılamadı. Notun silinmedi; alanları temizlemeden yer açıp tekrar dene.",
