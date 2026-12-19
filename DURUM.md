@@ -1,6 +1,6 @@
 # LALA360 DURUM RAPORU
 
-Son güncelleme: 19 Aralık 2026 — PR #19 ve PR #20 squash-merge edildi; PR-F yerel yedekleme/geri yükleme geliştirmesinde
+Son güncelleme: 19 Aralık 2026 — PR #19 ve PR #20 squash-merge edildi; PR-F, PR #21 olarak incelemede
 
 ## Proje durumu
 - Android uygulamasının mevcut çalışan sürümü korunacak; hiçbir görev mevcut uygulamayı silme, sıfırlama veya yeniden kurma gerektirmeyecek.
@@ -21,6 +21,7 @@ Son güncelleme: 19 Aralık 2026 — PR #19 ve PR #20 squash-merge edildi; PR-F 
 - **PR #13 – Cloudflare D1 persistent memory:** Açık taslak. D1 tabanlı alternatif kalıcı hafıza uygulamasını içeriyor; staging altyapısı ve uçtan uca doğrulama gerektiriyor.
 - **PR #14 – Turkish memory benchmark and evaluator regression coverage:** Açık taslak. Türkçe hafıza benchmark'ı ve regresyon testleri; son commit için CI sonucu ayrıca doğrulanmalı.
 - **PR #15 – Scheduled Lala360 maintenance watchdog:** Açık taslak. Salt okunur zamanlanmış kalite kontrolü; merge edilmedi ve dağıtım yapmıyor.
+- **PR #21 – Local memory JSON backup and safe restore:** Açık; CI doğrulaması başarılı. Kullanıcı onayı olmadan birleştirilmeyecek.
 - `feature/persistent-memory-backend` dalı mevcut.
 
 ## Yeni teknik plan (19 Aralık 2026)
@@ -64,9 +65,9 @@ Son güncelleme: 19 Aralık 2026 — PR #19 ve PR #20 squash-merge edildi; PR-F 
 - Mimari: Cloudflare Worker + D1. PR #10 (FastAPI/PostgreSQL) reddedildi; PR #13 main'e merge edilmeyecek, yalnız doğrulanmış bileşenleri aktarılacak.
 - PR #17 birleştirildi: `04c9838dd99190280247a31a1a52b90f67a41327`.
 - PR #18 bu kararı ve yürütme kapılarını belgeleyen dokümantasyon PR'ıdır.
-- Kod dalı: `feature/d1-persistent-memory`, güncel main tabanlı. PR-A, PR-B1, PR-D, PR-E ve PR-B2 ayrı ve sıralı; bir önceki incelenip entegrasyon dalına alınmadan sonraki açılmaz.
+- Kod dalı: `feature/d1-persistent-memory`, güncel main tabanlı. PR-A, PR-B1, PR-F, PR-D, PR-E ve PR-B2 ayrı ve sıralı; bir önceki incelenip entegrasyon dalına alınmadan sonraki açılmaz.
 - PR-E: ilk sürümde yalnız Google Credential Manager; backend ID token doğrulaması yapar. `user-a/user-b` test issuer üretim koduna taşınmaz. Firebase/e-posta girişi sonraki aşamadır.
-- PR-C kapsam dışı. Per-user ayrı encryption key ertelendi. İlk sürüm öncesi PR-A/B1/D/E/B2 + backup/restore provası + yerel hafıza taşıma testi gerekir. Genel yayın öncesi PR-G + KVKK metinleri gerekir.
+- PR-C kapsam dışı. Per-user ayrı encryption key ertelendi. İlk sürüm öncesi PR-A/B1/F/D/E/B2 + backup/restore provası + yerel hafıza taşıma testi gerekir. Genel yayın öncesi PR-G + KVKK metinleri gerekir.
 - Üretim Worker'ına dokunulmaz; yeni sürüm ayrı staging Worker'da çalışır. Staging kaynağı, migration, dağıtım ve her şema değişikliği için ayrı açık onay gerekir.
 - APK imzası debug/release olarak kanıtlanacak. Sabit release keystore önerisi ve iki konumlu şifreli yedekleme planı hazırlanacak; kullanıcı onayı olmadan anahtar üretilmeyecek.
 - Her PR, staging ve APK için geri alma planı ve mevcut telefondaki yerel hafızanın kayıpsız taşınma testi zorunludur.
@@ -77,7 +78,7 @@ Son güncelleme: 19 Aralık 2026 — PR #19 ve PR #20 squash-merge edildi; PR-F 
 3. PR #13 denetiminde D1 CRUD kodu ve kullanıcı-scope sorguları bulundu; ancak migration şema değişikliğidir ve ayrı onay olmadan aktarılmayacak.
 4. PR #13'ün API'si legacy `/chat` sözleşmesini kaldırıyor, Android test APK'sı `com.lala360.app.installtest` paketini kullanıyor ve create endpoint'i istemci UUID'sini kabul etmeyip sunucuda yeni UUID üretiyor. Bu nedenle PR #13 doğrudan taşınmayacak.
 5. Test issuer üretim koduna taşınmayacak. Staging/production kaynakları, migration ve dağıtım yapılmadı.
-6. PR-A (#19) squash-merge edildi; sonraki iş PR-B1'dir. B1, `feature/d1-persistent-memory` hedefine ayrı PR olarak sunulacak.
+6. PR-A (#19) ve PR-B1 (#20) squash-merge edildi. PR-F, PR #21 olarak `feature/d1-persistent-memory` hedefine açıldı; birleştirme kullanıcı onayı bekliyor.
 
 
 ## PR-A doğrulama güncellemesi (19 Aralık 2026)
