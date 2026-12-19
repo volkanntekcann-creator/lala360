@@ -31,9 +31,16 @@ let jwksExpiresAt = 0;
 
 async function getGoogleJwks() {
   if (jwksCache && Date.now() < jwksExpiresAt) return jwksCache;
-  const response = await fetch(GOOGLE_JWKS_URL, { headers: { Accept: "application/json" } });
-  if (!response.ok) throw new GoogleKeyUnavailable("Google signing keys unavailable");
-  const data = await response.json();
+  let response;
+  let data;
+  try {
+    response = await fetch(GOOGLE_JWKS_URL, { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new GoogleKeyUnavailable("Google signing keys unavailable");
+    data = await response.json();
+  } catch (error) {
+    if (error instanceof GoogleKeyUnavailable) throw error;
+    throw new GoogleKeyUnavailable("Google signing keys unavailable");
+  }
   if (!Array.isArray(data.keys)) throw new GoogleKeyUnavailable("Invalid Google signing keys");
   jwksCache = data.keys;
   const cacheControl = response.headers.get("cache-control") || "";
@@ -70,10 +77,12 @@ export async function verifyGoogleIdToken(idToken, expectedClientId, expectedNon
     ? claims.aud.includes(expectedClientId) && (claims.aud.length === 1 || claims.azp === expectedClientId)
     : claims.aud === expectedClientId;
   if (!valid || !issuerValid || !audienceValid ||
+      (claims.azp !== undefined && claims.azp !== expectedClientId) ||
       typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 255 ||
       typeof claims.exp !== "number" || claims.exp <= now ||
       typeof claims.iat !== "number" || claims.iat > now + 60 ||
       claims.exp - claims.iat > 3600 ||
+      (claims.nbf !== undefined && (typeof claims.nbf !== "number" || claims.nbf > now)) ||
       typeof claims.nonce !== "string" || claims.nonce !== expectedNonce) {
     throw new Error("Google identity token validation failed");
   }
