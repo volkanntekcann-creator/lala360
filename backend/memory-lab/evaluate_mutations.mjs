@@ -22,6 +22,10 @@ if (missing.length || unknown.length) {
 }
 
 const knownMemoryIds = new Set(dataset.memory_facts.map(fact => fact.id));
+for (const scenario of scenarios) {
+  if (scenario.before?.id) knownMemoryIds.add(scenario.before.id);
+  if (scenario.after?.id) knownMemoryIds.add(scenario.after.id);
+}
 const cases = scenarios.map(scenario => {
   const observed = results[scenario.id];
   if (!observed || !Array.isArray(observed.retrieved_memory_ids) || typeof observed.answer !== "string") {
