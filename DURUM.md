@@ -135,4 +135,6 @@ Son güncelleme: 19 Aralık 2026 — PR #19 ve PR #20 squash-merge edildi; PR-F 
 - İçe aktarma mevcut kayıtları silmez/değiştirmez: yeni UUID eklenir, aynı UUID ve aynı içerik tekrar sayılır, aynı UUID farklı içerik çakışma olarak raporlanır ve yerel kayıt korunur. Outbox 500 kayıt sınırını aşamaz.
 - Hafıza ve outbox tek SharedPreferences `commit()` işlemiyle yazılır; yazma başarısızsa Compose durumu değiştirilmez.
 - Otomatik yedekleme, bulut senkronizasyonu, sohbet geçmişi yedeği veya silinen kayıtları uzlaştırma bu PR'ın kapsamında değildir.
-- PR açılmadan önce Android unit testleri, Worker testleri ve debug APK derlemesi/İmza doğrulaması CI üzerinden çalıştırılacaktır.
+- **PR #21 açık:** https://github.com/volkanntekcann-creator/lala360/pull/21 — `feature/f-memory-backup-restore` → `feature/d1-persistent-memory`. Kullanıcı onayı olmadan birleştirilmeyecek.
+- CI run #311 başarılı: Worker testleri 29/29; Android unit test görevi başarılı; debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi başarılı.
+- Gerçek cihazda dosya seçici/Compose etkileşim testi henüz yapılmadı; PR sonrasında ayrıca doğrulanmalı.
