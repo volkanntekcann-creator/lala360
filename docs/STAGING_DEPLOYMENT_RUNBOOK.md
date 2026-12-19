@@ -55,10 +55,9 @@ Run these only while authenticated to the intended Cloudflare account and after 
 
 1. Create the isolated D1 database: `npx wrangler d1 create lala360-staging`.
 2. Add the returned database ID to the `env.staging` configuration above and review the diff.
-3. Set the four Worker secrets in the staging environment:
+3. Set the two Worker secrets in the staging environment:
    - `npx wrangler secret put LALA_CLIENT_TOKEN --env staging`
    - `npx wrangler secret put LALA_SESSION_SECRET --env staging`
-   - `npx wrangler secret put GOOGLE_WEB_CLIENT_ID --env staging` only if it is not supplied as a non-secret staging variable; choose one source, not two.
 4. Confirm the Google Web OAuth client ID is the staging client ID and its authorized Android package/signing certificate match the staging test build.
 5. Apply the two forward migrations to staging only:
    - `npx wrangler d1 migrations apply lala360-staging --remote --env staging`
@@ -67,7 +66,7 @@ Run these only while authenticated to the intended Cloudflare account and after 
 8. Verify `GET /health`, auth challenge, Google login, refresh rotation/replay protection, and per-user memory CRUD using staging-only test identities.
 9. Verify Android sign-in and memory sync against the staging Worker. Do not point the installed production app at staging.
 
-The session secret must be a newly generated, high-entropy staging-only value of at least 32 characters. The legacy client token must also be staging-only. Never paste either value into chat, source files, issue comments, or logs.
+`GOOGLE_WEB_CLIENT_ID`, `LALA_SESSION_ISSUER`, and `LALA_SESSION_AUDIENCE` are non-secret staging variables. The session signing secret must be a newly generated, high-entropy staging-only value of at least 32 characters. The legacy client token must also be staging-only. Never paste either value into chat, source files, issue comments, or logs.
 
 ## Android OAuth and build configuration
 
