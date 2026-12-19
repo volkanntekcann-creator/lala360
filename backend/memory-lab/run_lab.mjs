@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(ROOT, "state");
@@ -129,13 +129,15 @@ export async function runCycle(options = {}) {
   return state;
 }
 
-const args = parseArgs(process.argv.slice(2));
-if (args.help) {
-  console.log("Usage: node run_lab.mjs [--retrieval-results FILE] [--mutation-results FILE]");
-} else {
-  const state = await runCycle({
-    retrievalResults: args["retrieval-results"],
-    mutationResults: args["mutation-results"]
-  });
-  console.log(JSON.stringify(state, null, 2));
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.help) {
+    console.log("Usage: node run_lab.mjs [--retrieval-results FILE] [--mutation-results FILE]");
+  } else {
+    const state = await runCycle({
+      retrievalResults: args["retrieval-results"],
+      mutationResults: args["mutation-results"]
+    });
+    console.log(JSON.stringify(state, null, 2));
+  }
 }
