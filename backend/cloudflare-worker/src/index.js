@@ -1,3 +1,5 @@
+import { handleMemoryRequest } from "./memory_api.js";
+
 const json = (value, status = 200, extraHeaders = {}) =>
   new Response(JSON.stringify(value), {
     status,
@@ -54,11 +56,24 @@ Temel amacın kullanıcının hayatını kolaylaştırmak: dikkatle dinle, doğr
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
     if (request.method === "OPTIONS") {
+      if (url.pathname.startsWith("/v1/memories")) {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, Authorization",
+            "Access-Control-Max-Age": "86400"
+          }
+        });
+      }
       return new Response(null, { status: 204, headers: corsHeaders });
     }
 
-    const url = new URL(request.url);
+    if (url.pathname === "/v1/memories" || url.pathname.startsWith("/v1/memories/")) {
+      return handleMemoryRequest(request, env, url);
+    }
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ ok: true, service: "lala360-ai-gateway" });
     }
