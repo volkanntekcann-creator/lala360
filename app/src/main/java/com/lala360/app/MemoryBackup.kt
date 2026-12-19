@@ -24,10 +24,11 @@ internal object MemoryBackup {
     const val FORMAT = "lala360-memory-backup"
     const val SCHEMA_VERSION = 1
     const val MAX_FILE_BYTES = 5 * 1024 * 1024
-    private const val MAX_MEMORY_RECORDS = 10_000
+    const val MAX_MEMORY_RECORDS = 10_000
     private const val MAX_FIELD_CHARS = 10_000
 
     fun encode(memories: List<MemoryItem>, pending: List<PendingMemory>, exportedAtEpochMs: Long = System.currentTimeMillis()): String {
+        require(memories.size <= MAX_MEMORY_RECORDS) { "Yedekte en fazla 10.000 hafıza kaydı bulunabilir." }
         val memoryArray = JSONArray()
         memories.forEach { item ->
             memoryArray.put(JSONObject()
@@ -117,6 +118,9 @@ internal object MemoryBackup {
             }
         }
 
+        require(localMemories.size + additions.size <= MAX_MEMORY_RECORDS) {
+            "Geri yükleme 10.000 hafıza kaydı sınırını aşacağı için uygulanmadı."
+        }
         val mergedMemories = localMemories + additions
         val mergedById = mergedMemories.associateBy { it.id }
         val mergedPending = localPending.toMutableList()
