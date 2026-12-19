@@ -133,3 +133,5 @@
 - Düzeltme commit'i: `9f88e9205cb805ea6ae212363a238da964fe6368`.
 - Yeni CI run `50526808648` başlatıldı; son kontrol anında kuyruktaydı. Android unit testleri, APK derlemesi ve imza doğrulaması henüz çalışmadı.
 - PR açılmadı. Worker deploy edilmedi; D1 migration çalıştırılmadı; production kaynaklarına dokunulmadı.
+
+- CI job yeniden denemesinde Cloudflare Worker ve staging deploy guard testleri başarılı tamamlandı; ancak aynı sırada dalın yeni commit alması nedeniyle Android build aşamasına geçilmeden job iptal edildi. Son dal HEAD'i için tam CI yeniden tetiklenmelidir.
