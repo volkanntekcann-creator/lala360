@@ -80,9 +80,13 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf<List<MemoryItem>>(loadMemories(store))
             }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
-            var clientToken by remember { mutableStateOf(authSession?.accessToken ?: (store.getString(CLIENT_TOKEN, "") ?: "")) }
             var memoryApiUrl by remember { mutableStateOf(store.getString(MEMORY_API_URL, "") ?: "") }
-            var memoryApiToken by remember { mutableStateOf(authSession?.accessToken ?: (store.getString(MEMORY_API_TOKEN, "") ?: "")) }
+            var clientToken by remember {
+                mutableStateOf(authSession?.takeIf { it.serverUrl == gatewayUrl.trimEnd('/') }?.accessToken ?: (store.getString(CLIENT_TOKEN, "") ?: ""))
+            }
+            var memoryApiToken by remember {
+                mutableStateOf(authSession?.takeIf { it.serverUrl == memoryApiUrl.trimEnd('/').ifBlank { gatewayUrl.trimEnd('/') } }?.accessToken ?: (store.getString(MEMORY_API_TOKEN, "") ?: ""))
+            }
             var memoryStatus by remember { mutableStateOf("Hafıza sunucusu yapılandırılmadı.") }
             var isSending by remember { mutableStateOf(false) }
             LaunchedEffect(memoryApiUrl, memoryApiToken) {
@@ -181,9 +185,9 @@ class MainActivity : ComponentActivity() {
                     gatewayUrl = url.trim().trimEnd('/')
                     val manualClientToken = token.trim().ifBlank { store.getString(CLIENT_TOKEN, "") ?: "" }
                     val manualMemoryToken = memoryToken.trim().ifBlank { store.getString(MEMORY_API_TOKEN, "") ?: manualClientToken }
-                    clientToken = authSession?.accessToken ?: manualClientToken
                     memoryApiUrl = memoryUrl.trim().trimEnd('/').ifBlank { gatewayUrl }
-                    memoryApiToken = authSession?.accessToken ?: manualMemoryToken
+                    clientToken = authSession?.takeIf { it.serverUrl == gatewayUrl }?.accessToken ?: manualClientToken
+                    memoryApiToken = authSession?.takeIf { it.serverUrl == memoryApiUrl }?.accessToken ?: manualMemoryToken
                     store.edit().putString(GATEWAY_URL, gatewayUrl)
                         .putString(CLIENT_TOKEN, manualClientToken)
                         .putString(MEMORY_API_URL, memoryApiUrl)
