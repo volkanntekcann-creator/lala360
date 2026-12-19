@@ -8,16 +8,16 @@ import org.junit.Test
 class MemoryOutboxTest {
     @Test
     fun enqueuePreservesTurkishAndEmojiPayload() {
-        val item = MemoryItem("memory-1", "Bade'nin doğum günü", "14 Mayıs 🎂")
-        val queued = MemoryOutbox.enqueue(emptyList(), item, 1234L)
-        assertEquals(PendingMemory("memory-1", "Bade'nin doğum günü", "14 Mayıs 🎂", 1234L), queued.single())
+        val item = PendingMemory("memory-1", "Bade'nin doğum günü", "14 Mayıs 🎂", 1234L)
+        val queued = MemoryOutbox.enqueue(emptyList(), item)
+        assertEquals(item, queued.single())
     }
 
     @Test
     fun retryingTheSameUuidDoesNotCreateDuplicateEntries() {
-        val item = MemoryItem("same-uuid", "Başlık", "Ayrıntı")
-        val first = MemoryOutbox.enqueue(emptyList(), item, 100L)
-        val retried = MemoryOutbox.enqueue(first, item, 200L)
+        val item = PendingMemory("same-uuid", "Başlık", "Ayrıntı", 100L)
+        val first = MemoryOutbox.enqueue(emptyList(), item)
+        val retried = MemoryOutbox.enqueue(first, item.copy(queuedAtEpochMs = 200L))
         assertEquals(first, retried)
         assertEquals(1, retried.size)
     }
@@ -27,7 +27,10 @@ class MemoryOutboxTest {
         val full = (0 until MemoryOutbox.MAX_PENDING_RECORDS).map {
             PendingMemory("id-$it", "Başlık", "Ayrıntı", it.toLong())
         }
-        val attempted = MemoryOutbox.enqueue(full, MemoryItem("overflow", "Yeni", "Kayıt"), 999L)
+        val attempted = MemoryOutbox.enqueue(
+            full,
+            PendingMemory("overflow", "Yeni", "Kayıt", 999L)
+        )
         assertEquals(MemoryOutbox.MAX_PENDING_RECORDS, attempted.size)
         assertEquals(full, attempted)
     }
@@ -71,12 +74,13 @@ class MemoryOutboxTest {
     @Test
     fun enqueueDoesNotMutateExistingQueue() {
         val existing = listOf(PendingMemory("one", "Başlık", "Ayrıntı", 10L))
-        val updated = MemoryOutbox.enqueue(existing, MemoryItem("two", "İki", "Detay"), 20L)
+        val updated = MemoryOutbox.enqueue(existing, PendingMemory("two", "İki", "Detay", 20L))
         assertEquals(1, existing.size)
         assertEquals(2, updated.size)
         assertNotSame(existing, updated)
         assertTrue(updated.last().id == "two")
     }
+
     @Test
     fun fullQueueShowsErrorAndPreservesDraftText() {
         val full = (0 until MemoryOutbox.MAX_PENDING_RECORDS).map {
@@ -102,5 +106,4 @@ class MemoryOutboxTest {
         assertEquals("", draft.detail)
         assertTrue(!draft.showError)
     }
-
 }
