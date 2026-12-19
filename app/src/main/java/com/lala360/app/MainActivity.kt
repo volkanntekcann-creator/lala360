@@ -104,6 +104,53 @@ class MainActivity : ComponentActivity() {
             var session by remember { mutableStateOf(initialSession) }
             var isSigningIn by remember { mutableStateOf(false) }
             var isSending by remember { mutableStateOf(false) }
+            var isSyncingMemories by remember { mutableStateOf(false) }
+            fun startMemorySync() {
+                val activeSession = session ?: return
+                if (gatewayUrl.isBlank() || isSyncingMemories) return
+                isSyncingMemories = true
+                lifecycleScope.launch {
+                    try {
+                        val authClient = GoogleSessionClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                        val engine = MemorySyncEngine(
+                            HttpMemorySyncTransport(),
+                            { refreshToken -> authClient.refreshBlocking(refreshToken) },
+                            { refreshed -> sessionVault.save(refreshed) }
+                        )
+                        val result = withContext(Dispatchers.IO) {
+                            engine.sync(gatewayUrl, activeSession, memories, pendingMemories)
+                        }
+                        val committed = withContext(Dispatchers.IO) {
+                            store.edit()
+                                .putString(MEMORY, encodeMemories(result.memories))
+                                .putString(MEMORY_OUTBOX, MemoryOutbox.serialize(result.pendingOutbox))
+                                .commit()
+                        }
+                        if (!committed) throw IllegalStateException("Senkronize hafıza telefona kaydedilemedi.")
+                        memories = result.memories
+                        pendingMemories = result.pendingOutbox
+                        session = result.session
+                        if (result.uploaded > 0 || result.downloaded > 0 || result.conflicts > 0) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Hafıza eşitlendi: ${result.uploaded} gönderildi, ${result.downloaded} alındı, ${result.conflicts} çakışma.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    } catch (error: Exception) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Hafıza eşitlenemedi; yerel kayıtların korundu. ${error.message ?: "Bağlantı hatası"}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } finally {
+                        isSyncingMemories = false
+                    }
+                }
+            }
+            LaunchedEffect(session?.accessToken, gatewayUrl) {
+                if (session != null && gatewayUrl.isNotBlank()) startMemorySync()
+            }
             LalaApp(
                 messages, memories, pendingMemories, gatewayUrl, clientToken, session?.userId, isSigningIn, isSending,
                 onSend = { text, fromVoice ->
@@ -203,6 +250,7 @@ class MainActivity : ComponentActivity() {
                         if (committed) {
                             memories = updatedMemories
                             pendingMemories = updatedPending
+                            startMemorySync()
                         }
                         committed
                     }
