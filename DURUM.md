@@ -70,15 +70,6 @@ Son güncelleme: 19 Aralık 2026 — PR #18 merged; D1 entegrasyon dalı oluştu
 - APK imzası debug/release olarak kanıtlanacak. Sabit release keystore önerisi ve iki konumlu şifreli yedekleme planı hazırlanacak; kullanıcı onayı olmadan anahtar üretilmeyecek.
 - Her PR, staging ve APK için geri alma planı ve mevcut telefondaki yerel hafızanın kayıpsız taşınma testi zorunludur.
 
-## PR-A çalışma kaydı (19 Aralık 2026)
-- Entegrasyon dalında PR-A için ilk Android outbox uygulaması hazırlandı; PR henüz açılmadı.
-- `MemoryOutbox.kt`: yerel outbox kayıt modeli, UUID tabanlı tekrar ekleme koruması ve yalnız açık sunucu onayıyla silme işlemi.
-- `MainActivity.kt`: hafıza kaydı ile outbox kaydını tek SharedPreferences commit işleminde yazma; commit başarısızsa UI durumunu güncellememe; taslak metnini otomatik temizlememe; eski hafıza JSON kayıtlarını okumaya devam etme.
-- `MemoryOutboxTest.kt`: Türkçe/emoji içeriği, aynı ID ile tekrar deneme, tek kayıt onayı, bilinmeyen onay ve immutable queue davranışı için 5 birim testi.
-- `app/build.gradle.kts`: JUnit 4.13.2 test bağımlılığı.
-- `.github/workflows/android.yml`: APK derlemesinden önce `testDebugUnitTest` adımı eklendi.
-- Mevcut ana Worker yalnızca `/chat` uç noktasını sağlıyor; kalıcı hafıza için sunucu yazma/onay endpoint'i yok. Bu nedenle PR-A outbox'ı yerel kalıcı kuyruk olarak tutuyor; gerçek sunucu senkronizasyonu ve ACK işleme PR-B'ye bırakıldı. Şema veya D1 kaynağı oluşturulmadı.
-- Yerel doğrulama: `MemoryOutbox.kt` kotlinc ile derlendi; 4 davranış kontrolü başarılı. Android/Compose tam derlemesi ve JUnit CI henüz doğrulanamadı; GitHub push sonrası workflow run görünmedi. PR açılmadan önce CI/APK sonucu alınması gerekiyor.
 ## Güncel yürütme durumu
 1. PR #18 squash merge edildi; commit `3162ea74eaaabf2aa8a3e906cb28542379b79c22`.
 2. `feature/d1-persistent-memory` dalı güncel `main` üzerinden oluşturuldu.
