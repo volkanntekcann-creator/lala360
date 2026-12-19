@@ -21,14 +21,14 @@ test("staging schema migration preserves rows and installs the authenticated com
   assert.ok(dropAt > copyAt, "legacy table must be dropped only after the copy");
   assert.ok(indexAt > dropAt, "the named index must be recreated after dropping the legacy table");
 
-  assert.match(normalized, /PRIMARY KEY \\(user_id, id\\)/);
-  assert.match(normalized, /content TEXT NOT NULL CHECK \\(length\\(content\\) BETWEEN 1 AND 10000\\)/);
-  assert.match(normalized, /type TEXT NOT NULL DEFAULT 'manual' CHECK \\(length\\(type\\) BETWEEN 1 AND 64\\)/);
+  assert.match(normalized, /PRIMARY KEY \(user_id, id\)/);
+  assert.match(normalized, /content TEXT NOT NULL CHECK \(length\(content\) BETWEEN 1 AND 10000\)/);
+  assert.match(normalized, /type TEXT NOT NULL DEFAULT 'manual' CHECK \(length\(type\) BETWEEN 1 AND 64\)/);
   assert.match(normalized, /SELECT user_id, id, content, type, created_at, updated_at FROM memories_legacy_v1/);
 });
 
 test("migration does not contain destructive data-clearing statements", async () => {
   const sql = await readFile(migrationUrl, "utf8");
-  assert.doesNotMatch(sql, /\\bDELETE\\s+FROM\\b/i);
-  assert.doesNotMatch(sql, /\\bTRUNCATE\\b/i);
+  assert.doesNotMatch(sql, /\bDELETE\s+FROM\b/i);
+  assert.doesNotMatch(sql, /\bTRUNCATE\b/i);
 });
