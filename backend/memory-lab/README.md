@@ -28,6 +28,23 @@ Lisans `bilge-community-1.0` olup Apache 2.0'a ek koşullar içerir. Araştırma
 
 Hugging Face erişim token'ını kaynak dosyalarına, komut satırı argümanlarına veya loglara yazma. İndirme ortamında `HF_TOKEN` adlı ortam değişkeni/secret olarak sağla; token'ı sohbete gönderme. Henüz bir GPU sağlayıcısı veya ücretli çalışma ortamı seçilmedi. GPU maliyeti açıkça onaylanmadan Bilge benchmark'ı başlatılmamalıdır.
 
+
+
+## Telefonda çalıştırma: Google Colab
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/volkanntekcann-creator/lala360/blob/feature/memory-lab-colab-runner/backend/memory-lab/Hafiza_Laboratuvari_Turkce_Retrieval.ipynb)
+
+Bilgisayar veya yerel Python kurulumu olmadan Android telefondan deney başlatmak için notebook'u aç:
+
+1. Colab'da **Bağlan** seçeneğine dokun. Ücretsiz GPU sunulursa **Çalışma zamanı > Çalışma zamanı türünü değiştir > T4 GPU** seç; GPU erişimi garanti değildir. GPU verilmezse notebook CPU ile çalışabilir ve belirgin biçimde yavaşlar.
+2. Hücreleri sırayla çalıştır. Notebook, staging dalındaki sentetik veri kümesini ve benchmark kodunu indirir.
+3. Bilge modelini deneyeceksen Hugging Face **read** token'ını yalnızca maskeli giriş hücresine gir. Token notebook dosyasına, GitHub'a veya sohbete kaydedilmez. Bilge'yi denemeyeceksen `RUN_BILGE = False` yap.
+4. Modeller sabit commit revizyonuyla çalıştırılır. Sonuçlar Recall@5, MRR ve nDCG@5 olarak karşılaştırılır; sorgu bazlı CSV, model metaverisi ve JSON sıralamaları ZIP olarak indirilir.
+
+Colab ücretsiz GPU kaynakları değişkendir ve garanti edilmez. Ücretli plan veya compute unit satın alma; kaynak yoksa daha sonra yeniden dene. İlk deney kümesi 36 sentetik kayıt ve 37 sorgudan oluşur. Gerçek kullanıcı verisi, Google Drive, Lala360 API'si veya production veritabanı kullanılmaz. Notebook model dosyalarını yalnızca Colab'ın geçici çalışma alanına indirir; oturum silindiğinde bu dosyalar da silinir.
+
+Notebook ilk sürümde embedding modellerini kıyaslar. Reranker, gerçek kullanıcı verisiyle genişletilmiş etiketli küme ve canlı uygulama entegrasyonu ayrı deney aşamalarıdır.
+
 ## Kurulum ve çalıştırma
 
 Python 3.10+ önerilir. Bilge 1.3B model için GPU kullanımı tercih edilir; CPU modu yalnızca küçük ölçekli deneme içindir.
