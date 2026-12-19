@@ -1,6 +1,6 @@
 # LALA360 DURUM RAPORU
 
-Son güncelleme: 19 Aralık 2026 — PR #19 squash-merge edildi; PR-B1 #20 açık
+Son güncelleme: 19 Aralık 2026 — PR #19 ve PR #20 squash-merge edildi; PR-F yerel yedekleme/geri yükleme geliştirmesinde
 
 ## Proje durumu
 - Android uygulamasının mevcut çalışan sürümü korunacak; hiçbir görev mevcut uygulamayı silme, sıfırlama veya yeniden kurma gerektirmeyecek.
@@ -28,16 +28,17 @@ Son güncelleme: 19 Aralık 2026 — PR #19 squash-merge edildi; PR-B1 #20 açı
 - Kullanıcının ilettiği Claude bağımsız denetim özeti dikkate alındı. Ham Claude raporu bu çalışma alanında bulunmadığından, Claude'ye atfedilen ek bulgular kullanıcının aktardığı beş maddeyle sınırlı.
 - PR #10 (FastAPI/PostgreSQL) reddedildi. PR #13 (Cloudflare D1) main'e birleştirilmeyecek; yalnız doğrulanmış parçalar seçilerek aktarılıyor. D1 kaynağı oluşturulmadı, migration uygulanmadı, staging/production dağıtımı yapılmadı.
 - PR #17 ve #18 dokümantasyon PR'ları olarak birleştirildi; bu eski çakışma riski artık geçerli değil.
-- Ortak düzeltme sırası: PR-A yerel outbox (tamamlandı, #19); PR-B1 Worker idempotent API (geliştirme/CI); PR-D Android Keystore; PR-E Google auth/session; PR-B2 Android sync. PR-C kapsam dışı.
+- Ortak düzeltme sırası: PR-A yerel outbox (#19, tamamlandı) → PR-B1 Worker idempotent API (#20, tamamlandı) → PR-F yerel JSON yedekleme/geri yükleme → PR-D Android Keystore → PR-E Google auth/session → PR-B2 Android sync. PR-C kapsam dışı.
 - Kullanıcı Cloudflare Worker + D1 mimarisini (A) seçti. KVKK yurt dışı aktarım incelemesi genel yayın öncesi zorunlu kapıdır.
 
 ## Sıradaki görev
-1. PR-A (#19) tamamlandı; PR-B1 (#20) açıldı ve CI doğrulandı. İnceleme/onay bekliyor.
-2. B1 onaylanıp entegrasyon dalına alındıktan sonra PR-D Android Keystore.
-3. PR-D'den sonra PR-E Google Credential Manager, ID token doğrulama, Lala360 access/refresh token lifecycle.
-4. PR-E'den sonra PR-B2 Android sync; ardından ayrı onayla bütünleşik staging testi.
-5. Release signing/OAuth konfigürasyonu ve backup/restore provası release öncesi zorunlu.
-6. Kalıcı hafıza kararlı hale geldikten sonra ses tetikleme ve uyarı motoruna geç.
+1. PR-A (#19) ve PR-B1 (#20) tamamlandı.
+2. PR-F yerel JSON hafıza yedeği ve güvenli birleştirme ile geri yükleme geliştiriliyor.
+3. PR-F tamamlandıktan sonra PR-D Android Keystore.
+4. PR-D'den sonra PR-E Google Credential Manager, ID token doğrulama ve Lala360 access/refresh token yaşam döngüsü.
+5. PR-E'den sonra PR-B2 Android sync; ardından ayrı onayla bütünleşik staging testi.
+6. Release signing/OAuth konfigürasyonu ve backup/restore provası release öncesi zorunlu.
+7. Kalıcı hafıza kararlı hale geldikten sonra ses tetikleme ve uyarı motoruna geç.
 
 ## Açık riskler / sorular
 - Mimari kararı Cloudflare Worker + D1 olarak verildi; PR #10 kullanılmayacak, PR #13 yalnız doğrulanmış bileşenler için referans.
@@ -109,11 +110,11 @@ Son güncelleme: 19 Aralık 2026 — PR #19 squash-merge edildi; PR-B1 #20 açı
 
 - **PR #19 — PR-A yerel hafıza outbox:** Kullanıcı onayıyla `feature/d1-persistent-memory` hedefine squash-merge edildi. Squash commit: `f9475bccb124a48d7adafe9a53ba8dbae4cff717`.
 - PR-A'nın CI doğrulaması: Worker testleri 20/20, Android unit testleri 10, debug APK derlemesi ve APK imza doğrulaması başarılı. İmza debug imzasıdır; release anahtarı doğrulaması değildir. Gerçek cihaz/Compose UI testi hâlâ açık.
-- **PR-B1 PR #20:** https://github.com/volkanntekcann-creator/lala360/pull/20 — `feature/b1-d1-idempotent-api` → `feature/d1-persistent-memory`. Açık, birleştirilmedi.
+- **PR-B1 PR #20:** https://github.com/volkanntekcann-creator/lala360/pull/20 — squash-merge edildi. Merge commit: `b90bc952f535c48b68741f468fcc16fdc0416763`.
 - B1 kapsamı: JWT doğrulamalı `/v1/memories` API'si; kullanıcı kimliği yalnız doğrulanmış JWT `sub` claim'inden alınır; UUID biçim doğrulaması; idempotent create; aynı kullanıcı + UUID + farklı içerikte 409; GET/PUT/DELETE sorguları kullanıcı kapsamlı; legacy `/chat` rotası ayrı ve korunmuş.
 - Şema önerisi kullanıcı tarafından onaylandı, ancak migration henüz hiçbir D1 veritabanında çalıştırılmadı: `PRIMARY KEY (user_id, id)`, `content` en fazla 10.000 Unicode code point, `type` en fazla 64 Unicode code point. API UUID biçimini doğrular.
 - İleri migration `backend/cloudflare-worker/migrations/0001_create_memories.sql` içinde; yıkıcı rollback taslağı `backend/cloudflare-worker/rollback/0001_create_memories.down.sql` konumunda, D1 migration keşif klasörünün dışında. Staging/production D1 kaynakları oluşturulmadı, migration uygulanmadı, secret yazılmadı ve deployment yapılmadı.
-- B1 CI #291: Worker testleri 29/29, Android unit testleri 10/10, debug APK build ve APK signature verification başarılı. Worker testleri in-memory D1 test double ve test sürecinde imzalanan JWT'lerle çalışır; canlı Cloudflare kaynağı kullanmaz. Eşzamanlı tekrar testi gerçek D1 concurrency kanıtı değildir; bütünleşik staging testi ayrı onay kapısında kalır.
+- B1 CI #301: Worker testleri 29/29, Android unit testleri 10/10, debug APK build ve APK signature verification başarılı. PR #20 kullanıcı onayıyla birleştirildi. Worker testleri in-memory D1 test double ve test sürecinde imzalanan JWT'lerle çalışır; canlı Cloudflare kaynağı kullanmaz. Eşzamanlı tekrar testi gerçek D1 concurrency kanıtı değildir; bütünleşik staging testi ayrı onay kapısında kalır.
 - Sıradaki sıra: PR-B1 inceleme/onay/entegrasyon → D (Keystore) → E (Google auth/session) → B2 (Android sync) → bütünleşik staging testi. Release keystore ve Google OAuth istemcisi hazırlığı planlanacak; anahtar üretimi, OAuth konsol değişikliği, staging kaynağı, migration ve deployment için mevcut onay verilmiş değildir.
 
 
@@ -123,3 +124,15 @@ Son güncelleme: 19 Aralık 2026 — PR #19 squash-merge edildi; PR-B1 #20 açı
 - CI run 297 (head öncesi, PR-B1 test commit'i) cache `lala360-debug-keystore-v2` için hit aldı ve SHA-256 sertifika parmak izi `0D:2C:5E:FF:0A:4E:95:AD:D6:11:65:0B:8A:10:0A:2E:45:8A:4E:D1:58:ED:71:51:3F:36:7C:48:EA:EF:D3:ED` olarak yazdırıldı. PR-A run 277'de de aynı cache hit ve aynı fingerprint görüldü. Bu debug cache'i kalıcı release anahtarı değildir; cache kaybolursa yeni debug anahtarı üretilebilir.
 - CI artefact PR-A run 277: `lala360-debug-apk`, artifact ID `17297715038`; PR-B1 run 297: artifact ID `17298361734`. Kullanıcının telefondaki kurulumunun hangi artefact'tan geldiği uzaktan tespit edilemez; cihazdaki kurulu imza ile karşılaştırılmalı. Aynı applicationId + aynı imza + uygun versionCode ise APK mevcut uygulamanın üzerine veri korunarak kurulabilir; imza farklıysa Android güncellemeyi reddeder. Uygulama kaldırılmayacak.
 - Yerel hafıza `SharedPreferences` içinde `saved_memories` ve `pending_memory_outbox` anahtarlarında tutuluyor; manifest `allowBackup=false`. Henüz uygulama içi dışa aktarma/geri yükleme özelliği yok. Release öncesi SAF tabanlı JSON export/import (kayıt UUID'leri, içerik/tür, tarih ve pending outbox; token/secret hariç), doğrulama ve birleştirme/çakışma raporu eklenmeli. Bu özellik olmadan imza uyuşmazlığı halinde kaldırma/yeniden kurma yapılmayacak.
+
+
+## PR-F — Yerel hafıza JSON yedekleme ve geri yükleme (19 Aralık 2026)
+- Çalışma dalı: `feature/f-memory-backup-restore` → hedef `feature/d1-persistent-memory`.
+- Android Storage Access Framework kullanılır; uygulama depolama izni istemez.
+- Yedek biçimi `lala360-memory-backup`, `schemaVersion: 1`; yalnızca hafıza UUID/başlık/ayrıntı ve bekleyen outbox kayıtları/oluşturulma zamanı içerir.
+- Sohbet geçmişi, gateway adresi, istemci token'ı, API anahtarı ve diğer kimlik bilgileri yedeğe dahil edilmez.
+- Dosya boyutu en fazla 5 MB; UUID, alan, tarih, sürüm, tekrar ve outbox-hafıza eşleşmesi doğrulanır. Hatalı veya desteklenmeyen yedek içe aktarılmadan reddedilir.
+- İçe aktarma mevcut kayıtları silmez/değiştirmez: yeni UUID eklenir, aynı UUID ve aynı içerik tekrar sayılır, aynı UUID farklı içerik çakışma olarak raporlanır ve yerel kayıt korunur. Outbox 500 kayıt sınırını aşamaz.
+- Hafıza ve outbox tek SharedPreferences `commit()` işlemiyle yazılır; yazma başarısızsa Compose durumu değiştirilmez.
+- Otomatik yedekleme, bulut senkronizasyonu, sohbet geçmişi yedeği veya silinen kayıtları uzlaştırma bu PR'ın kapsamında değildir.
+- PR açılmadan önce Android unit testleri, Worker testleri ve debug APK derlemesi/İmza doğrulaması CI üzerinden çalıştırılacaktır.
