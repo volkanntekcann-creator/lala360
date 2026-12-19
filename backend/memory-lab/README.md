@@ -54,7 +54,7 @@ Diğer embedding modellerini denemek için `--model` değerini değiştir. Bilge
 - Her model aynı veri kümesini, aynı aday sayısını ve aynı metrik tanımlarını kullanır.
 - Embedding sonuçları ile reranker sonuçları ayrı raporlanır.
 - Model adı/sürümü, embedding boyutu, quantization, donanım, batch size, sorgu gecikmesi ve tahmini çalışma maliyeti kaydedilir.
-- 17 örnek yalnızca ilk smoke-test kümesidir; model seçimi için yeterli değildir. Gerçek karar öncesinde farklı ifade biçimleri, yazım hataları, ekler, zamansal değişiklikler, benzer kişiler ve alakasız anılar içeren daha geniş, insan tarafından etiketlenmiş bir test kümesi hazırlanmalıdır.
+- Mevcut başlangıç kümesi 36 sentetik hafıza kaydı, 37 retrieval sorgusu ve 4 mutation senaryosundan oluşur. Bu küme evaluator ve protokol smoke/regresyon testleri için tasarlanmıştır; model seçimi veya üretim kalitesi iddiası için tek başına yeterli değildir. Gerçek karar öncesinde farklı ifade biçimleri, yazım hataları, ekler, zamansal değişiklikler, benzer kişiler ve alakasız anılar içeren daha geniş, insan tarafından etiketlenmiş bir test kümesi hazırlanmalıdır.
 - Reranker'ın başarısı yalnızca doğru anı ilk sıraya taşımasıyla değil, ilk retrieval aşamasının kaçırdığı anıları geri getiremeyeceği gerçeğiyle birlikte değerlendirilir.
 
 ## Güncelleme ve silme
