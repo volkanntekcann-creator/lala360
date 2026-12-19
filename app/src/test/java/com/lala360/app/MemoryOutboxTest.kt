@@ -1,0 +1,80 @@
+package com.lala360.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MemoryOutboxTest {
+    @Test
+    fun enqueuePreservesTurkishAndEmojiPayload() {
+        val item = MemoryItem("memory-1", "Bade'nin doğum günü", "14 Mayıs 🎂")
+        val queued = MemoryOutbox.enqueue(emptyList(), item, 1234L)
+        assertEquals(PendingMemory("memory-1", "Bade'nin doğum günü", "14 Mayıs 🎂", 1234L), queued.single())
+    }
+
+    @Test
+    fun retryingTheSameUuidDoesNotCreateDuplicateEntries() {
+        val item = MemoryItem("same-uuid", "Başlık", "Ayrıntı")
+        val first = MemoryOutbox.enqueue(emptyList(), item, 100L)
+        val retried = MemoryOutbox.enqueue(first, item, 200L)
+        assertEquals(first, retried)
+        assertEquals(1, retried.size)
+    }
+
+    @Test
+    fun queueHasABoundedMaximumAndPreservesExistingRecords() {
+        val full = (0 until MemoryOutbox.MAX_PENDING_RECORDS).map {
+            PendingMemory("id-$it", "Başlık", "Ayrıntı", it.toLong())
+        }
+        val attempted = MemoryOutbox.enqueue(full, MemoryItem("overflow", "Yeni", "Kayıt"), 999L)
+        assertEquals(MemoryOutbox.MAX_PENDING_RECORDS, attempted.size)
+        assertEquals(full, attempted)
+    }
+
+    @Test
+    fun serializedQueueCanBeRestoredAfterAppRestart() {
+        val beforeRestart = listOf(
+            PendingMemory("id-1", "Bade", "14 Mayıs 🎂", 123L),
+            PendingMemory("id-2", "Şehir", "Eskişehir", 456L)
+        )
+        val persistedText = MemoryOutbox.serialize(beforeRestart)
+        val afterRestart = MemoryOutbox.deserialize(persistedText)
+        assertEquals(beforeRestart, afterRestart)
+    }
+
+    @Test
+    fun malformedRowDoesNotDiscardOtherPersistedRecords() {
+        val persisted = MemoryOutbox.serialize(listOf(
+            PendingMemory("good-1", "Bir", "Sağlam kayıt", 10L),
+            PendingMemory("good-2", "İki", "Diğer kayıt", 20L)
+        ))
+        val lines = persisted.lines()
+        val damaged = listOf(lines[0], lines[1], "%%%|broken|row|timestamp", lines[2]).joinToString("\n")
+        val restored = MemoryOutbox.deserialize(damaged)
+        assertEquals(listOf("good-1", "good-2"), restored.map { it.id })
+    }
+
+    @Test
+    fun acknowledgementRemovesOnlyTheAcknowledgedRecord() {
+        val first = PendingMemory("one", "Bir", "1", 10L)
+        val second = PendingMemory("two", "İki", "2", 20L)
+        assertEquals(listOf(second), MemoryOutbox.acknowledge(listOf(first, second), "one"))
+    }
+
+    @Test
+    fun unknownAcknowledgementDoesNotDiscardPendingRecords() {
+        val pending = listOf(PendingMemory("one", "Başlık", "Ayrıntı", 10L))
+        assertEquals(pending, MemoryOutbox.acknowledge(pending, "missing"))
+    }
+
+    @Test
+    fun enqueueDoesNotMutateExistingQueue() {
+        val existing = listOf(PendingMemory("one", "Başlık", "Ayrıntı", 10L))
+        val updated = MemoryOutbox.enqueue(existing, MemoryItem("two", "İki", "Detay"), 20L)
+        assertEquals(1, existing.size)
+        assertEquals(2, updated.size)
+        assertNotSame(existing, updated)
+        assertTrue(updated.last().id == "two")
+    }
+}
