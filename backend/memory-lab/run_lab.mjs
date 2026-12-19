@@ -2,10 +2,10 @@ import { spawnSync } from "node:child_process";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { reconcileExperimentQueue } from "./experiment_queue.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(ROOT, "state");
-const STATE_FILE = path.join(STATE_DIR, "lab-state.json");
 
 function parseArgs(argv) {
   const args = {};
@@ -105,9 +105,18 @@ export async function runCycle(options = {}) {
     if (evaluated.exit_code !== 0 && !mutationReport) throw new Error("Mutation değerlendirmesi çalıştırılamadı: " + evaluated.stderr);
   }
 
+  const cycleId = new Date().toISOString();
+  let previousQueue = null;
+  try {
+    previousQueue = JSON.parse(await readFile(path.join(options.stateDir || STATE_DIR, "experiment-queue.json"), "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  const queue = reconcileExperimentQueue(previousQueue, nextActions(dataset, retrievalReport, mutationReport), cycleId);
+
   const state = {
     schema_version: 1,
-    cycle_id: new Date().toISOString(),
+    cycle_id: cycleId,
     mode: "manual-or-scheduled-local-cycle",
     dataset_version: dataset.version,
     dataset_counts: {
@@ -122,10 +131,13 @@ export async function runCycle(options = {}) {
       failed: mutationReport.failed,
       gate_passed: mutationReport.deletion_and_update_gate_passed
     } : null,
-    next_actions: nextActions(dataset, retrievalReport, mutationReport)
+    next_actions: nextActions(dataset, retrievalReport, mutationReport),
+    queue_summary: { pending: queue.pending_count, resolved: queue.resolved_count }
   };
-  await mkdir(STATE_DIR, { recursive: true });
-  await writeFile(STATE_FILE, JSON.stringify(state, null, 2) + "\n", "utf8");
+  const stateDir = options.stateDir || STATE_DIR;
+  await mkdir(stateDir, { recursive: true });
+  await writeFile(path.join(stateDir, "lab-state.json"), JSON.stringify(state, null, 2) + "\n", "utf8");
+  await writeFile(path.join(stateDir, "experiment-queue.json"), JSON.stringify(queue, null, 2) + "\n", "utf8");
   return state;
 }
 

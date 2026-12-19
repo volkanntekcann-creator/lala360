@@ -48,6 +48,18 @@ try {
   const passed = run("evaluate_mutations.mjs", ["--results", mutationPassPath]);
   assert(passed.status === 0, "Valid mutation fixture failed: " + passed.stderr);
 
+  const mutationUnknown = structuredClone(mutationPass);
+  mutationUnknown.U001.retrieved_memory_ids.push("NOT_A_MUTATION_MEMORY_ID");
+  const mutationUnknownPath = await writeJson("mutation-unknown-memory.json", mutationUnknown);
+  const rejectedMutationUnknown = run("evaluate_mutations.mjs", ["--results", mutationUnknownPath]);
+  assert(rejectedMutationUnknown.status !== 0, "Unknown mutation memory IDs must be rejected.");
+
+  const mutationDuplicate = structuredClone(mutationPass);
+  mutationDuplicate.U001.retrieved_memory_ids.push(mutationDuplicate.U001.retrieved_memory_ids[0]);
+  const mutationDuplicatePath = await writeJson("mutation-duplicate-memory.json", mutationDuplicate);
+  const rejectedMutationDuplicate = run("evaluate_mutations.mjs", ["--results", mutationDuplicatePath]);
+  assert(rejectedMutationDuplicate.status !== 0, "Duplicate mutation memory IDs must be rejected.");
+
   const mutationLeak = structuredClone(mutationPass);
   const deletionCase = dataset.mutation_scenarios.find(item => item.must_not_reveal?.length);
   mutationLeak[deletionCase.id].answer += " " + deletionCase.must_not_reveal[0];
