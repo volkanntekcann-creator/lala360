@@ -166,3 +166,5 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - Henüz yapılmayanlar: Google OAuth Web Client ID konfigürasyonu; gerçek Google hesabıyla cihaz testi; D1 migration uygulaması; staging uçtan uca doğrulama. Sohbet/hafıza istekleri eski gateway token'ını kullanmaya devam eder; PR-B2 bunları Lala360 access token'a geçirecek.
 
 - İlk PR-E CI denemesi (#347 / run 50480296430): Worker testleri başarılı; Android unit test derlemesi Google ID 1.2.1 kütüphanesinin Kotlin metadata 2.4.0 kullanması, projedeki Kotlin 2.0.21 ile uyumsuz olması nedeniyle başarısız oldu. Proje Kotlin sürümünü yükseltmek yerine uyumluluk için Google ID bağımlılığı 1.1.1'e sabitlendi. Yeni CI sonucu bekleniyor.
+
+- İkinci CI denemesinde Worker testleri 37/37 geçti ve Kotlin derlemesi tamamlandı. Android unit testindeki tek hata, test FakeCipher'ının gerçek şifreleme yapmayıp test verisini açık metin tutmasından kaynaklandı; üretim vault kodunda hata yok. FakeCipher Base64 kodlamalı test çiftine çevrildi; yeni CI bekleniyor.
