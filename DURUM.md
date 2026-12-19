@@ -201,3 +201,17 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - Sonraki adım: staging runbook PR'ı için CI doğrulaması; Cloudflare yetkili bağlantısı sağlandığında yalnız staging kaynaklarının oluşturulması ve uygulanması. Üretim ortamına dokunulmayacak.
 
 - PR #25 açıldıktan sonra dokümantasyon değişiklikleri incelendi: secret listesi iki gerçek Worker secret'ı (LALA_CLIENT_TOKEN, LALA_SESSION_SECRET) olacak şekilde düzeltildi; Google Web Client ID ve session issuer/audience non-secret staging vars olarak tanımlandı. PR #25 CI sonucu ayrıca doğrulanacak.
+
+
+## Doğrulanmış güncel durum — 19 Aralık 2026 (PR #25 sonrası)
+
+- PR #19, #20, #21, #22, #23, #24 ve #25 birleştirilmiştir. Güncel entegrasyon dalı: `feature/d1-persistent-memory`; PR #25 merge commit'i: `eec468b25320a1039b9c77e864c3fc71abc119bb`.
+- PR #24 ile Android yerel outbox senkronizasyonu eklendi. PR #25 ile staging dağıtım runbook'u eklendi. Eski bölümlerde PR-F/PR-D/PR-E/PR-B2 için görünen “sıradaki görev” ve “onay bekliyor” ifadeleri tarihsel kayıttır; tamamlanmış PR'ları açık iş olarak yorumlamayın.
+- **Staging hâlâ kurulmadı.** Kullanıcının staging-only onayı mevcut olmakla birlikte, bu çalışma oturumunda Cloudflare hesabında D1/Worker oluşturma, secret yazma veya deployment yapma yetkili bağlantısı bulunmuyor. Plugin kataloğunda Cloudflare Workers/D1 sağlayıcısı da bulunamadı. Bu nedenle D1 kaynakları oluşturulmadı, migration 0001/0002 uygulanmadı, secret yazılmadı ve Worker dağıtılmadı. Üretime dokunulmadı.
+- Staging için gerekli sıradaki teknik bağımlılık Cloudflare hesabına yetkili bağlantıdır. Erişim sağlandığında mevcut staging onayı kapsamında yalnız staging kaynakları ele alınacak; üretim işlemi için ayrı onay gerekecektir.
+- PR #24 sonrası CI #374 ilk denemede Maven Central HTTP 429 nedeniyle başarısız oldu; failed-job retry attempt 2 başarılı tamamlandı. PR #25 push CI #? başarılı; PR event CI'sinde Maven Central HTTP 429 görüldü. Bu iki sonuç birbirine karıştırılmamalıdır.
+- PR #25 runbook'u staging Worker `lala360-staging`, D1 `lala360-staging`, binding `DB`, Workers AI binding `AI`, non-secret vars ve iki staging secret'ını tanımlar. D1 ID, gerçek kaynak oluşturulmadan belirlenemez; placeholder bilerek korunmuştur.
+- Android CI debug sertifika SHA-256 parmak izini yazdırıyordu; Google Android OAuth kurulumu için gerekli SHA-1 görünmüyordu. Bu PR'da CI çıktısına SHA-1 de eklenecektir. Bu yalnızca debug sertifika bilgisidir; release signing key değildir.
+- PR #22 Keystore token kasası ve PR #23 Google oturum yaşam döngüsü CI'da doğrulanmıştır; gerçek cihaz Keystore migrasyonu, Google OAuth konfigürasyonu ve canlı staging uçtan uca testi henüz yapılmamıştır.
+- PR #24 senkronizasyonunda sunucudan silme/tombstone uzlaştırması kapsam dışıdır; yerel silme daha önce sunucuya aktarılmış kaydı uzaktan silmez. Bu davranış ayrı tasarım kararı gerektirir.
+- Kullanıcının staging onayı D1 şema/migration uygulaması ve staging dağıtımı için geçerlidir; üretim kaynakları, üretim secret'ları, üretim OAuth veya kullanıcıya yayın için geçerli değildir.
