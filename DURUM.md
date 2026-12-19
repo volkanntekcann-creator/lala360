@@ -9,6 +9,8 @@
 - 0002_create_auth_sessions.sql ve 0003_upgrade_legacy_memories.sql bu dal için eklendi.
 - 0003, mevcut hafıza satırlarını koruyarak (user_id, id) birleşik birincil anahtarına geçiş yapar.
 - Migration testleri, indeksin güvenli biçimde yeniden oluşturulmasını ve veri silme komutlarının bulunmadığını kontrol eder.
+- CI, staging D1 kimliğinin Cloudflare'ın UUID biçiminde olmasına rağmen eski 32 karakterli hex biçimini zorunlu tuttuğu için başarısız oldu; doğrulayıcı ve testler gerçek UUID biçimini kabul edecek şekilde düzeltildi.
+- Düzeltme sonrası CI yeniden çalışıyor; başarı doğrulanmadan PR açılmayacak.
 - Bu PR yalnızca migration/test/durum dosyalarını içerir; Worker kodunu, staging veya production kaynaklarını değiştirmez.
 - Cloudflare D1 migration henüz uygulanmadı; migration sırası ve D1 migration geçmişi uygulama öncesi doğrulanacak.
 - Production kaynaklarına işlem yapılmayacak.
