@@ -187,3 +187,15 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - CI/APK doğrulaması PR açıldıktan sonra yapılacak; sonuç burada güncellenecek.
 
 - İlk tam CI doğrulaması, head `29ba461cdd45c10f3d76a20411a101cb93cf4e72` üzerinde GitHub Actions run #371 (ID `50481659128`) ile tamamlandı: Worker testleri başarılı, Android unit testleri başarılı, debug APK derlemesi başarılı, APK imza doğrulaması başarılı ve artifact yüklemesi başarılı. Bu sonuç PR açılmadan önce alınmıştır.
+
+
+## Staging hazırlığı — 19 Aralık 2026
+
+- Kullanıcı yalnız staging ortamında ayrı D1 oluşturulması, `0001` ve `0002` migration'larının uygulanması, staging Worker dağıtımı ve staging secret yapılandırılması için açık onay verdi.
+- Bu oturumda Cloudflare hesabına işlem yapabilen yetkili bir connector bulunmadı; Cloudflare kaynakları oluşturulmadı, migration uygulanmadı, secret yazılmadı ve deployment yapılmadı.
+- `backend/cloudflare-worker/wrangler.toml` mevcut durumda yalnız varsayılan Worker/AI binding tanımını içeriyor; `env.staging` yapılandırması ve D1 binding henüz yok.
+- Staging için gerekli değişkenler: `DB` D1 binding; `AI` Workers AI binding; `GOOGLE_WEB_CLIENT_ID`, `LALA_SESSION_ISSUER`, `LALA_SESSION_AUDIENCE`; secret olarak `LALA_SESSION_SECRET` ve legacy `LALA_CLIENT_TOKEN`.
+- `docs/STAGING_DEPLOYMENT_RUNBOOK.md` staging kaynaklarının ayrıştırılması, migration sırası, secret adları, OAuth/Android eşleşmesi, dağıtım ve geri alma kontrollerini belgeler. Gerçek D1 kimliği Cloudflare tarafından kaynak oluşturulunca atanacağından config'e uydurma ID yazılmadı.
+- CI #374 (push, run ID `50482444827`) Maven Central HTTP 429 nedeniyle ilk denemede başarısız olmuştu; yeniden çalıştırma kontrol edildiğinde hâlâ `in_progress` durumundaydı. Sonuç kesinleşmeden başarılı/başarısız olarak raporlanmayacak.
+- PR-B2 merge commit: `fcc5b17cbdd64d910198138cf7fc946e701fd402`. Gerçek D1/Google/Android cihaz bütünleşik testi yapılmadı.
+- Sonraki adım: staging runbook PR'ı için CI doğrulaması; Cloudflare yetkili bağlantısı sağlandığında yalnız staging kaynaklarının oluşturulması ve uygulanması. Üretim ortamına dokunulmayacak.
