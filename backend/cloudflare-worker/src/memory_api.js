@@ -20,7 +20,13 @@ const parseJsonPart = (value) => JSON.parse(new TextDecoder().decode(decodeBase6
 
 async function authenticate(request, env) {
   const secret = env.LALA_SESSION_SECRET;
-  if (typeof secret !== "string" || secret.length < 32) {
+  const issuer = env.LALA_SESSION_ISSUER;
+  const audience = env.LALA_SESSION_AUDIENCE;
+  if (
+    typeof secret !== "string" || secret.length < 32 ||
+    typeof issuer !== "string" || !issuer ||
+    typeof audience !== "string" || !audience
+  ) {
     return { ok: false, status: 503, code: "AUTH_NOT_CONFIGURED", message: "Oturum doğrulama hizmeti yapılandırılmamış." };
   }
 
@@ -45,8 +51,6 @@ async function authenticate(request, env) {
     if (!valid) throw new Error("invalid signature");
 
     const now = Math.floor(Date.now() / 1000);
-    const issuer = env.LALA_SESSION_ISSUER;
-    const audience = env.LALA_SESSION_AUDIENCE;
     const audienceValid = Array.isArray(claims.aud)
       ? claims.aud.includes(audience)
       : claims.aud === audience;
@@ -55,11 +59,11 @@ async function authenticate(request, env) {
       typeof claims.iat !== "number" || !Number.isFinite(claims.iat) || claims.iat > now + 60 ||
       typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp <= now ||
       claims.exp <= claims.iat || claims.exp - claims.iat > 86400 ||
-      (claims.nbf !== undefined && (typeof claims.nbf !== "number" || claims.nbf > now)) ||
+      (claims.nbf !== undefined && (typeof claims.nbf !== "number" || !Number.isFinite(claims.nbf) || claims.nbf > now)) ||
       claims.iss !== issuer || !audience || !audienceValid
     ) throw new Error("invalid claims");
 
-    return { ok: true, userId: claims.sub };
+    return { ok: true, userId: claims.sub.trim() };
   } catch {
     return { ok: false, status: 401, code: "AUTH_INVALID", message: "Oturum geçersiz veya süresi dolmuş." };
   }
