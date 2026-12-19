@@ -59,7 +59,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         val store = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val authStore = AuthSessionStore(this)
         setContent {
+            var authSession by remember { mutableStateOf(authStore.load()) }
+            var authStatus by remember { mutableStateOf(if (authSession != null) "Google oturumu güvenli kasadan yüklendi." else "Google hesabıyla giriş yapılmadı.") }
             var messages by remember {
                 mutableStateOf<List<ChatMessage>>(
                     loadMessages(store).ifEmpty {
@@ -77,24 +80,25 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf<List<MemoryItem>>(loadMemories(store))
             }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
-            var clientToken by remember { mutableStateOf(store.getString(CLIENT_TOKEN, "") ?: "") }
+            var clientToken by remember { mutableStateOf(authSession?.accessToken ?: (store.getString(CLIENT_TOKEN, "") ?: "")) }
             var memoryApiUrl by remember { mutableStateOf(store.getString(MEMORY_API_URL, "") ?: "") }
-            var memoryApiToken by remember { mutableStateOf(store.getString(MEMORY_API_TOKEN, "") ?: "") }
+            var memoryApiToken by remember { mutableStateOf(authSession?.accessToken ?: (store.getString(MEMORY_API_TOKEN, "") ?: "")) }
             var memoryStatus by remember { mutableStateOf("Hafıza sunucusu yapılandırılmadı.") }
             var isSending by remember { mutableStateOf(false) }
             LaunchedEffect(memoryApiUrl, memoryApiToken) {
                 if (memoryApiUrl.isNotBlank() && memoryApiToken.isNotBlank()) {
                     memoryStatus = "Bulut hafızası yükleniyor…"
                     try {
-                        val remote = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, memoryApiToken) }
+                        val effectiveToken = withContext(Dispatchers.IO) { authStore.validAccessToken(memoryApiUrl) } ?: memoryApiToken
+                        val remote = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, effectiveToken) }
                         val missingLocal = memories.filter { local ->
                             remote.none { it.title == local.title && it.detail == local.detail }
                         }
                         missingLocal.forEach { item ->
-                            withContext(Dispatchers.IO) { createRemoteMemory(memoryApiUrl, memoryApiToken, item) }
+                            withContext(Dispatchers.IO) { createRemoteMemory(memoryApiUrl, effectiveToken, item) }
                         }
                         memories = if (missingLocal.isEmpty()) remote else
-                            withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, memoryApiToken) }
+                            withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, effectiveToken) }
                         store.edit().remove(MEMORY).apply()
                         memoryStatus = if (missingLocal.isNotEmpty()) "Eski yerel notlar sunucuya taşındı."
                             else "Bulut hafızası bağlı."
@@ -116,7 +120,8 @@ class MainActivity : ComponentActivity() {
                         val reply = try {
                             if (gatewayUrl.isNotBlank() && clientToken.isNotBlank()) {
                                 withContext(Dispatchers.IO) {
-                                    requestLalaGateway(gatewayUrl, clientToken, text, historyAfterMemoryForget(withUserMessage.dropLast(1), chatContextStartIndex), memories)
+                                    val effectiveToken = authStore.validAccessToken(gatewayUrl) ?: clientToken
+                                    requestLalaGateway(gatewayUrl, effectiveToken, text, historyAfterMemoryForget(withUserMessage.dropLast(1), chatContextStartIndex), memories)
                                 }
                             } else localReply(text, memories)
                         } catch (e: Exception) {
@@ -130,6 +135,46 @@ class MainActivity : ComponentActivity() {
                 },
                 onSpeak = { text ->
                     speechOutput?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lala-reply")
+                },
+                authStatus = authStatus,
+                onGoogleSignIn = {
+                    if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
+                        authStatus = "Google OAuth Web Client ID henüz uygulama derlemesine tanımlanmamış."
+                    } else if (gatewayUrl.isBlank()) {
+                        authStatus = "Önce HTTPS Worker adresini kaydet."
+                    } else {
+                        lifecycleScope.launch {
+                            authStatus = "Google güvenli oturum açma başlatılıyor…"
+                            try {
+                                val session = performGoogleSignIn(this@MainActivity, gatewayUrl)
+                                withContext(Dispatchers.IO) { authStore.save(session) }
+                                authSession = session
+                                clientToken = session.accessToken
+                                memoryApiToken = session.accessToken
+                                authStatus = "Google girişi başarılı. Oturum Android Keystore ile şifrelenerek saklandı."
+                            } catch (error: Exception) {
+                                authStatus = "Google giriş başarısız: " + (error.message ?: "Bilinmeyen hata")
+                            }
+                        }
+                    }
+                },
+                onLogout = {
+                    lifecycleScope.launch {
+                        val previous = authStore.load()
+                        try {
+                            if (previous != null && gatewayUrl.isNotBlank()) {
+                                withContext(Dispatchers.IO) { AuthApi.logout(gatewayUrl, previous.refreshToken) }
+                            }
+                        } catch (_: Exception) {
+                            authStatus = "Sunucu çıkışı doğrulanamadı; yerel oturum kapatılacak."
+                        } finally {
+                            withContext(Dispatchers.IO) { authStore.clear() }
+                            authSession = null
+                            clientToken = store.getString(CLIENT_TOKEN, "") ?: ""
+                            memoryApiToken = store.getString(MEMORY_API_TOKEN, "") ?: ""
+                            authStatus = "Google oturumu bu cihazdan kapatıldı."
+                        }
+                    }
                 },
                 onSaveSettings = { url, token, memoryUrl, memoryToken ->
                     gatewayUrl = url.trim().trimEnd('/')
@@ -148,8 +193,8 @@ class MainActivity : ComponentActivity() {
                         lifecycleScope.launch {
                             memoryStatus = "Hafızaya kaydediliyor…"
                             try {
-                                withContext(Dispatchers.IO) { createRemoteMemory(memoryApiUrl, memoryApiToken, item) }
-                                memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, memoryApiToken) }
+                                withContext(Dispatchers.IO) { createRemoteMemory(memoryApiUrl, authStore.validAccessToken(memoryApiUrl) ?: memoryApiToken, item) }
+                                memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, authStore.validAccessToken(memoryApiUrl) ?: memoryApiToken) }
                                 memoryStatus = "Hafıza sunucuya kaydedildi."
                             } catch (e: Exception) {
                                 memoryStatus = "Kayıt başarısız: " + (e.message ?: "Sunucu hatası")
@@ -172,7 +217,7 @@ class MainActivity : ComponentActivity() {
                                 return@launch
                             }
                             try {
-                                withContext(Dispatchers.IO) { deleteRemoteMemory(memoryApiUrl, memoryApiToken, item.id) }
+                                withContext(Dispatchers.IO) { deleteRemoteMemory(memoryApiUrl, authStore.validAccessToken(memoryApiUrl) ?: memoryApiToken, item.id) }
                                 memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, memoryApiToken) }
                                 memoryStatus = "Not silindi. Önceki sohbet mesajları yeni AI isteklerine aktarılmayacak."
                             } catch (e: Exception) {
@@ -357,6 +402,9 @@ private fun LalaApp(
     memoryApiToken: String,
     memoryStatus: String,
     isSending: Boolean,
+    authStatus: String,
+    onGoogleSignIn: () -> Unit,
+    onLogout: () -> Unit,
     onSend: (String, Boolean) -> Unit,
     onSpeak: (String) -> Unit,
     onSaveSettings: (String, String, String, String) -> Unit,
@@ -390,7 +438,7 @@ private fun LalaApp(
                 when (tab) {
                     Tab.Chat -> ChatScreen(messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(), isSending, onSpeak)
                     Tab.Memory -> MemoryScreen(memories, memoryStatus, onAdd, onDelete)
-                    Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, memoryApiUrl, memoryApiToken, onSaveSettings)
+                    Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, memoryApiUrl, memoryApiToken, authStatus, onGoogleSignIn, onLogout, onSaveSettings)
                 }
             }
         }
@@ -587,7 +635,7 @@ private fun MemoryScreen(
 }
 
 @Composable
-private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, currentMemoryApiUrl: String, currentMemoryApiToken: String, onSave: (String, String, String, String) -> Unit) {
+private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, currentMemoryApiUrl: String, currentMemoryApiToken: String, authStatus: String, onGoogleSignIn: () -> Unit, onLogout: () -> Unit, onSave: (String, String, String, String) -> Unit) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
     var memoryUrl by remember(currentMemoryApiUrl) { mutableStateOf(currentMemoryApiUrl) }
@@ -595,6 +643,18 @@ private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, curr
     var saved by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Google hesabı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(authStatus, style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onGoogleSignIn, enabled = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() && url.trim().startsWith("https://")) {
+                Text("Google ile giriş")
+            }
+            OutlinedButton(onClick = onLogout) { Text("Oturumu kapat") }
+        }
+        if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
+            Text("Google girişi için GOOGLE_WEB_CLIENT_ID Gradle özelliği tanımlanmalıdır.", style = MaterialTheme.typography.labelSmall)
+        }
+        Divider()
         Text("Bağlantı için API adresini ve sunucunun imzasını doğruladığı JWT oturum belirtecini gir. Belirteçteki kullanıcı kimliği sunucu tarafından doğrulanır; OpenAI anahtarı buraya girilmez.")
         OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
         OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("JWT oturum belirteci") }, singleLine = true)
