@@ -150,3 +150,17 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - Token yedek JSON'una eklenmez. Bu çalışma yalnız cihazdaki mevcut gateway anahtarının saklanmasını sertleştirir; PR-E'deki kullanıcı oturumu/access-refresh token mimarisinin yerine geçmez.
 - Saf Kotlin TokenVault birim testleri; legacy migration, başarısız commit, şifreli okuma, kayıt ve fallback engelini kapsar.
 - Gerçek Android Keystore cihaz testi ve cihazdaki eski token'ın gerçek migration testi henüz yapılmadı; CI derlemesi/birim testleri bunun yerine geçmez.
+
+
+## PR-E — Google kimlik doğrulama ve Lala360 oturumu (19 Aralık 2026)
+- PR-D (#22) kullanıcı onayıyla squash-merge edildi: `b5c34326ab4d6059f931ea2e0ca4362fa4106eb7`. Birleştirme sonrası CI #324 başarılı: Worker testleri, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti.
+- PR-E çalışma dalı: `feature/e-google-auth-session` → `feature/d1-persistent-memory`.
+- Android tarafında Credential Manager + Google ID Token akışı eklendi. Google ID Token yalnızca giriş sırasında sunucuya gönderilir; kalıcı depolanmaz.
+- Android'de Lala360 access/refresh token çifti, ayrı bir Android Keystore AES-256/GCM anahtarıyla şifrelenerek SharedPreferences'a yazılır. Oturum verisi yedek JSON'una eklenmez. Çıkışta sunucu oturumu iptal edilmeye çalışılır ve yerel oturum temizlenir.
+- Google Web Client ID, `LALA360_GOOGLE_WEB_CLIENT_ID` Gradle property üzerinden BuildConfig'e alınır. Değer boşsa Google giriş düğmesi devre dışıdır; OAuth istemci kaydı veya kimlik bilgisi bu PR içinde oluşturulmaz.
+- Worker uçları: `POST /v1/auth/challenge`, `POST /v1/auth/google`, `POST /v1/auth/refresh`, `POST /v1/auth/logout`. Google JWKS ile RS256 imza; issuer, audience/azp, subject, iat, exp ve tek kullanımlık nonce doğrulaması yapılır.
+- Lala360 access token HS256 ile imzalanır ve 10 dakika geçerlidir. Refresh token 48 rastgele byte; veritabanında yalnız SHA-256 özeti tutulur, 30 gün geçerlidir ve her yenilemede döndürülür. Önceki refresh token'ın tekrar kullanımı aynı oturum ailesini iptal eder.
+- D1 migration taslağı: `backend/cloudflare-worker/migrations/0002_create_auth_sessions.sql`. İki tablo: `auth_login_challenges` (tek kullanımlık nonce ve 5 dakika TTL) ve `auth_refresh_tokens` (hash, aile, kullanıcı, süre ve iptal/rotasyon alanları).
+- Migration yalnızca dosya olarak eklendi. Hiçbir D1 veritabanında uygulanmadı; staging kaynağı, secret, Google Cloud OAuth kaydı veya deployment oluşturulmadı.
+- Worker testleri Google imza doğrulama, yanlış audience/nonce, challenge tekrar kullanımı, refresh rotasyonu, token replay ile aile iptali, logout, eksik yapılandırma ve hatalı istekleri kapsar. Android session vault testleri şifreli round-trip, yazma hatasında eski oturumu koruma ve temizlemeyi kapsar.
+- Henüz yapılmayanlar: Google OAuth Web Client ID konfigürasyonu; gerçek Google hesabıyla cihaz testi; D1 migration uygulaması; staging uçtan uca doğrulama. Sohbet/hafıza istekleri eski gateway token'ını kullanmaya devam eder; PR-B2 bunları Lala360 access token'a geçirecek.
