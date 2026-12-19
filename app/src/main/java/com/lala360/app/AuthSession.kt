@@ -1,0 +1,139 @@
+package com.lala360.app
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+internal data class AuthSession(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresAtEpochSeconds: Long,
+    val userId: String
+)
+
+internal class AuthSessionStore(context: Context) {
+    private val preferences = context.getSharedPreferences("lala360_auth_vault", Context.MODE_PRIVATE)
+    private val alias = "lala360.auth.session.v1"
+
+    @Synchronized fun save(session: AuthSession) {
+        val plain = JSONObject()
+            .put("access_token", session.accessToken)
+            .put("refresh_token", session.refreshToken)
+            .put("expires_at", session.expiresAtEpochSeconds)
+            .put("user_id", session.userId).toString()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        val packed = JSONObject()
+            .put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .put("data", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .toString()
+        check(preferences.edit().putString("session", packed).commit()) { "Oturum güvenli alana kaydedilemedi." }
+    }
+
+    @Synchronized fun load(): AuthSession? {
+        val packed = preferences.getString("session", null) ?: return null
+        return try {
+            val envelope = JSONObject(packed)
+            val iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP)
+            val data = Base64.decode(envelope.getString("data"), Base64.NO_WRAP)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+            val json = JSONObject(String(cipher.doFinal(data), Charsets.UTF_8))
+            AuthSession(
+                json.getString("access_token"),
+                json.getString("refresh_token"),
+                json.getLong("expires_at"),
+                json.optString("user_id")
+            )
+        } catch (_: Exception) {
+            clear()
+            null
+        }
+    }
+
+    @Synchronized fun clear() {
+        preferences.edit().remove("session").commit()
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                alias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+}
+
+internal object AuthApi {
+    fun challenge(baseUrl: String): JSONObject =
+        request(baseUrl, "/v1/auth/challenge", JSONObject(), "POST")
+
+    fun exchangeGoogleToken(baseUrl: String, challengeId: String, idToken: String): AuthSession {
+        val response = request(
+            baseUrl, "/v1/auth/google",
+            JSONObject().put("challenge_id", challengeId).put("id_token", idToken), "POST"
+        )
+        return response.toSession()
+    }
+
+    fun refresh(baseUrl: String, refreshToken: String): AuthSession =
+        request(baseUrl, "/v1/auth/refresh", JSONObject().put("refresh_token", refreshToken), "POST").toSession()
+
+    fun logout(baseUrl: String, refreshToken: String) {
+        request(baseUrl, "/v1/auth/logout", JSONObject().put("refresh_token", refreshToken), "POST")
+    }
+
+    private fun JSONObject.toSession(): AuthSession {
+        val access = optString("access_token")
+        val refresh = optString("refresh_token")
+        val ttl = optLong("expires_in", 0L)
+        if (access.isBlank() || refresh.isBlank() || ttl <= 0L) {
+            throw IllegalStateException("Oturum servisi geçersiz yanıt verdi.")
+        }
+        return AuthSession(access, refresh, System.currentTimeMillis() / 1000L + ttl, optString("user_id"))
+    }
+
+    private fun request(baseUrl: String, path: String, payload: JSONObject, method: String): JSONObject {
+        val connection = (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 15000
+            readTimeout = 20000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-store")
+        }
+        try {
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val json = JSONObject(body.ifBlank { "{}" })
+            if (status !in 200..299) {
+                val code = json.optJSONObject("error")?.optString("code").orEmpty()
+                throw IllegalStateException(if (code.isNotBlank()) "Oturum hatası: $code" else "Oturum HTTP $status hatası.")
+            }
+            return json
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
