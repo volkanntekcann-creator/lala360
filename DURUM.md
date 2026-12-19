@@ -17,10 +17,21 @@
 - Production Worker veya production D1'e girilmedi; production kaynaklarına dokunulmadı.
 - Bu güncelleme yalnızca durum dokümantasyonudur; uygulama kodu, veritabanı şeması veya migration dosyaları değiştirilmedi.
 
+## 2026-12-19 — Staging migration API token'ı iptal edildi
+
+- Cloudflare API token `Lala360-Staging-D1-Migration` (ID: `4e2f61f595ff86375c874c01cf29e2fe`) kullanıcı onayıyla iptal edildi.
+- Token, hesap genelinde Developer Platform → D1 → Edit yetkisine sahipti; token listesinde yalnızca bu token bulunduğu ve işlem sonrasında listenin boş olduğu doğrulandı.
+- Token'ın son kullanım bilgisi `Never` idi.
+- Yalnızca bu API token'ı iptal edildi. Başka token, Worker, D1 veritabanı, GitHub secret veya production kaynağı değiştirilmedi.
+- GitHub Actions repository secret `CLOUDFLARE_API_TOKEN` henüz kaldırılmadı. Secret içindeki değer okunmadı; iptal edilen token'a ait eski değer artık geçersizdir. Secret'ın kaldırılması ayrı bir güvenlik temizliği adımı olarak bekliyor.
+- Gelecekte yeni staging migration çalıştırılması gerekirse, gereken süreyle sınırlı ve mümkün olan en dar yetkili yeni bir token oluşturulmalı; eski token yeniden etkinleştirilemez.
+
 ## Önceki işlem kaydı
 
-- PR #27, #28 ve #29 staging dalına birleştirildi.
+- PR #27, #28, #29, #30 ve #31 staging dalına birleştirildi.
 - PR #29 merge commit: `b412d8388f715b75226bccf8bc01085fc727ee14`.
+- PR #30 merge commit: `3935f0db213db604655faa5643d695ffce5346b8`.
+- PR #31 merge commit: `f2246ee7b0ff65b9836cd7793081ea88bf6b42d7`.
 - Cloudflare staging Worker: `lala360-staging`; bağlı D1: `lala360-memory-staging`.
 - PR #29 ile staging D1 migration'larını Wrangler üzerinden çalıştıran, yalnızca doğrulanmış staging Worker/D1 kimliğini kullanan GitHub Actions workflow'u eklendi.
 - İlk workflow denemesi, GitHub Actions secret eksik olduğu için güvenli biçimde durdu; hiçbir D1 işlemi yapılmadı.
@@ -28,6 +39,6 @@
 
 ## Bilinen riskler ve takip
 
-- Cloudflare API token'ı hesap genelinde D1 Edit yetkisine sahip ve GitHub Actions secret olarak kayıtlı. Migration tamamlandığı için token'ın Cloudflare'dan iptal edilmesi ve artık gerekmiyorsa GitHub Actions secret'ının kaldırılması güvenlik açısından önerilir. Token iptali henüz doğrulanmadı.
+- GitHub Actions'ta `CLOUDFLARE_API_TOKEN` secret adı hâlâ kayıtlı; içindeki token iptal edildiği için geçersizdir. Secret'ı kaldırma işlemi henüz yapılmadı.
 - Migration workflow'u staging hedefiyle sınırlandırılmıştır; production kaynaklarına işlem yapılmayacak.
 - Migration uygulaması doğrulandı; sonraki teknik adım uygulama/backend entegrasyon testleri ve gerçek kullanıcı hafıza kayıt/geri çağırma akışının staging üzerinde doğrulanmasıdır.
