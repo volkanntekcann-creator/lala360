@@ -42,3 +42,13 @@
 - GitHub Actions'ta `CLOUDFLARE_API_TOKEN` secret adı hâlâ kayıtlı; içindeki token iptal edildiği için geçersizdir. Secret'ı kaldırma işlemi henüz yapılmadı.
 - Migration workflow'u staging hedefiyle sınırlandırılmıştır; production kaynaklarına işlem yapılmayacak.
 - Migration uygulaması doğrulandı; sonraki teknik adım uygulama/backend entegrasyon testleri ve gerçek kullanıcı hafıza kayıt/geri çağırma akışının staging üzerinde doğrulanmasıdır.
+
+
+## 2026-12-19 — Hafıza laboratuvarı entegrasyon hazırlığı
+
+- PR #14 içeriği, staging dalındaki güncel taban korunarak bağımsız `integration/memory-lab-staging-sync` dalına taşındı.
+- Staging D1 migration dosyaları, migration runner ve mevcut staging doğrulama kayıtları aynen korundu; migration çalıştırılmadı.
+- Android CI, staging dalındaki mevcut imzalama ve Worker kontrolleri korunarak Android JVM unit test adımıyla birleştirildi.
+- Hafıza laboratuvarı sentetik veri kümesi, evaluator testleri ve model benchmark dosyaları üretimden bağımsızdır.
+- Hiçbir staging/production Worker deploy'u, D1 yazma işlemi veya production değişikliği yapılmadı.
+- Entegrasyon PR'ı CI doğrulamasına gönderilecek; birleştirme kullanıcı onayı olmadan yapılmayacak.

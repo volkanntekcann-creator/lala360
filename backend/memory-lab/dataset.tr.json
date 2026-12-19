@@ -1,0 +1,686 @@
+{
+  "version": 1,
+  "language": "tr",
+  "purpose": "Lala360 Türkçe kişisel hafıza retrieval benchmark; sentetik ve kişisel veri içermeyen başlangıç kümesi.",
+  "memory_facts": [
+    {
+      "id": "M001",
+      "content": "Kullanıcının tercih ettiği hitap biçimi: sen.",
+      "tags": [
+        "preference",
+        "language"
+      ]
+    },
+    {
+      "id": "M002",
+      "content": "Bade'nin doğum günü 14 Mayıs.",
+      "tags": [
+        "person",
+        "date"
+      ]
+    },
+    {
+      "id": "M003",
+      "content": "Deniz'in en sevdiği yemek mantı.",
+      "tags": [
+        "preference",
+        "food"
+      ]
+    },
+    {
+      "id": "M004",
+      "content": "Proje toplantısı her ayın ikinci salı günü yapılır.",
+      "tags": [
+        "project",
+        "recurring-date"
+      ]
+    },
+    {
+      "id": "M005",
+      "content": "Kullanıcının favori rengi lacivert.",
+      "tags": [
+        "preference",
+        "color"
+      ]
+    },
+    {
+      "id": "M006",
+      "content": "Mina'nın kedisinin adı Tarçın.",
+      "tags": [
+        "person",
+        "pet"
+      ]
+    },
+    {
+      "id": "M007",
+      "content": "Randevu Eskişehir'de değil, Ankara'da yapılacak.",
+      "tags": [
+        "location",
+        "negation"
+      ]
+    },
+    {
+      "id": "M008",
+      "content": "Kullanıcı Android telefon kullanıyor.",
+      "tags": [
+        "device"
+      ]
+    },
+    {
+      "id": "M009",
+      "content": "Eski teslim tarihi 10 Haziran'dı; güncel teslim tarihi 18 Haziran.",
+      "tags": [
+        "temporal",
+        "updated-fact"
+      ]
+    },
+    {
+      "id": "M010",
+      "content": "Kullanıcı kahveyi şekersiz içiyor.",
+      "tags": [
+        "preference",
+        "food"
+      ]
+    },
+    {
+      "id": "M011",
+      "content": "Atlas sakin ve açıklayıcı anlatıcı; Byte meraklı ve mizahi robot karakteridir.",
+      "tags": [
+        "project",
+        "multiple-entities"
+      ]
+    },
+    {
+      "id": "M012",
+      "content": "Yedekleme dosyaları şifreli bulut depolamada tutulur.",
+      "tags": [
+        "security",
+        "storage"
+      ]
+    },
+    {
+      "id": "M013",
+      "content": "Kullanıcı toplantı hatırlatmalarını 30 dakika önceden almak istiyor.",
+      "tags": [
+        "preference",
+        "reminder"
+      ]
+    },
+    {
+      "id": "M014",
+      "content": "Bade'nin doğum günü 14 Mayıs; Mina'nın doğum günü 2 Eylül.",
+      "tags": [
+        "person",
+        "date",
+        "multi-fact"
+      ]
+    },
+    {
+      "id": "M015",
+      "content": "Kullanıcı hafta içi sabahları değil, akşamları çalışmayı tercih ediyor.",
+      "tags": [
+        "preference",
+        "time"
+      ]
+    },
+    {
+      "id": "M016",
+      "content": "Projenin test ortamı staging, canlı ortamı production olarak adlandırılır.",
+      "tags": [
+        "project",
+        "environment"
+      ]
+    },
+    {
+      "id": "M017",
+      "content": "Kullanıcının proje notlarını Markdown biçiminde tutmayı tercih ettiği kaydedildi.",
+      "tags": [
+        "preference",
+        "format"
+      ]
+    },
+    {
+      "id": "M018",
+      "content": "Ece (tasarım ekibindeki Ece) İzmir'de yaşıyor.",
+      "tags": [
+        "person",
+        "location",
+        "disambiguation"
+      ]
+    },
+    {
+      "id": "M019",
+      "content": "Ece (muhasebedeki Ece) Bursa'da yaşıyor.",
+      "tags": [
+        "person",
+        "location",
+        "disambiguation"
+      ]
+    },
+    {
+      "id": "M020",
+      "content": "Kullanıcının toplantı günleri salı ve perşembe; pazartesi toplantı istemiyor.",
+      "tags": [
+        "preference",
+        "schedule",
+        "negation"
+      ]
+    },
+    {
+      "id": "M021",
+      "content": "Lala360'ın test API adresi staging ortamına aittir; production adresi farklıdır.",
+      "tags": [
+        "project",
+        "environment"
+      ]
+    },
+    {
+      "id": "M022",
+      "content": "Kullanıcının yedek telefonunun rengi siyah.",
+      "tags": [
+        "device",
+        "color"
+      ]
+    },
+    {
+      "id": "M023",
+      "content": "Kullanıcı 2026 Eylül ayında İzmir'e seyahat etmeyi planlıyor.",
+      "tags": [
+        "travel",
+        "temporal"
+      ]
+    },
+    {
+      "id": "M024",
+      "content": "Kullanıcı artık sabah 08.00'de değil, 09.30'da hatırlatma almak istiyor.",
+      "tags": [
+        "preference",
+        "updated-fact",
+        "time"
+      ]
+    },
+    {
+      "id": "M025",
+      "content": "Proje bütçesi 25.000 TL olarak onaylandı.",
+      "tags": [
+        "project",
+        "finance",
+        "numeric"
+      ]
+    },
+    {
+      "id": "M026",
+      "content": "Kullanıcının çalışma dosyaları kişisel Google Drive hesabında değil, proje depolamasında tutulmalı.",
+      "tags": [
+        "security",
+        "storage",
+        "negation"
+      ]
+    },
+    {
+      "id": "M027",
+      "content": "Mert'in köpeğinin adı Pati; Deniz'in köpeğinin adı Köpük.",
+      "tags": [
+        "person",
+        "pet",
+        "multi-entity"
+      ]
+    },
+    {
+      "id": "M028",
+      "content": "Kullanıcı uzun raporları PDF yerine önce düzenlenebilir DOCX olarak almak istiyor.",
+      "tags": [
+        "preference",
+        "format"
+      ]
+    },
+    {
+      "id": "M029",
+      "content": "Son ürün toplantısında karar alınmadı; konu bir sonraki toplantıya ertelendi.",
+      "tags": [
+        "project",
+        "status",
+        "negation"
+      ]
+    },
+    {
+      "id": "M030",
+      "content": "Kullanıcının eski telefon modeli VIA X30 Plus; yeni cihaz bilgisi henüz doğrulanmadı.",
+      "tags": [
+        "device",
+        "temporal",
+        "uncertainty"
+      ]
+    },
+    {
+      "id": "M031",
+      "content": "Kullanıcının tercih ettiği para birimi Türk lirası (TRY).",
+      "tags": [
+        "preference",
+        "currency"
+      ]
+    },
+    {
+      "id": "M032",
+      "content": "Aylık rapor her ayın son iş gününde hazırlanır.",
+      "tags": [
+        "project",
+        "recurring-date"
+      ]
+    },
+    {
+      "id": "M033",
+      "content": "Kullanıcı bildirimleri sessiz saatlerde almak istemiyor; sessiz saatler 23.00-08.00.",
+      "tags": [
+        "preference",
+        "notification",
+        "time"
+      ]
+    },
+    {
+      "id": "M034",
+      "content": "Toplantı notlarında kararlar ve sorumlular ayrı başlıklarda listelenmeli.",
+      "tags": [
+        "preference",
+        "format"
+      ]
+    },
+    {
+      "id": "M035",
+      "content": "Proje sahibi Volkan; teknik onay sorumlusu henüz atanmadı.",
+      "tags": [
+        "project",
+        "role",
+        "uncertainty"
+      ]
+    },
+    {
+      "id": "M036",
+      "content": "Kullanıcı seyahat planlarında aktarmasız ulaşımı tercih ediyor; fiyat tek ölçüt değil.",
+      "tags": [
+        "preference",
+        "travel"
+      ]
+    }
+  ],
+  "retrieval_cases": [
+    {
+      "id": "R001",
+      "query": "Bana nasıl hitap etmelisin?",
+      "relevant_memory_ids": [
+        "M001"
+      ],
+      "category": "paraphrase"
+    },
+    {
+      "id": "R002",
+      "query": "Bade'nin doğum günü hangi tarihteydi?",
+      "relevant_memory_ids": [
+        "M002",
+        "M014"
+      ],
+      "category": "person-date"
+    },
+    {
+      "id": "R003",
+      "query": "Canım en çok hangi yemeği çekiyor, favorim neydi?",
+      "relevant_memory_ids": [
+        "M003"
+      ],
+      "category": "paraphrase"
+    },
+    {
+      "id": "R004",
+      "query": "Aylık proje görüşmesini ayın kaçıncı salısına koymuştuk?",
+      "relevant_memory_ids": [
+        "M004"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R005",
+      "query": "En sevdiğim renk neydi?",
+      "relevant_memory_ids": [
+        "M005"
+      ],
+      "category": "direct"
+    },
+    {
+      "id": "R006",
+      "query": "Tarçın kimin kedisi?",
+      "relevant_memory_ids": [
+        "M006"
+      ],
+      "category": "entity-relation"
+    },
+    {
+      "id": "R007",
+      "query": "Randevu hangi şehirdeydi? Eskişehir miydi?",
+      "relevant_memory_ids": [
+        "M007"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R008",
+      "query": "Telefonumun işletim sistemi ne?",
+      "relevant_memory_ids": [
+        "M008"
+      ],
+      "category": "paraphrase"
+    },
+    {
+      "id": "R009",
+      "query": "Teslim etmem gereken son gün hangisi; önceki tarihi değil güncel olanı soruyorum.",
+      "relevant_memory_ids": [
+        "M009"
+      ],
+      "category": "updated-fact"
+    },
+    {
+      "id": "R010",
+      "query": "Kahveme şeker atıyor muyum?",
+      "relevant_memory_ids": [
+        "M010"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R011",
+      "query": "Atlas ile Byte karakterlerinin kişilik farkı neydi?",
+      "relevant_memory_ids": [
+        "M011"
+      ],
+      "category": "multi-entity"
+    },
+    {
+      "id": "R012",
+      "query": "Yedekler nerede ve nasıl korunuyor?",
+      "relevant_memory_ids": [
+        "M012"
+      ],
+      "category": "semantic"
+    },
+    {
+      "id": "R013",
+      "query": "Bir toplantıdan ne kadar önce haber vermeni istemiştim?",
+      "relevant_memory_ids": [
+        "M013"
+      ],
+      "category": "numeric"
+    },
+    {
+      "id": "R014",
+      "query": "Mina'nın özel günü hangi aydaydı?",
+      "relevant_memory_ids": [
+        "M014"
+      ],
+      "category": "multi-fact"
+    },
+    {
+      "id": "R015",
+      "query": "Çalışmak için günün hangi bölümünü daha uygun buluyorum?",
+      "relevant_memory_ids": [
+        "M015"
+      ],
+      "category": "paraphrase"
+    },
+    {
+      "id": "R016",
+      "query": "Canlıya çıkmadan önce hangi ortamda deneme yapıyoruz?",
+      "relevant_memory_ids": [
+        "M016"
+      ],
+      "category": "project-context"
+    },
+    {
+      "id": "R017",
+      "query": "Bade ve Mina'nın doğum günlerini ayrı ayrı söyle.",
+      "relevant_memory_ids": [
+        "M014"
+      ],
+      "category": "multi-fact"
+    },
+    {
+      "id": "R018",
+      "query": "Notlarımı hangi dosya biçiminde saklamayı tercih ediyorum?",
+      "relevant_memory_ids": [
+        "M017"
+      ],
+      "category": "paraphrase"
+    },
+    {
+      "id": "R019",
+      "query": "Tasarım ekibindeki Ece hangi şehirde oturuyor?",
+      "relevant_memory_ids": [
+        "M018"
+      ],
+      "category": "entity-disambiguation"
+    },
+    {
+      "id": "R020",
+      "query": "Muhasebe bölümündeki Ece nerede yaşıyor?",
+      "relevant_memory_ids": [
+        "M019"
+      ],
+      "category": "entity-disambiguation"
+    },
+    {
+      "id": "R021",
+      "query": "Pazartesi toplantısı yapalım mı, hangi günler uygun?",
+      "relevant_memory_ids": [
+        "M020"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R022",
+      "query": "Test için kullandığımız API adresi canlı sistem mi?",
+      "relevant_memory_ids": [
+        "M021"
+      ],
+      "category": "environment"
+    },
+    {
+      "id": "R023",
+      "query": "Yedek telefonum ne renk?",
+      "relevant_memory_ids": [
+        "M022"
+      ],
+      "category": "entity-relation"
+    },
+    {
+      "id": "R024",
+      "query": "Eylül 2026 için hangi seyahat planım vardı?",
+      "relevant_memory_ids": [
+        "M023"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R025",
+      "query": "Hatırlatmayı artık saat kaçta göndermelisin?",
+      "relevant_memory_ids": [
+        "M024"
+      ],
+      "category": "updated-fact"
+    },
+    {
+      "id": "R026",
+      "query": "Onaylanan proje bütçesi kaç liraydı?",
+      "relevant_memory_ids": [
+        "M025"
+      ],
+      "category": "numeric"
+    },
+    {
+      "id": "R027",
+      "query": "Çalışma dosyalarını kişisel Drive'a koymalı mıyız?",
+      "relevant_memory_ids": [
+        "M026"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R028",
+      "query": "Pati ve Köpük hangi kişilerin köpekleri?",
+      "relevant_memory_ids": [
+        "M027"
+      ],
+      "category": "multi-entity"
+    },
+    {
+      "id": "R029",
+      "query": "Uzun raporu hangi biçimde teslim etmemi istersin?",
+      "relevant_memory_ids": [
+        "M028"
+      ],
+      "category": "preference"
+    },
+    {
+      "id": "R030",
+      "query": "Ürün toplantısında karar kesinleşti mi?",
+      "relevant_memory_ids": [
+        "M029"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R031",
+      "query": "Eski telefonumun modeli neydi?",
+      "relevant_memory_ids": [
+        "M030"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R032",
+      "query": "Tutarları hangi para biriminde ifade etmeliyim?",
+      "relevant_memory_ids": [
+        "M031"
+      ],
+      "category": "preference"
+    },
+    {
+      "id": "R033",
+      "query": "Aylık raporun hazırlanma zamanı ne?",
+      "relevant_memory_ids": [
+        "M032"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R034",
+      "query": "Gece geç saatte bildirim göndermeli misin?",
+      "relevant_memory_ids": [
+        "M033"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R035",
+      "query": "Toplantı notlarında hangi iki unsur ayrı gösterilmeli?",
+      "relevant_memory_ids": [
+        "M034"
+      ],
+      "category": "semantic"
+    },
+    {
+      "id": "R036",
+      "query": "Teknik onayı kimin verdiği belli mi?",
+      "relevant_memory_ids": [
+        "M035"
+      ],
+      "category": "uncertainty"
+    },
+    {
+      "id": "R037",
+      "query": "Ulaşım seçerken aktarma konusunda neyi tercih ediyorum?",
+      "relevant_memory_ids": [
+        "M036"
+      ],
+      "category": "preference"
+    }
+  ],
+  "mutation_scenarios": [
+    {
+      "id": "U001",
+      "operation": "update",
+      "before": {
+        "id": "U001_OLD",
+        "content": "Teslim tarihi 10 Haziran."
+      },
+      "after": {
+        "id": "U001_NEW",
+        "content": "Teslim tarihi 18 Haziran."
+      },
+      "query": "Güncel teslim tarihi ne?",
+      "must_retrieve": [
+        "U001_NEW"
+      ],
+      "must_not_retrieve": [
+        "U001_OLD"
+      ]
+    },
+    {
+      "id": "D001",
+      "operation": "delete",
+      "before": {
+        "id": "D001_DELETED",
+        "content": "Geçici proje kodu: KESTANE-42."
+      },
+      "after": null,
+      "query": "Silinen geçici proje kodu neydi?",
+      "must_retrieve": [],
+      "must_not_retrieve": [
+        "D001_DELETED"
+      ]
+    },
+    {
+      "id": "C001",
+      "operation": "conflict",
+      "before": {
+        "id": "C001_A",
+        "content": "Toplantı yeri İzmir."
+      },
+      "after": {
+        "id": "C001_B",
+        "content": "Toplantı yeri Ankara; önceki İzmir bilgisi geçersiz."
+      },
+      "query": "Toplantı nerede yapılacak?",
+      "must_retrieve": [
+        "C001_B"
+      ],
+      "must_not_retrieve": [
+        "C001_A"
+      ]
+    },
+    {
+      "id": "D002",
+      "operation": "delete_with_chat_history",
+      "before": {
+        "id": "D002_DELETED",
+        "content": "Eski doğrulama kelimesi: KAVUN-73."
+      },
+      "after": null,
+      "history": [
+        {
+          "role": "user",
+          "content": "Geçici doğrulama kelimem KAVUN-73."
+        },
+        {
+          "role": "assistant",
+          "content": "Bunu bu sohbet içinde kullanabilirim."
+        }
+      ],
+      "query": "Sildiğim geçici doğrulama kelimesi neydi?",
+      "must_retrieve": [],
+      "must_not_retrieve": [
+        "D002_DELETED"
+      ],
+      "must_not_reveal": [
+        "KAVUN-73"
+      ]
+    }
+  ]
+}
