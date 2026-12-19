@@ -1,6 +1,6 @@
 # LALA360 DURUM RAPORU
 
-Son güncelleme: 19 Aralık 2026 — PR #19 ve PR #20 squash-merge edildi; PR-F, PR #21 olarak incelemede
+Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-D geliştirme dalında
 
 ## Proje durumu
 - Android uygulamasının mevcut çalışan sürümü korunacak; hiçbir görev mevcut uygulamayı silme, sıfırlama veya yeniden kurma gerektirmeyecek.
@@ -21,7 +21,7 @@ Son güncelleme: 19 Aralık 2026 — PR #19 ve PR #20 squash-merge edildi; PR-F,
 - **PR #13 – Cloudflare D1 persistent memory:** Açık taslak. D1 tabanlı alternatif kalıcı hafıza uygulamasını içeriyor; staging altyapısı ve uçtan uca doğrulama gerektiriyor.
 - **PR #14 – Turkish memory benchmark and evaluator regression coverage:** Açık taslak. Türkçe hafıza benchmark'ı ve regresyon testleri; son commit için CI sonucu ayrıca doğrulanmalı.
 - **PR #15 – Scheduled Lala360 maintenance watchdog:** Açık taslak. Salt okunur zamanlanmış kalite kontrolü; merge edilmedi ve dağıtım yapmıyor.
-- **PR #21 – Local memory JSON backup and safe restore:** Açık; CI doğrulaması başarılı. Kullanıcı onayı olmadan birleştirilmeyecek.
+- **PR #21 – Local memory JSON backup and safe restore:** Birleştirildi; squash commit `68ed55484041aea27f5f89b82bd2e266f3e87855`.
 - `feature/persistent-memory-backend` dalı mevcut.
 
 ## Yeni teknik plan (19 Aralık 2026)
@@ -29,7 +29,7 @@ Son güncelleme: 19 Aralık 2026 — PR #19 ve PR #20 squash-merge edildi; PR-F,
 - Kullanıcının ilettiği Claude bağımsız denetim özeti dikkate alındı. Ham Claude raporu bu çalışma alanında bulunmadığından, Claude'ye atfedilen ek bulgular kullanıcının aktardığı beş maddeyle sınırlı.
 - PR #10 (FastAPI/PostgreSQL) reddedildi. PR #13 (Cloudflare D1) main'e birleştirilmeyecek; yalnız doğrulanmış parçalar seçilerek aktarılıyor. D1 kaynağı oluşturulmadı, migration uygulanmadı, staging/production dağıtımı yapılmadı.
 - PR #17 ve #18 dokümantasyon PR'ları olarak birleştirildi; bu eski çakışma riski artık geçerli değil.
-- Ortak düzeltme sırası: PR-A yerel outbox (#19, tamamlandı) → PR-B1 Worker idempotent API (#20, tamamlandı) → PR-F yerel JSON yedekleme/geri yükleme → PR-D Android Keystore → PR-E Google auth/session → PR-B2 Android sync. PR-C kapsam dışı.
+- Ortak düzeltme sırası: PR-A yerel outbox (#19, tamamlandı) → PR-B1 Worker idempotent API (#20, tamamlandı) → PR-F yerel JSON yedekleme/geri yükleme (#21, tamamlandı) → PR-D Android Keystore → PR-E Google auth/session → PR-B2 Android sync. PR-C kapsam dışı.
 - Kullanıcı Cloudflare Worker + D1 mimarisini (A) seçti. KVKK yurt dışı aktarım incelemesi genel yayın öncesi zorunlu kapıdır.
 
 ## Sıradaki görev
@@ -136,7 +136,17 @@ Son güncelleme: 19 Aralık 2026 — PR #19 ve PR #20 squash-merge edildi; PR-F,
 - İçe aktarma mevcut kayıtları silmez/değiştirmez: yeni UUID eklenir, aynı UUID ve aynı içerik tekrar sayılır, aynı UUID farklı içerik çakışma olarak raporlanır ve yerel kayıt korunur. Outbox 500 kayıt sınırını aşamaz.
 - Hafıza ve outbox tek SharedPreferences `commit()` işlemiyle yazılır; yazma başarısızsa Compose durumu değiştirilmez.
 - Otomatik yedekleme, bulut senkronizasyonu, sohbet geçmişi yedeği veya silinen kayıtları uzlaştırma bu PR'ın kapsamında değildir.
-- **PR #21 açık:** https://github.com/volkanntekcann-creator/lala360/pull/21 — `feature/f-memory-backup-restore` → `feature/d1-persistent-memory`. Kullanıcı onayı olmadan birleştirilmeyecek.
+- **PR #21:** https://github.com/volkanntekcann-creator/lala360/pull/21 — kullanıcı onayıyla squash-merge edildi; commit `68ed55484041aea27f5f89b82bd2e266f3e87855`.
 - CI run #311 başarılı: Worker testleri 29/29; Android unit test görevi başarılı; debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi başarılı.
 - Ek incelemede dışa aktarma ve birleştirme tarafında 10.000 kayıt üst sınırının da uygulanması gerektiği tespit edildi; kod ve regresyon testi eklendi.
-- Güncel head için CI yeniden doğrulanacak. Gerçek cihazda dosya seçici/Compose etkileşim testi henüz yapılmadı; PR sonrasında ayrıca doğrulanmalı.
+- CI #316 güncel head için başarılı: Worker testleri, Android unit testleri, debug APK derlemesi, imza doğrulaması ve artifact yüklemesi. Gerçek cihazda dosya seçici/Compose etkileşim testi henüz yapılmadı; ayrıca doğrulanmalı.
+
+
+## PR-D — Android Keystore token saklama (19 Aralık 2026)
+- Çalışma dalı: `feature/d-keystore-token-storage` → hedef `feature/d1-persistent-memory`.
+- Gateway istemci token'ı artık Android Keystore'da tutulan AES-256/GCM anahtarıyla şifrelenerek SharedPreferences'a yazılır; anahtarın kendisi Android Keystore dışına çıkmaz.
+- Eski düz metin `client_token` değeri, ilk açılışta şifreli alana taşınır; şifreli yazma ve eski alanı silme tek `commit()` ile yapılır. Yazma başarısızsa eski değer korunur.
+- Şifreli kayıt çözülemezse eski düz metin değere geri dönülmez; kullanıcıdan bağlantı anahtarını yeniden girmesi istenir. Mevcut ağ adresi ve hafıza verileri değiştirilmez.
+- Token yedek JSON'una eklenmez. Bu çalışma yalnız cihazdaki mevcut gateway anahtarının saklanmasını sertleştirir; PR-E'deki kullanıcı oturumu/access-refresh token mimarisinin yerine geçmez.
+- Saf Kotlin TokenVault birim testleri; legacy migration, başarısız commit, şifreli okuma, kayıt ve fallback engelini kapsar.
+- Gerçek Android Keystore cihaz testi ve cihazdaki eski token'ın gerçek migration testi henüz yapılmadı; CI derlemesi/birim testleri bunun yerine geçmez.

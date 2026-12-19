@@ -53,7 +53,6 @@ private const val CHAT = "chat_messages"
 private const val MEMORY = "saved_memories"
 private const val MEMORY_OUTBOX = "pending_memory_outbox"
 private const val GATEWAY_URL = "gateway_url"
-private const val CLIENT_TOKEN = "client_token"
 
 class MainActivity : ComponentActivity() {
     private var speechOutput: TextToSpeech? = null
@@ -66,6 +65,13 @@ class MainActivity : ComponentActivity() {
             }
         }
         val store = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val tokenVault = TokenVault(SharedPreferencesTokenVaultStore(store), AndroidKeystoreTokenCipher())
+        val initialClientToken = try {
+            tokenVault.load().orEmpty()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Kayıtlı bağlantı anahtarı açılamadı. Ayarlardan yeniden girmen gerekiyor.", Toast.LENGTH_LONG).show()
+            ""
+        }
         setContent {
             var messages by remember {
                 mutableStateOf<List<ChatMessage>>(
@@ -84,7 +90,7 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf<List<PendingMemory>>(loadPendingMemories(store))
             }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
-            var clientToken by remember { mutableStateOf(store.getString(CLIENT_TOKEN, "") ?: "") }
+            var clientToken by remember { mutableStateOf(initialClientToken) }
             var isSending by remember { mutableStateOf(false) }
             LalaApp(
                 messages, memories, pendingMemories, gatewayUrl, clientToken, isSending,
@@ -113,10 +119,22 @@ class MainActivity : ComponentActivity() {
                     speechOutput?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lala-reply")
                 },
                 onSaveSettings = { url, token ->
-                    gatewayUrl = url.trim().trimEnd('/')
-                    clientToken = token.trim()
-                    store.edit().putString(GATEWAY_URL, gatewayUrl)
-                        .putString(CLIENT_TOKEN, clientToken).apply()
+                    val normalizedUrl = url.trim().trimEnd('/')
+                    val normalizedToken = token.trim()
+                    val saved = try {
+                        tokenVault.save(normalizedToken)
+                    } catch (error: Exception) {
+                        Toast.makeText(this@MainActivity, "Anahtar güvenli kaydedilemedi: ${error.message ?: "Güvenlik deposu hatası"}", Toast.LENGTH_LONG).show()
+                        false
+                    }
+                    if (saved) {
+                        gatewayUrl = normalizedUrl
+                        clientToken = normalizedToken
+                        store.edit().putString(GATEWAY_URL, gatewayUrl).apply()
+                    } else if (normalizedToken.isNotBlank()) {
+                        Toast.makeText(this@MainActivity, "Ayarlar kaydedilemedi; mevcut kayıt korunuyor.", Toast.LENGTH_LONG).show()
+                    }
+                    saved
                 },
                 onAdd = { item ->
                     val alreadyQueued = pendingMemories.any { it.id == item.id }
@@ -342,7 +360,7 @@ private fun LalaApp(
     isSending: Boolean,
     onSend: (String, Boolean) -> Unit,
     onSpeak: (String) -> Unit,
-    onSaveSettings: (String, String) -> Unit,
+    onSaveSettings: (String, String) -> Boolean,
     onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit,
     onClear: () -> Unit,
@@ -609,7 +627,7 @@ private fun MemoryScreen(
 }
 
 @Composable
-private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSave: (String, String) -> Unit) {
+private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSave: (String, String) -> Boolean) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
     var saved by remember { mutableStateOf(false) }
@@ -618,7 +636,7 @@ private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSa
         Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve özel test erişim anahtarını gir. OpenAI API anahtarı buraya girilmez; yalnızca sunucuda saklanır.")
         OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
         OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
-        Button(onClick = { onSave(url, token); saved = true }, enabled = url.trim().startsWith("https://") && token.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
+        Button(onClick = { saved = onSave(url, token) }, enabled = url.trim().startsWith("https://") && token.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
         if (saved) Text("✓ Bağlantı ayarları kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         else Text("Sunucu adresini ve özel bağlantı anahtarını girip kaydet.", style = MaterialTheme.typography.bodySmall)
         Text("Güvenlik notu: Bu özel test anahtarı APK içinde tamamen gizli değildir. Uygulamayı başkalarıyla paylaşmadan önce kullanıcı bazlı kimlik doğrulama ve kota sistemi kurulmalıdır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
