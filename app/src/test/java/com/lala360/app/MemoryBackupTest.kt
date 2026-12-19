@@ -81,6 +81,31 @@ class MemoryBackupTest {
     }
 
     @Test
+    fun memoryCountLimitIsEnforcedOnExportAndRestore() {
+        val tooMany = (0..MemoryBackup.MAX_MEMORY_RECORDS).map { index ->
+            MemoryItem("Başlık $index", "Ayrıntı $index", uuidFor(index + 1))
+        }
+        var exportRejected = false
+        try {
+            MemoryBackup.encode(tooMany, emptyList())
+        } catch (_: IllegalArgumentException) {
+            exportRejected = true
+        }
+        assertTrue(exportRejected)
+
+        val local = tooMany.dropLast(1)
+        val incoming = MemoryBackupData(listOf(tooMany.last()), emptyList())
+        var restoreRejected = false
+        try {
+            MemoryBackup.merge(local, emptyList(), incoming)
+        } catch (_: IllegalArgumentException) {
+            restoreRejected = true
+        }
+        assertTrue(restoreRejected)
+        assertEquals(MemoryBackup.MAX_MEMORY_RECORDS, local.size)
+    }
+
+    @Test
     fun malformedOrUnsupportedBackupIsRejected() {
         val valid = MemoryBackup.encode(listOf(MemoryItem("Başlık", "Ayrıntı", firstId)), emptyList())
         val unsupported = JSONObject(valid).put("schemaVersion", 99).toString()
