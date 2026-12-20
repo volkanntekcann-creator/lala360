@@ -36,6 +36,18 @@ function runNode(script, extraArgs = []) {
   };
 }
 
+async function resolveResultPath(explicitPath, stateDir, defaultName) {
+  if (explicitPath) return path.resolve(explicitPath);
+  const candidate = path.join(stateDir, defaultName);
+  try {
+    await readFile(candidate, "utf8");
+    return candidate;
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 function nextActions(dataset, retrievalReport, mutationReport) {
   const actions = [];
   if (!retrievalReport) {
@@ -83,6 +95,9 @@ function nextActions(dataset, retrievalReport, mutationReport) {
 }
 
 export async function runCycle(options = {}) {
+  const stateDir = options.stateDir || STATE_DIR;
+  const retrievalResults = await resolveResultPath(options.retrievalResults, stateDir, "latest-retrieval.json");
+  const mutationResults = await resolveResultPath(options.mutationResults, stateDir, "latest-mutation.json");
   const dataset = JSON.parse(await readFile(path.join(ROOT, "dataset.tr.json"), "utf8"));
   const checks = [];
   const validation = runNode("validate_dataset.mjs");
@@ -90,16 +105,16 @@ export async function runCycle(options = {}) {
   if (validation.exit_code !== 0) throw new Error("Veri kümesi doğrulaması başarısız: " + validation.stderr);
 
   let retrievalReport = null;
-  if (options.retrievalResults) {
-    const evaluated = runNode("evaluate.mjs", ["--results", path.resolve(options.retrievalResults), "--k", "5"]);
+  if (retrievalResults) {
+    const evaluated = runNode("evaluate.mjs", ["--results", retrievalResults, "--k", "5"]);
     checks.push({ id: "retrieval-evaluation", ...evaluated });
     if (evaluated.exit_code !== 0) throw new Error("Retrieval değerlendirmesi başarısız: " + evaluated.stderr);
     retrievalReport = JSON.parse(evaluated.stdout);
   }
 
   let mutationReport = null;
-  if (options.mutationResults) {
-    const evaluated = runNode("evaluate_mutations.mjs", ["--results", path.resolve(options.mutationResults)]);
+  if (mutationResults) {
+    const evaluated = runNode("evaluate_mutations.mjs", ["--results", mutationResults]);
     checks.push({ id: "mutation-evaluation", ...evaluated });
     if (evaluated.stdout) mutationReport = JSON.parse(evaluated.stdout);
     if (evaluated.exit_code !== 0 && !mutationReport) throw new Error("Mutation değerlendirmesi çalıştırılamadı: " + evaluated.stderr);
@@ -108,11 +123,12 @@ export async function runCycle(options = {}) {
   const cycleId = new Date().toISOString();
   let previousQueue = null;
   try {
-    previousQueue = JSON.parse(await readFile(path.join(options.stateDir || STATE_DIR, "experiment-queue.json"), "utf8"));
+    previousQueue = JSON.parse(await readFile(path.join(stateDir, "experiment-queue.json"), "utf8"));
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
-  const queue = reconcileExperimentQueue(previousQueue, nextActions(dataset, retrievalReport, mutationReport), cycleId);
+  const actions = nextActions(dataset, retrievalReport, mutationReport);
+  const queue = reconcileExperimentQueue(previousQueue, actions, cycleId);
 
   const state = {
     schema_version: 1,
@@ -131,10 +147,9 @@ export async function runCycle(options = {}) {
       failed: mutationReport.failed,
       gate_passed: mutationReport.deletion_and_update_gate_passed
     } : null,
-    next_actions: nextActions(dataset, retrievalReport, mutationReport),
+    next_actions: actions,
     queue_summary: { pending: queue.pending_count, resolved: queue.resolved_count }
   };
-  const stateDir = options.stateDir || STATE_DIR;
   await mkdir(stateDir, { recursive: true });
   await writeFile(path.join(stateDir, "lab-state.json"), JSON.stringify(state, null, 2) + "\n", "utf8");
   await writeFile(path.join(stateDir, "experiment-queue.json"), JSON.stringify(queue, null, 2) + "\n", "utf8");
