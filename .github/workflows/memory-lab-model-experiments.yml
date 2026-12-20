@@ -1,0 +1,218 @@
+name: Memory Lab Scheduled Model Experiments
+
+on:
+  # Weekly CPU runs use GitHub-hosted public-repository runners; no paid GPU is started.
+  schedule:
+    - cron: "17 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-lab-state-write
+  cancel-in-progress: false
+
+jobs:
+  embedding-benchmark:
+    name: "CPU embedding benchmark: ${{ matrix.model }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - model: BAAI/bge-m3
+            slug: baai-bge-m3
+          - model: Qwen/Qwen3-Embedding-0.6B
+            slug: qwen-qwen3-embedding-0.6b
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the current lab implementation
+        uses: actions/checkout@v4
+        with:
+          ref: staging
+          path: lab-source
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: lab-source/backend/memory-lab/requirements.txt
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate the benchmark source and dataset
+        working-directory: lab-source
+        run: |
+          node backend/memory-lab/validate_dataset.mjs
+          node backend/memory-lab/test_evaluators.mjs
+          python -m py_compile backend/memory-lab/run_embedding_benchmark.py
+
+      - name: Install CPU benchmark dependencies
+        run: python -m pip install -r lab-source/backend/memory-lab/requirements.txt
+
+      - name: Resolve and record immutable model revision
+        id: model
+        env:
+          MODEL_ID: ${{ matrix.model }}
+        run: |
+          REVISION="$(python -c 'import os; from huggingface_hub import HfApi; print(HfApi().model_info(os.environ["MODEL_ID"]).sha)')"
+          test -n "$REVISION"
+          echo "revision=$REVISION" >> "$GITHUB_OUTPUT"
+          echo "Resolved ${{ matrix.model }} to $REVISION"
+
+      - name: Run CPU embedding retrieval benchmark
+        working-directory: lab-source
+        env:
+          MODEL_ID: ${{ matrix.model }}
+          MODEL_REVISION: ${{ steps.model.outputs.revision }}
+        run: |
+          python backend/memory-lab/run_embedding_benchmark.py \
+            --model "$MODEL_ID" \
+            --revision "$MODEL_REVISION" \
+            --device cpu \
+            --top-k 10 \
+            --batch-size 4
+
+      - name: Evaluate retrieval quality
+        working-directory: lab-source
+        env:
+          MODEL_SLUG: ${{ matrix.slug }}
+        run: |
+          node backend/memory-lab/evaluate.mjs \
+            --results "backend/memory-lab/results/$MODEL_SLUG.json" --k 5 \
+            > "backend/memory-lab/results/$MODEL_SLUG.metrics.json"
+
+      - name: Upload model results and metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: memory-model-results-${{ matrix.slug }}
+          path: lab-source/backend/memory-lab/results/*.json
+          if-no-files-found: error
+          retention-days: 14
+
+  persist-benchmark:
+    name: Persist verified benchmark results
+    needs: embedding-benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Download both model result artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: memory-model-results-*
+          path: state-output
+          merge-multiple: true
+
+      - name: Check out the isolated lab state branch
+        uses: actions/checkout@v4
+        with:
+          ref: memory-lab-state
+          path: state-store
+
+      - name: Select the best measured embedding and persist evidence
+        env:
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          python - <<'PY'
+          import json, os, shutil
+          from pathlib import Path
+
+          output = Path("state-output")
+          state = Path("state-store")
+          metric_files = sorted(output.glob("*.metrics.json"))
+          if len(metric_files) != 2:
+              raise SystemExit(f"Expected exactly two model metric reports, found {len(metric_files)}")
+
+          candidates = []
+          for metrics_path in metric_files:
+              metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+              slug = metrics_path.name.removesuffix(".metrics.json")
+              ranking_path = output / f"{slug}.json"
+              metadata_path = output / f"{slug}.metadata.json"
+              if not ranking_path.is_file() or not metadata_path.is_file():
+                  raise SystemExit(f"Missing ranking or metadata for {slug}")
+              metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+              if metrics.get("case_count") != metadata.get("retrieval_cases"):
+                  raise SystemExit(f"Dataset case count mismatch for {slug}")
+              candidates.append({
+                  "slug": slug,
+                  "metrics": metrics,
+                  "metadata": metadata,
+                  "ranking": ranking_path
+              })
+
+          candidates.sort(
+              key=lambda item: (
+                  item["metrics"]["macro"]["ndcg_at_k"],
+                  item["metrics"]["macro"]["mrr"],
+                  item["metrics"]["macro"]["recall_at_k"]
+              ),
+              reverse=True
+          )
+          winner = candidates[0]
+          run_id = os.environ["RUN_ID"]
+          run_dir = state / "benchmarks" / run_id
+          latest_dir = state / "benchmarks" / "latest"
+          run_dir.mkdir(parents=True, exist_ok=True)
+          latest_dir.mkdir(parents=True, exist_ok=True)
+
+          for item in candidates:
+              for source in (
+                  item["ranking"],
+                  output / f'{item["slug"]}.metadata.json',
+                  output / f'{item["slug"]}.metrics.json'
+              ):
+                  shutil.copy2(source, run_dir / source.name)
+                  shutil.copy2(source, latest_dir / source.name)
+
+          shutil.copy2(winner["ranking"], state / "latest-retrieval.json")
+          summary = {
+              "run_id": int(run_id),
+              "run_number": int(os.environ["RUN_NUMBER"]),
+              "workflow_commit": os.environ["COMMIT_SHA"],
+              "dataset_version": winner["metrics"]["dataset_version"],
+              "case_count": winner["metrics"]["case_count"],
+              "selection_rule": "highest nDCG@5, then MRR, then Recall@5",
+              "winner": {
+                  "model": winner["metadata"]["model"],
+                  "revision": winner["metadata"]["revision"],
+                  "macro": winner["metrics"]["macro"]
+              },
+              "candidates": [
+                  {
+                      "model": item["metadata"]["model"],
+                      "revision": item["metadata"]["revision"],
+                      "macro": item["metrics"]["macro"]
+                  }
+                  for item in candidates
+              ]
+          }
+          for target in (run_dir / "benchmark-summary.json", latest_dir / "benchmark-summary.json", state / "latest-benchmark-summary.json"):
+              target.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(summary, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Commit benchmark evidence to the state branch
+        shell: bash
+        run: |
+          git -C state-store config user.name "github-actions[bot]"
+          git -C state-store config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C state-store add latest-retrieval.json latest-benchmark-summary.json benchmarks/
+          if git -C state-store diff --cached --quiet; then
+            echo "No benchmark state changes to persist."
+          else
+            git -C state-store commit -m "chore(memory-lab): persist scheduled model benchmark"
+            git -C state-store push origin HEAD:memory-lab-state
+          fi
