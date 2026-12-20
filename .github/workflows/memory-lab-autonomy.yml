@@ -8,8 +8,9 @@ on:
 permissions:
   contents: read
 
+# Shared with the model benchmark workflow so both jobs cannot race on the state branch.
 concurrency:
-  group: memory-lab-autonomous-control
+  group: memory-lab-state-write
   cancel-in-progress: false
 
 jobs:
