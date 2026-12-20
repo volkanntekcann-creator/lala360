@@ -1,0 +1,98 @@
+name: Memory Lab Autonomous Control Cycle
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Shared with the model benchmark workflow so both jobs cannot race on the state branch.
+concurrency:
+  group: memory-lab-state-write
+  cancel-in-progress: false
+
+jobs:
+  control-cycle:
+    name: Validate and run one lab control cycle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the lab source from staging
+        uses: actions/checkout@v4
+        with:
+          ref: staging
+          path: lab-source
+          persist-credentials: false
+
+      - name: Restore persistent lab state
+        uses: actions/checkout@v4
+        with:
+          ref: memory-lab-state
+          path: state-store
+          persist-credentials: false
+
+      - name: Connect state directory
+        shell: bash
+        run: |
+          rm -rf lab-source/backend/memory-lab/state
+          ln -s "$GITHUB_WORKSPACE/state-store" lab-source/backend/memory-lab/state
+
+      - name: Validate dataset and evaluator regressions
+        working-directory: lab-source
+        run: |
+          node backend/memory-lab/validate_dataset.mjs
+          node backend/memory-lab/test_evaluators.mjs
+          node --test backend/memory-lab/run_lab.test.mjs backend/memory-lab/experiment_queue.test.mjs
+
+      - name: Execute the control cycle
+        working-directory: lab-source
+        run: node backend/memory-lab/run_lab.mjs
+
+      - name: Publish state for the isolated persistence job
+        uses: actions/upload-artifact@v4
+        with:
+          name: memory-lab-state
+          path: |
+            state-store/lab-state.json
+            state-store/experiment-queue.json
+          if-no-files-found: error
+          retention-days: 7
+
+  persist-state:
+    name: Persist state on the dedicated branch
+    needs: control-cycle
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the state branch
+        uses: actions/checkout@v4
+        with:
+          ref: memory-lab-state
+          path: state-store
+
+      - name: Download the generated state
+        uses: actions/download-artifact@v4
+        with:
+          name: memory-lab-state
+          path: state-output
+
+      - name: Commit the updated lab state
+        shell: bash
+        run: |
+          cp state-output/lab-state.json state-store/lab-state.json
+          cp state-output/experiment-queue.json state-store/experiment-queue.json
+          git -C state-store config user.name "github-actions[bot]"
+          git -C state-store config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C state-store add lab-state.json experiment-queue.json
+          if git -C state-store diff --cached --quiet; then
+            echo "No state changes to persist."
+          else
+            git -C state-store commit -m "chore(memory-lab): persist scheduled control cycle"
+            git -C state-store push origin HEAD:memory-lab-state
+          fi
