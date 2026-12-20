@@ -1,5 +1,15 @@
 # Lala360 — Durum
 
+## 2026-12-20 — Staging Google oturum anahtarı yapılandırıldı
+
+- Cloudflare Dashboard üzerinden yalnızca `lala360-staging` Worker'ına `LALA_SESSION_SECRET` adlı güçlü, rastgele bir Worker secret eklendi; değer depoya, sohbete veya loglara yazılmadı.
+- Secret kaydedildiğinde Cloudflare otomatik olarak yeni Worker sürümü oluşturdu: `c9f5eeb1`; dağıtım durumu `Ready`.
+- Mevcut yapılandırma salt-okunur olarak doğrulandı: Workers AI binding `AI`, D1 binding `DB` → `lala360-memory-staging`; `GOOGLE_WEB_CLIENT_ID`, `LALA_SESSION_ISSUER=lala360` ve `LALA_SESSION_AUDIENCE=lala360-api` mevcut.
+- Staging sağlık kontrolü başarılı: `GET /health` → HTTP 200, `ok: true`, servis `lala360-ai-gateway`, API v1.
+- Token issuer Worker'ına dokunulmadı; `ADMIN_TOKEN` oluşturulmadı. Production uygulama Worker'ı, production D1, migration/şema ve canlı kullanıcı verileri değiştirilmedi.
+- Google ile gerçek cihaz girişi, challenge/nonce, refresh rotation ve kalıcı hafıza uçtan uca testi henüz yapılmadı.
+- Bu kayıt yalnızca staging yapılandırma/deployment durumunu belgelendirir; secret değeri içermez.
+
 ## 2026-12-19 — Staging D1 migration'ları uygulandı ve doğrulandı
 
 - GitHub Actions repository secret `CLOUDFLARE_API_TOKEN` eklendi; secret adı GitHub Actions sayfasında mevcut olarak doğrulandı. Secret değeri okunmadı veya loglanmadı.
