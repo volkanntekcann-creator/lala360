@@ -188,3 +188,13 @@
 - Android uygulama kimliği `com.lala360.app.installtest` olarak korundu; çalışan uygulamanın paket kimliği değiştirilmedi.
 - CI tetikleme dalı: `feature/google-oauth-client-id-staging`; Worker deploy'u için ayrıca onay gerekir.
 - Bu değişiklik staging yapılandırması içindir. Cloudflare Worker deploy'u, production ayarı, D1 şeması/migration'ı ve kullanıcı verileri değiştirilmedi.
+
+
+## 2026-12-20 — PR #14 güncel staging ile güvenli karşılaştırma
+
+- PR #14 (`feature/turkish-memory-lab`) açık durumdadır; GitHub karşılaştırması staging dalının PR dalından 77 commit ileride ve PR dalının staging'den 40 commit ileride olduğunu gösterir. GitHub birleştirilebilirlik durumu `dirty` olduğundan PR doğrudan birleştirilmedi.
+- PR #14'ün 20 değişen dosyası ve dosya yamaları incelendi. Bazı dosyalar staging ile aynı; farklı olan dosyaların içerikleri ise staging'de daha sonraki geliştirmelerle evrilmiş durumdadır. Özellikle `MainActivity.kt` içindeki kalıcı sohbet bağlam sınırı, güncel token yenileme ve oturum entegrasyonuyla birlikte staging'de korunmaktadır. `ChatContextPolicy.kt` ve birim testleri de staging ile aynıdır.
+- Hafıza laboratuvarı veri kümesi, evaluator'lar, benchmark çalıştırıcıları ve README staging'de mevcuttur; PR #14'teki eski içerikler güncel sürümlerin üzerine yazılmadı. Bu nedenle PR #14'ten toplu cherry-pick/merge yapılması gereksiz ve risklidir.
+- Güncel staging HEAD `a19836df7495bf902ea3a5912781beecae037271` için Android CI run `50593452586` başarılıdır: Cloudflare Worker/staging guard testleri, Android JVM birim testleri, debug APK derlemesi ve APK imza doğrulaması geçti. Aynı commit için Cloudflare staging Worker build check de başarılıdır.
+- Bu incelemede uygulama kodu, D1 şeması, migration, production Worker veya production verisi değiştirilmedi. PR #14 açık bırakıldı; otomatik kapatılmadı veya birleştirilmedi.
+- Gerçek Google hesabıyla Android cihaz oturumu, refresh/revoke ve silinmiş hafızanın sohbet geçmişinden geri çağrılamaması uçtan uca cihaz testi henüz doğrulanmadı. CI başarısı bu cihaz testlerinin yerine geçmez.
