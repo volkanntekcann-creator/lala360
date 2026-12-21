@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "cycle_id": "2026-12-21T08:52:34.792Z",
+  "mode": "manual-or-scheduled-local-cycle",
+  "dataset_version": 2,
+  "dataset_counts": {
+    "memory_facts": 48,
+    "retrieval_cases": 67,
+    "mutation_scenarios": 16
+  },
+  "checks": [
+    {
+      "id": "dataset-validation",
+      "exit_code": 0,
+      "error": null
+    }
+  ],
+  "retrieval_summary": null,
+  "mutation_summary": null,
+  "next_actions": [
+    {
+      "id": "run-retrieval-benchmark",
+      "priority": "high",
+      "reason": "Bu döngüye retrieval sonuç dosyası verilmedi; model sıralama kalitesi güncellenemedi.",
+      "requires": "Ücretsiz/izinli bir çalıştırma ortamında sabit revizyonlu embedding benchmark çıktısı."
+    },
+    {
+      "id": "run-mutation-benchmark",
+      "priority": "high",
+      "reason": "Mutation/deletion sonuçları bu döngüde sunulmadı; silme ve güncelleme güvenlik kapısı ölçülmedi.",
+      "requires": "Mutation senaryolarının gerçek evaluator çıktısı."
+    },
+    {
+      "id": "grow-benchmark-dataset",
+      "priority": "medium",
+      "reason": "Retrieval kümesi 67 sorgu; kategori bazında güvenilir genelleme için küçük.",
+      "requires": "Etiket sızıntısını önleyen, en az 100 sorguluk genişletilmiş sentetik küme."
+    }
+  ],
+  "queue_summary": {
+    "pending": 3,
+    "resolved": 0
+  }
+}

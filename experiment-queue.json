@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-21T08:52:34.792Z",
+  "pending_count": 3,
+  "resolved_count": 0,
+  "items": [
+    {
+      "id": "run-mutation-benchmark",
+      "priority": "high",
+      "reason": "Mutation/deletion sonuçları bu döngüde sunulmadı; silme ve güncelleme güvenlik kapısı ölçülmedi.",
+      "requires": "Mutation senaryolarının gerçek evaluator çıktısı.",
+      "status": "pending",
+      "created_at": "2026-12-21T08:52:34.792Z",
+      "updated_at": "2026-12-21T08:52:34.792Z",
+      "resolved_at": null
+    },
+    {
+      "id": "run-retrieval-benchmark",
+      "priority": "high",
+      "reason": "Bu döngüye retrieval sonuç dosyası verilmedi; model sıralama kalitesi güncellenemedi.",
+      "requires": "Ücretsiz/izinli bir çalıştırma ortamında sabit revizyonlu embedding benchmark çıktısı.",
+      "status": "pending",
+      "created_at": "2026-12-21T08:52:34.792Z",
+      "updated_at": "2026-12-21T08:52:34.792Z",
+      "resolved_at": null
+    },
+    {
+      "id": "grow-benchmark-dataset",
+      "priority": "medium",
+      "reason": "Retrieval kümesi 67 sorgu; kategori bazında güvenilir genelleme için küçük.",
+      "requires": "Etiket sızıntısını önleyen, en az 100 sorguluk genişletilmiş sentetik küme.",
+      "status": "pending",
+      "created_at": "2026-12-21T08:52:34.792Z",
+      "updated_at": "2026-12-21T08:52:34.792Z",
+      "resolved_at": null
+    }
+  ]
+}
