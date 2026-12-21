@@ -94,3 +94,23 @@ The Worker verifies the Google ID token signature against Google's published JWK
 Before a staging deployment, replace `REPLACE_WITH_GOOGLE_WEB_CLIENT_ID` in `wrangler.staging.toml` with the OAuth **Web application** client ID from Google Cloud Console. This identifier is public configuration, not a secret. The Android build must use the same Web Client ID through the Gradle property `GOOGLE_WEB_CLIENT_ID` (for example, `-PGOOGLE_WEB_CLIENT_ID=<client-id>`). The deployment validator intentionally blocks deployment while the placeholder remains.
 
 The API also requires the already-provisioned staging D1 auth tables (`auth_login_challenges` and `auth_refresh_tokens`) and the existing server-only `LALA_SESSION_SECRET`. No migration is added or executed by this PR.
+
+## Server-side semantic memory retrieval (staging)
+
+The chat Worker can use a tenant-scoped Vectorize index for server-side semantic retrieval. D1 remains the source of truth; Vectorize stores only embeddings keyed by the D1 memory ID. Every candidate returned by Vectorize is re-read from D1 with the authenticated JWT subject before it can enter the model context.
+
+The staging binding is `MEMORY_INDEX` and expects a Vectorize index named `lala360-memory-staging`. Before any staging deployment, provision the index and its metadata filter:
+
+```bash
+cd backend/cloudflare-worker
+npx wrangler vectorize create lala360-memory-staging --dimensions=1024 --metric=cosine
+npx wrangler vectorize create-metadata-index lala360-memory-staging --property-name=user_key --type=string
+```
+
+The 1024-dimensional configuration follows the BAAI BGE-M3 model specification. The Worker hashes the verified JWT subject with SHA-256 and stores only that 64-character digest as the indexed `user_key` metadata. Do not replace this with a raw user ID. Vectorize metadata filtering is applied before nearest-neighbor selection; the Worker still performs a second ownership check against D1.
+
+Migration `0004_create_memory_vector_sync.sql` records which D1 memory content hash and embedding model have been indexed. The first chat after enabling the binding lazily indexes up to 500 memories for that user, in batches. New or edited memory content is detected by its hash on the next chat. Deletion attempts to remove the corresponding vector; if that asynchronous cleanup fails, the D1 ownership lookup prevents the stale vector from entering context.
+
+Retrieval trace schema v2 distinguishes server retrieval from legacy Android-supplied context. `retrieval_observed=true` means the vector query ran; `retrieved_memory_ids` contains only IDs that were also verified in D1 for the authenticated user. Retrieval errors do not get reported as successful searches. If the Vectorize binding is absent or unhealthy, the Worker retains the existing client-context compatibility path.
+
+Provisioning the Vectorize index, applying D1 migration 0004, setting secrets, deploying Workers, and changing production resources are separate Cloudflare-side operations. CI does not perform them. Production `wrangler.toml` is intentionally unchanged by this feature branch.
