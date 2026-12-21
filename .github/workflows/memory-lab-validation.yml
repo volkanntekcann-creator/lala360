@@ -50,7 +50,7 @@ jobs:
             echo "Initial eval bootstrap: no prior immutable eval exists on the base branch."
           fi
 
-      - name: Validate new synthetic behavior eval
+      - name: Validate synthetic behavior eval
         run: |
           node lab/eval/validate_dataset.mjs
           node --check lab/eval/score.mjs
@@ -67,8 +67,9 @@ jobs:
           node --check backend/memory-lab/validate_dataset.mjs
           node --check backend/memory-lab/run_lab.mjs
           node --check backend/memory-lab/experiment_queue.mjs
-      - name: Run orchestration and queue tests
-        run: node --test backend/memory-lab/run_lab.test.mjs backend/memory-lab/experiment_queue.test.mjs
+          node --check backend/memory-lab/worker_adapter.mjs
+      - name: Run orchestration, queue, and Worker adapter tests
+        run: node --test backend/memory-lab/run_lab.test.mjs backend/memory-lab/experiment_queue.test.mjs backend/memory-lab/worker_adapter.test.mjs
       - name: Validate benchmark dataset
         run: node backend/memory-lab/validate_dataset.mjs
       - name: Run evaluator regression tests
