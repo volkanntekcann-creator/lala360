@@ -48,20 +48,34 @@ function assertErrorContract(response, expectedCode) {
 
 function fakeD1() {
   const rows = [];
-  return {
+  const deletions = [];
+  const database = {
     rows,
+    deletions,
     prepare(sql) {
       let values = [];
       return {
         bind(...args) { values = args; return this; },
         async all() {
+          if (sql.includes("FROM memories m") && sql.includes(" IN (")) {
+            const [owner, ...ids] = values;
+            return { results: rows.filter(row => row.user_id === owner && ids.includes(row.id) &&
+              !deletions.some(item => item.user_id === owner && item.memory_id === row.id))
+              .map(({ id, content }) => ({ id, content })) };
+          }
           const [owner] = values;
-          return { results: rows.filter(row => row.user_id === owner)
+          return { results: rows.filter(row => row.user_id === owner &&
+            !deletions.some(item => item.user_id === owner && item.memory_id === row.id))
             .sort((a, b) => b.created_at.localeCompare(a.created_at))
             .slice(0, 100).map(({ id, content, type, created_at, updated_at }) =>
               ({ id, content, type, created_at, updated_at })) };
         },
         async first() {
+          if (sql.includes("FROM memory_deletions")) {
+            const [owner, id] = values;
+            const row = deletions.find(item => item.user_id === owner && item.memory_id === id);
+            return row ? { memory_id: row.memory_id } : null;
+          }
           const [id, owner] = values;
           const row = rows.find(item => item.id === id && item.user_id === owner);
           if (!row) return null;
@@ -69,30 +83,48 @@ function fakeD1() {
           return safe;
         },
         async run() {
-          if (sql.startsWith("INSERT")) {
-            const [id, user_id, content, type, created_at, updated_at] = values;
+          if (sql.startsWith("INSERT INTO memory_deletions")) {
+            const [user_id, memory_id, deleted_at] = values;
+            if (!deletions.some(item => item.user_id === user_id && item.memory_id === memory_id)) {
+              deletions.push({ user_id, memory_id, deleted_at });
+            }
+            return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("INSERT OR IGNORE INTO memories")) {
+            const [id, user_id, content, type, created_at, updated_at, deletionOwner, deletionId] = values;
+            if (deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId) ||
+                rows.some(item => item.id === id && item.user_id === user_id)) {
+              return { meta: { changes: 0 } };
+            }
             rows.push({ id, user_id, content, type, created_at, updated_at });
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith("UPDATE")) {
-            const [content, type, updated_at, id, owner] = values;
+            const [content, type, updated_at, id, owner, deletionOwner, deletionId] = values;
             const row = rows.find(item => item.id === id && item.user_id === owner);
-            if (!row) return { meta: { changes: 0 } };
+            if (!row || deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId)) {
+              return { meta: { changes: 0 } };
+            }
             Object.assign(row, { content, type, updated_at });
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith("DELETE")) {
             const [id, owner] = values;
             const index = rows.findIndex(item => item.id === id && item.user_id === owner);
-            if (index < 0) return { meta: { changes: 0 } };
-            rows.splice(index, 1);
-            return { meta: { changes: 1 } };
+            if (index >= 0) rows.splice(index, 1);
+            return { meta: { changes: index >= 0 ? 1 : 0 } };
           }
           throw new Error("Unexpected SQL: " + sql);
         }
       };
+    },
+    async batch(statements) {
+      const results = [];
+      for (const statement of statements) results.push(await statement.run());
+      return results;
     }
   };
+  return database;
 }
 
 test("health endpoint reports the v1 service without requiring a session", async () => {
@@ -197,7 +229,13 @@ test("chat returns a standard success envelope and uses the authenticated sessio
   assert.equal(received.at(-1).content, "Merhaba");
 });
 
-test("chat trace is opt-in and reports client-supplied context without claiming retrieval", async () => {
+test("chat resolves only authenticated server memories and reports verified context", async () => {
+  const DB = fakeD1();
+  const created = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ id: "memory-current", content: JSON.stringify({ title: "Toplantı", detail: "Güncel yer Salon C." }) })
+  }), apiEnv({ DB }));
+  assert.equal(created.status, 201);
   let received;
   const response = await worker.fetch(request("/v1/chat", {
     method: "POST",
@@ -210,12 +248,11 @@ test("chat trace is opt-in and reports client-supplied context without claiming 
         { role: "assistant", content: "Not ettim." },
         { role: "system", content: "This must be filtered." }
       ],
-      memories: [
-        { id: "memory-current", title: "Toplantı", detail: "Güncel yer Salon C." },
-        { title: "Not", detail: "Kimliksiz bağlam." }
-      ]
+      memory_ids: ["memory-current", "memory-other"],
+      memories: [{ id: "attacker-memory", title: "Sahte", detail: "İstemci metni güvenilmez." }]
     })
   }), apiEnv({
+    DB,
     AI: { run: async (_model, input) => { received = input.messages; return { response: "Salon C." }; } }
   }));
   assert.equal(response.status, 200);
@@ -223,15 +260,17 @@ test("chat trace is opt-in and reports client-supplied context without claiming 
   assert.equal(body.data.reply, "Salon C.");
   assert.deepEqual(body.data.trace, {
     schema_version: 1,
-    context_source: "client_supplied",
+    context_source: "server_verified",
     context_memory_ids: ["memory-current"],
-    context_memory_count: 2,
+    context_memory_count: 1,
     history_message_count: 2,
-    retrieval_observed: false,
+    retrieval_observed: true,
     action: null,
     action_observed: false
   });
-  assert.equal(received.some(item => JSON.stringify(item).includes("memory-current")), false);
+  assert.equal(JSON.stringify(received).includes("İstemci metni güvenilmez"), false);
+  assert.equal(JSON.stringify(received).includes("memory-current"), false);
+  assert.equal(JSON.stringify(received).includes("Salon C."), true);
 });
 
 test("chat trace is omitted unless explicitly requested", async () => {
@@ -289,6 +328,21 @@ test("D1 memory CRUD is scoped to the verified JWT subject", async () => {
   }), apiEnv({ DB }));
   assert.equal(deletedResponse.status, 200);
   assert.deepEqual((await deletedResponse.json()).data, { deleted: true });
+  assert.equal(DB.rows.length, 0);
+  assert.equal(DB.deletions.length, 1);
+  assert.equal(DB.deletions[0].user_id, "volkan-user");
+
+  const repeatedDelete = await worker.fetch(request("/v1/memories/" + created.id, {
+    method: "DELETE", headers
+  }), apiEnv({ DB }));
+  assert.equal(repeatedDelete.status, 200);
+
+  const attemptedRestore = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers,
+    body: JSON.stringify({ id: created.id, content: "same old identity" })
+  }), apiEnv({ DB }));
+  assert.equal(attemptedRestore.status, 409);
+  await assertErrorContract(attemptedRestore, "MEMORY_DELETED");
 });
 
 test("one user's JWT cannot list, read, update, or delete another user's memory", async () => {
@@ -312,11 +366,13 @@ test("one user's JWT cannot list, read, update, or delete another user's memory"
   const otherDelete = await worker.fetch(request("/v1/memories/" + created.id, {
     method: "DELETE", headers: otherHeaders
   }), apiEnv({ DB }));
-  assert.equal(otherDelete.status, 404);
-  await assertErrorContract(otherDelete, "MEMORY_NOT_FOUND");
+  assert.equal(otherDelete.status, 200);
+  assert.deepEqual((await otherDelete.json()).data, { deleted: true });
 
   assert.equal(DB.rows[0].content, "private note");
   assert.equal(DB.rows[0].user_id, "owner");
+  assert.equal(DB.deletions.some(item => item.user_id === "other-user" && item.memory_id === created.id), true);
+  assert.equal(DB.deletions.some(item => item.user_id === "owner" && item.memory_id === created.id), false);
 });
 
 test("memory API reports missing database using the standard error contract", async () => {

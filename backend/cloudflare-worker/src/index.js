@@ -152,7 +152,7 @@ async function handleMemories(request, env, url, userId, requestId) {
 
   if (url.pathname === "/v1/memories" && request.method === "GET") {
     const result = await env.DB.prepare(
-      "SELECT id, content, type, created_at, updated_at FROM memories WHERE user_id = ? ORDER BY created_at DESC LIMIT 100"
+      "SELECT m.id, m.content, m.type, m.created_at, m.updated_at FROM memories m WHERE m.user_id = ? AND NOT EXISTS (SELECT 1 FROM memory_deletions d WHERE d.user_id = m.user_id AND d.memory_id = m.id) ORDER BY m.created_at DESC LIMIT 100"
     ).bind(userId).all();
     return json(result.results || [], 200, requestId);
   }
@@ -171,16 +171,27 @@ async function handleMemories(request, env, url, userId, requestId) {
     const now = new Date().toISOString();
 
     if (request.method === "POST") {
-      const newId = crypto.randomUUID();
-      await env.DB.prepare(
-        "INSERT INTO memories (id, user_id, content, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
-      ).bind(newId, userId, content, type, now, now).run();
-      return json(await selectOne(newId), 201, requestId);
+      const requestedId = body.id === undefined ? crypto.randomUUID() : body.id;
+      if (typeof requestedId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(requestedId)) {
+        return fail("INVALID_MEMORY_ID", "Hafıza kimliği geçersiz.", 400, requestId);
+      }
+      const inserted = await env.DB.prepare(
+        "INSERT OR IGNORE INTO memories (id, user_id, content, type, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM memory_deletions WHERE user_id = ? AND memory_id = ?)"
+      ).bind(requestedId, userId, content, type, now, now, userId, requestedId).run();
+      if (!inserted.meta || inserted.meta.changes !== 1) {
+        const deleted = await env.DB.prepare(
+          "SELECT memory_id FROM memory_deletions WHERE user_id = ? AND memory_id = ?"
+        ).bind(userId, requestedId).first();
+        return deleted
+          ? fail("MEMORY_DELETED", "Bu hafıza daha önce silinmiş; eski kimliğiyle yeniden oluşturulamaz.", 409, requestId)
+          : fail("MEMORY_ALREADY_EXISTS", "Bu hafıza kimliği zaten kullanılıyor.", 409, requestId);
+      }
+      return json(await selectOne(requestedId), 201, requestId);
     }
 
     const result = await env.DB.prepare(
-      "UPDATE memories SET content = ?, type = ?, updated_at = ? WHERE id = ? AND user_id = ?"
-    ).bind(content, type, now, id, userId).run();
+      "UPDATE memories SET content = ?, type = ?, updated_at = ? WHERE id = ? AND user_id = ? AND NOT EXISTS (SELECT 1 FROM memory_deletions WHERE user_id = ? AND memory_id = ?)"
+    ).bind(content, type, now, id, userId, userId, id).run();
     if (!result.meta || result.meta.changes === 0) {
       return fail("MEMORY_NOT_FOUND", "Hafıza kaydı bulunamadı.", 404, requestId);
     }
@@ -188,12 +199,15 @@ async function handleMemories(request, env, url, userId, requestId) {
   }
 
   if (id && request.method === "DELETE") {
-    const result = await env.DB.prepare(
-      "DELETE FROM memories WHERE id = ? AND user_id = ?"
-    ).bind(id, userId).run();
-    if (!result.meta || result.meta.changes === 0) {
-      return fail("MEMORY_NOT_FOUND", "Hafıza kaydı bulunamadı.", 404, requestId);
-    }
+    const deletedAt = new Date().toISOString();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO memory_deletions (user_id, memory_id, deleted_at) VALUES (?, ?, ?) ON CONFLICT(user_id, memory_id) DO NOTHING"
+      ).bind(userId, id, deletedAt),
+      env.DB.prepare(
+        "DELETE FROM memories WHERE id = ? AND user_id = ?"
+      ).bind(id, userId)
+    ]);
     return json({ deleted: true }, 200, requestId);
   }
 
@@ -211,16 +225,30 @@ async function handleChat(request, env, userId, requestId) {
   if (!message) return fail("MESSAGE_REQUIRED", "message alanı boş olmayan bir metin olmalıdır.", 400, requestId);
   if (message.length > 8000) return fail("MESSAGE_TOO_LONG", "Mesaj en fazla 8000 karakter olabilir.", 413, requestId);
 
+  const rawMemoryIds = body.memory_ids === undefined ? [] : body.memory_ids;
+  if (!Array.isArray(rawMemoryIds) || rawMemoryIds.length > 20 ||
+      rawMemoryIds.some(id => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id))) {
+    return fail("INVALID_MEMORY_IDS", "memory_ids en fazla 20 geçerli hafıza kimliği içermelidir.", 400, requestId);
+  }
+  const requestedMemoryIds = [...new Set(rawMemoryIds)];
+  let memories = [];
+  if (requestedMemoryIds.length) {
+    if (!env.DB || typeof env.DB.prepare !== "function") {
+      return fail("DATABASE_UNAVAILABLE", "Hafıza doğrulama veritabanı yapılandırılmamış.", 503, requestId);
+    }
+    const placeholders = requestedMemoryIds.map(() => "?").join(", ");
+    const result = await env.DB.prepare(
+      "SELECT m.id, m.content FROM memories m WHERE m.user_id = ? AND m.id IN (" + placeholders + ") AND NOT EXISTS (SELECT 1 FROM memory_deletions d WHERE d.user_id = m.user_id AND d.memory_id = m.id)"
+    ).bind(userId, ...requestedMemoryIds).all();
+    memories = (result.results || []).map(row => {
+      let parsed;
+      try { parsed = JSON.parse(row.content); } catch { parsed = { title: "Kayıtlı not", detail: row.content }; }
+      const title = typeof parsed?.title === "string" ? parsed.title.trim().slice(0, 100) : "";
+      const detail = typeof parsed?.detail === "string" ? parsed.detail.trim().slice(0, 500) : "";
+      return { id: row.id, title, detail };
+    }).filter(item => item.title && item.detail);
+  }
   const history = Array.isArray(body.history) ? body.history : [];
-  const memories = Array.isArray(body.memories)
-    ? body.memories.filter(item =>
-        item && typeof item.title === "string" && typeof item.detail === "string"
-      ).slice(0, 20).map(item => ({
-        id: typeof item.id === "string" && item.id.trim().length <= 128 ? item.id.trim() : null,
-        title: item.title.trim().slice(0, 100),
-        detail: item.detail.trim().slice(0, 500)
-      })).filter(item => item.title && item.detail)
-    : [];
   const historyMessages = history.filter(item =>
     item && (item.role === "user" || item.role === "assistant") &&
     typeof item.content === "string"
@@ -246,11 +274,11 @@ async function handleChat(request, env, userId, requestId) {
     if (body.include_trace === true) {
       data.trace = {
         schema_version: 1,
-        context_source: "client_supplied",
-        context_memory_ids: memories.map(item => item.id).filter(Boolean),
+        context_source: "server_verified",
+        context_memory_ids: memories.map(item => item.id),
         context_memory_count: memories.length,
         history_message_count: historyMessages.length,
-        retrieval_observed: false,
+        retrieval_observed: true,
         action: null,
         action_observed: false
       };

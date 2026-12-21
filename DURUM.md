@@ -198,3 +198,27 @@
 - Güncel staging HEAD `a19836df7495bf902ea3a5912781beecae037271` için Android CI run `50593452586` başarılıdır: Cloudflare Worker/staging guard testleri, Android JVM birim testleri, debug APK derlemesi ve APK imza doğrulaması geçti. Aynı commit için Cloudflare staging Worker build check de başarılıdır.
 - Bu incelemede uygulama kodu, D1 şeması, migration, production Worker veya production verisi değiştirilmedi. PR #14 açık bırakıldı; otomatik kapatılmadı veya birleştirilmedi.
 - Gerçek Google hesabıyla Android cihaz oturumu, refresh/revoke ve silinmiş hafızanın sohbet geçmişinden geri çağrılamaması uçtan uca cihaz testi henüz doğrulanmadı. CI başarısı bu cihaz testlerinin yerine geçmez.
+
+
+## 2026-12-21 — Kalıcı hafıza silme koruması (uygulama çalışması)
+
+- Kullanıcı, hesap kapsamlı kalıcı silme kaydı için D1 şema değişikliğini ve uygulama geliştirmesini açıkça onayladı.
+- Tasarım: `memory_deletions` tablosu yalnızca `user_id`, `memory_id` ve `deleted_at` tutar; hafıza metnini saklamaz. Composite primary key hesap izolasyonunu sağlar.
+- Worker değişikliği: silme işaretini yazma ve hafıza içeriğini silme tek D1 batch işleminde yürütülür; tekrar silme idempotent olur; silinmiş kimlikle yeniden oluşturma reddedilir.
+- Sohbet bağlamı değişikliği: istemciden gelen hafıza metinleri güvenilir kaynak kabul edilmez. Worker, istemcinin gönderdiği kimlikleri doğrulanmış JWT kullanıcısına göre D1'den çözer ve yalnızca mevcut/silinmemiş kayıtları modele aktarır.
+- Migration dosyası hazırlandı ancak hiçbir D1 veritabanında çalıştırılmadı. Staging/production Worker deploy edilmedi.
+- CI ve APK doğrulaması bu değişiklik dalında henüz bekleniyor; PR açılmadan önce push tabanlı CI sonucu incelenecek.
+
+
+- Android entegrasyonu: sohbet isteği artık hafıza metnini değil yalnızca hafıza kimliklerini gönderir. Worker bu kimlikleri oturum sahibine göre doğrular.
+- Android silme akışı: tombstone ve sohbet bağlam sınırı tek SharedPreferences commit'iyle silme isteğinden önce kalıcılaştırılır; kayıt UI/AI bağlamından anında çıkarılır. Başarısız silmede tombstone korunur ve sonraki uygulama açılışında/bağlantı senkronizasyonunda yeniden denenir.
+- Tombstone anahtarı sunucu adresi ve sabit Google kullanıcı kimliğine göre ayrıştırılır; manuel token kullanımında token parmak izi kullanılır. Hesaplar arası işaret aktarımı yapılmaz.
+- Eski yerel notlar otomatik olarak sunucuya yüklenmez; yerel kayıtta korunur. Ayrı ve açık onaylı içe aktarma arayüzü sonraki aşamadır.
+- Worker, sohbet sırasında istemciden gelen serbest hafıza metinlerini artık kullanmaz. Android ve Worker birlikte güncellenmelidir.
+
+- Başlangıç noktası: PR #56 staging'e 38548cc6e872a83daca067b4e4aab373b022eca2 merge commit'iyle alınmıştı; bu dal söz konusu staging HEAD'inden oluşturuldu.
+
+- Ağ geri geldiğinde tombstone yeniden denemesi yalnızca açılış senkronizasyonunda kalmayacak; her yeni sohbet isteğinden önce de bekleyen silmeler denenir. Silme doğrulanana kadar ilgili kimlik AI bağlamından çıkarılmış kalır.
+- Kimlik çakışması durumunda POST işlemi `INSERT OR IGNORE` ve silme defteri kontrolüyle güvenli 409 sonucu verir; silinmiş kimlikle yeniden oluşturma engellenir.
+
+- Tombstone hesap anahtarı, hafıza API adresi boş bırakılmış eski yerel modda da gateway adresiyle tutarlı biçimde hesaplanır; token yenileme/manuel oturum farkları dikkate alınır.

@@ -38,6 +38,7 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.security.MessageDigest
 
 private const val PREFS = "lala360_local_data"
 private const val CHAT = "chat_messages"
@@ -47,6 +48,7 @@ private const val CLIENT_TOKEN = "client_token"
 private const val MEMORY_API_URL = "memory_api_url"
 private const val MEMORY_API_TOKEN = "memory_api_token"
 private const val CHAT_CONTEXT_START_INDEX = "chat_context_start_index"
+private const val MEMORY_TOMBSTONE_PREFIX = "memory_tombstones_"
 
 class MainActivity : ComponentActivity() {
     private var speechOutput: TextToSpeech? = null
@@ -77,7 +79,16 @@ class MainActivity : ComponentActivity() {
                 mutableIntStateOf(store.getInt(CHAT_CONTEXT_START_INDEX, 0).coerceAtLeast(0))
             }
             var memories by remember {
-                mutableStateOf<List<MemoryItem>>(loadMemories(store))
+                mutableStateOf<List<MemoryItem>>(run {
+                    val initialServer = (store.getString(MEMORY_API_URL, "") ?: "")
+                        .trimEnd('/').ifBlank { (store.getString(GATEWAY_URL, "") ?: "").trimEnd('/') }
+                    val initialToken = authSession?.takeIf { it.serverUrl == initialServer }?.accessToken
+                        ?: (store.getString(MEMORY_API_TOKEN, "") ?: store.getString(CLIENT_TOKEN, "") ?: "")
+                    val initialUserId = authSession?.takeIf { it.serverUrl == initialServer }?.userId.orEmpty()
+                    val initialTombstoneKey = memoryTombstoneKey(initialServer, initialToken, initialUserId)
+                    val deletedIds = loadMemoryTombstones(store, initialTombstoneKey)
+                    loadMemories(store).filterNot { it.id in deletedIds }
+                })
             }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
             var memoryApiUrl by remember { mutableStateOf(store.getString(MEMORY_API_URL, "") ?: "") }
@@ -89,23 +100,32 @@ class MainActivity : ComponentActivity() {
             }
             var memoryStatus by remember { mutableStateOf("Hafıza sunucusu yapılandırılmadı.") }
             var isSending by remember { mutableStateOf(false) }
-            LaunchedEffect(memoryApiUrl, memoryApiToken) {
+            LaunchedEffect(memoryApiUrl, memoryApiToken, authSession?.userId) {
                 if (memoryApiUrl.isNotBlank() && memoryApiToken.isNotBlank()) {
                     memoryStatus = "Bulut hafızası yükleniyor…"
                     try {
                         val effectiveToken = withContext(Dispatchers.IO) { authStore.validAccessToken(memoryApiUrl) } ?: memoryApiToken
+                        val tombstoneKey = memoryTombstoneKey(memoryApiUrl, effectiveToken, authSession?.takeIf { it.serverUrl == memoryApiUrl.trimEnd('/') }?.userId.orEmpty())
+                        val pendingTombstones = loadMemoryTombstones(store, tombstoneKey).toMutableSet()
+                        pendingTombstones.toList().forEach { deletedId ->
+                            try {
+                                withContext(Dispatchers.IO) { deleteRemoteMemory(memoryApiUrl, effectiveToken, deletedId) }
+                                pendingTombstones.remove(deletedId)
+                                check(saveMemoryTombstones(store, tombstoneKey, pendingTombstones)) {
+                                    "Silme işareti güncellenemedi."
+                                }
+                            } catch (_: Exception) {
+                                // Keep the local tombstone: the deleted ID remains excluded from AI context.
+                            }
+                        }
                         val remote = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, effectiveToken) }
-                        val missingLocal = memories.filter { local ->
-                            remote.none { it.title == local.title && it.detail == local.detail }
+                        memories = remote.filterNot { it.id in pendingTombstones }
+                        val legacyCount = loadMemories(store).size
+                        memoryStatus = when {
+                            pendingTombstones.isNotEmpty() -> "Silme işlemleri bağlantı bekliyor. Silinen notlar AI bağlamına alınmıyor."
+                            legacyCount > 0 -> "Bulut hafızası bağlı. Eski yerel notlar otomatik aktarılmadı; veri kaybını önlemek için yerel kayıtta bırakıldı."
+                            else -> "Bulut hafızası bağlı."
                         }
-                        missingLocal.forEach { item ->
-                            withContext(Dispatchers.IO) { createRemoteMemory(memoryApiUrl, effectiveToken, item) }
-                        }
-                        memories = if (missingLocal.isEmpty()) remote else
-                            withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, effectiveToken) }
-                        store.edit().remove(MEMORY).apply()
-                        memoryStatus = if (missingLocal.isNotEmpty()) "Eski yerel notlar sunucuya taşındı."
-                            else "Bulut hafızası bağlı."
                     } catch (e: Exception) {
                         memoryStatus = "Hafıza bağlantı hatası: " + (e.message ?: "Sunucuya ulaşılamadı")
                     }
@@ -125,9 +145,34 @@ class MainActivity : ComponentActivity() {
                             if (gatewayUrl.isNotBlank() && clientToken.isNotBlank()) {
                                 withContext(Dispatchers.IO) {
                                     val effectiveToken = authStore.validAccessToken(gatewayUrl) ?: clientToken
-                                    requestLalaGateway(gatewayUrl, effectiveToken, text, historyAfterMemoryForget(withUserMessage.dropLast(1), chatContextStartIndex), memories)
+                                    val activeMemories = if (memoryApiUrl.isNotBlank() && memoryApiToken.isNotBlank()) {
+                                        val memoryToken = authStore.validAccessToken(memoryApiUrl) ?: memoryApiToken
+                                        val tombstoneKey = memoryTombstoneKey(
+                                            memoryApiUrl, memoryToken,
+                                            authSession?.takeIf { it.serverUrl == memoryApiUrl.trimEnd('/') }?.userId.orEmpty()
+                                        )
+                                        val pending = loadMemoryTombstones(store, tombstoneKey).toMutableSet()
+                                        pending.toList().forEach { deletedId ->
+                                            try {
+                                                deleteRemoteMemory(memoryApiUrl, memoryToken, deletedId)
+                                                pending.remove(deletedId)
+                                            } catch (_: Exception) {
+                                                // Keep the ID excluded from this and subsequent AI requests.
+                                            }
+                                        }
+                                        saveMemoryTombstones(store, tombstoneKey, pending)
+                                        memories.filterNot { it.id in pending }
+                                    } else memories
+                                    requestLalaGateway(
+                                        gatewayUrl, effectiveToken, text,
+                                        historyAfterMemoryForget(withUserMessage.dropLast(1), chatContextStartIndex),
+                                        activeMemories
+                                    )
                                 }
-                            } else localReply(text, memories)
+                            } else {
+                                val localContext = if (memoryApiUrl.isBlank()) memories else emptyList()
+                                localReply(text, localContext)
+                            }
                         } catch (e: Exception) {
                             "Bağlantı hatası: " + (e.message ?: "Sunucuya ulaşılamadı") + ". Ayarları kontrol et."
                         }
@@ -215,21 +260,35 @@ class MainActivity : ComponentActivity() {
                     } else {
                         lifecycleScope.launch {
                             memoryStatus = "Hafızadan siliniyor…"
-                            // Persist the context boundary BEFORE the remote delete. If the app closes after
-                            // the server deletes the note but before its response arrives, old chat turns
-                            // must still never be re-sent on the next launch.
+                            val effectiveToken = try {
+                                withContext(Dispatchers.IO) { authStore.validAccessToken(memoryApiUrl) } ?: memoryApiToken
+                            } catch (_: Exception) {
+                                memoryApiToken.ifBlank { clientToken }
+                            }
+                            val tombstoneServerUrl = memoryApiUrl.trimEnd('/').ifBlank { gatewayUrl.trimEnd('/') }
+                            val tombstoneKey = memoryTombstoneKey(
+                                tombstoneServerUrl, effectiveToken,
+                                authSession?.takeIf { it.serverUrl == tombstoneServerUrl }?.userId.orEmpty()
+                            )
+                            val tombstones = loadMemoryTombstones(store, tombstoneKey).toMutableSet().apply { add(item.id) }
                             chatContextStartIndex = messages.size
-                            if (!store.edit().putInt(CHAT_CONTEXT_START_INDEX, chatContextStartIndex).commit()) {
-                                memoryStatus = "Güvenli sohbet sınırı kaydedilemedi; silme işlemi başlatılmadı."
+                            if (!store.edit()
+                                    .putString(tombstoneKey, encodeMemoryTombstones(tombstones))
+                                    .putInt(CHAT_CONTEXT_START_INDEX, chatContextStartIndex)
+                                    .commit()) {
+                                memoryStatus = "Silme işareti güvenli biçimde kaydedilemedi; silme işlemi başlatılmadı."
                                 return@launch
                             }
+                            memories = memories.filterNot { it.id == item.id }
                             try {
-                                withContext(Dispatchers.IO) { deleteRemoteMemory(memoryApiUrl, authStore.validAccessToken(memoryApiUrl) ?: memoryApiToken, item.id) }
-                                memories = withContext(Dispatchers.IO) { listRemoteMemories(memoryApiUrl, authStore.validAccessToken(memoryApiUrl) ?: memoryApiToken) }
+                                withContext(Dispatchers.IO) { deleteRemoteMemory(memoryApiUrl, effectiveToken, item.id) }
+                                tombstones.remove(item.id)
+                                check(saveMemoryTombstones(store, tombstoneKey, tombstones)) {
+                                    "Yerel silme işareti temizlenemedi."
+                                }
                                 memoryStatus = "Not silindi. Önceki sohbet mesajları yeni AI isteklerine aktarılmayacak."
                             } catch (e: Exception) {
-                                memoryStatus = "Silme başarısız: " + (e.message ?: "Sunucu hatası") +
-                                    ". Önceki sohbet bağlamı güvenlik için aktarılmayacak; kaydı yeniden silmeyi dene."
+                                memoryStatus = "Silme sunucuda doğrulanamadı. Not AI bağlamından çıkarıldı; yerel silme işareti saklandı ve sonraki bağlantıda yeniden denenecek."
                             }
                         }
                     }
@@ -271,17 +330,12 @@ private fun requestLalaGateway(baseUrl: String, token: String, message: String, 
         history.takeLast(12).forEach { item ->
             historyJson.put(JSONObject().put("role", if (item.fromUser) "user" else "assistant").put("content", item.text))
         }
-        val memoriesJson = JSONArray()
-        memories.take(20).forEach { item ->
-            memoriesJson.put(JSONObject()
-                .put("id", item.id)
-                .put("title", item.title.take(100))
-                .put("detail", item.detail.take(500)))
-        }
+        val memoryIdsJson = JSONArray()
+        memories.take(20).forEach { item -> memoryIdsJson.put(item.id) }
         val body = JSONObject()
             .put("message", message)
             .put("history", historyJson)
-            .put("memories", memoriesJson)
+            .put("memory_ids", memoryIdsJson)
         connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
         val status = connection.responseCode
         val stream = if (status in 200..299) connection.inputStream else connection.errorStream
@@ -307,6 +361,39 @@ private fun loadMemories(store: android.content.SharedPreferences): List<MemoryI
         MemoryItem(o.optString("id").ifBlank { java.util.UUID.randomUUID().toString() }, o.optString("title"), o.optString("detail"))
     }
 } catch (_: Exception) { emptyList() }
+
+private fun memoryTombstoneKey(serverUrl: String, token: String, userId: String): String {
+    val accountKey = userId.ifBlank { sha256Hex(token) }
+    return MEMORY_TOMBSTONE_PREFIX + sha256Hex(serverUrl.trimEnd('/') + "|" + accountKey)
+}
+
+private fun sha256Hex(value: String): String =
+    MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+
+private fun loadMemoryTombstones(store: android.content.SharedPreferences, key: String): Set<String> = try {
+    val array = JSONArray(store.getString(key, "[]") ?: "[]")
+    (0 until array.length()).mapNotNull { index ->
+        array.optString(index).takeIf { it.isNotBlank() }
+    }.toSet()
+} catch (_: Exception) { emptySet() }
+
+private fun encodeMemoryTombstones(ids: Set<String>): String {
+    val array = JSONArray()
+    ids.sorted().forEach { array.put(it) }
+    return array.toString()
+}
+
+private fun saveMemoryTombstones(
+    store: android.content.SharedPreferences,
+    key: String,
+    ids: Set<String>
+): Boolean {
+    val editor = store.edit()
+    if (ids.isEmpty()) editor.remove(key) else editor.putString(key, encodeMemoryTombstones(ids))
+    return editor.commit()
+}
 
 private fun encodeMessages(items: List<ChatMessage>): String {
     val a = JSONArray()
