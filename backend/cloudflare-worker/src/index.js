@@ -1,4 +1,5 @@
 import { handleAuthRequest } from "./auth_api.js";
+import { deleteMemoryVector, retrieveRelevantMemories } from "./memory_retrieval.js";
 
 const MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 const MAX_CHAT_BYTES = 24000;
@@ -194,6 +195,16 @@ async function handleMemories(request, env, url, userId, requestId) {
     if (!result.meta || result.meta.changes === 0) {
       return fail("MEMORY_NOT_FOUND", "Hafıza kaydı bulunamadı.", 404, requestId);
     }
+    if (env.MEMORY_INDEX) {
+      try {
+        await deleteMemoryVector(env.MEMORY_INDEX, id);
+        await env.DB.prepare(
+          "DELETE FROM memory_vector_sync WHERE user_id = ? AND memory_id = ?"
+        ).bind(userId, id).run();
+      } catch (error) {
+        console.error("Lala360 memory vector cleanup failed:", String(error?.message || "Unknown vector error").slice(0, 200));
+      }
+    }
     return json({ deleted: true }, 200, requestId);
   }
 
@@ -212,7 +223,7 @@ async function handleChat(request, env, userId, requestId) {
   if (message.length > 8000) return fail("MESSAGE_TOO_LONG", "Mesaj en fazla 8000 karakter olabilir.", 413, requestId);
 
   const history = Array.isArray(body.history) ? body.history : [];
-  const memories = Array.isArray(body.memories)
+  const clientMemories = Array.isArray(body.memories)
     ? body.memories.filter(item =>
         item && typeof item.title === "string" && typeof item.detail === "string"
       ).slice(0, 20).map(item => ({
@@ -221,6 +232,15 @@ async function handleChat(request, env, userId, requestId) {
         detail: item.detail.trim().slice(0, 500)
       })).filter(item => item.title && item.detail)
     : [];
+  const retrieval = env.MEMORY_INDEX
+    ? await retrieveRelevantMemories(env, userId, message, { topK: 8 })
+    : null;
+  // Trust server retrieval only after every candidate has been revalidated in
+  // D1 for the authenticated user. Client context is a compatibility fallback.
+  const memories = retrieval?.status === "ok" ? retrieval.memories : clientMemories;
+  const contextSource = retrieval?.status === "ok"
+    ? "server_retrieval"
+    : clientMemories.length ? "client_supplied" : "none";
   const historyMessages = history.filter(item =>
     item && (item.role === "user" || item.role === "assistant") &&
     typeof item.content === "string"
@@ -245,12 +265,21 @@ async function handleChat(request, env, userId, requestId) {
     const data = { reply };
     if (body.include_trace === true) {
       data.trace = {
-        schema_version: 1,
-        context_source: "client_supplied",
-        context_memory_ids: memories.map(item => item.id).filter(Boolean),
+        schema_version: 2,
+        context_source: contextSource,
+        context_memory_ids: contextSource === "client_supplied"
+          ? memories.map(item => item.id).filter(Boolean)
+          : [],
         context_memory_count: memories.length,
         history_message_count: historyMessages.length,
-        retrieval_observed: false,
+        ...(retrieval?.trace || {
+          retrieval_observed: false,
+          retrieval_strategy: "none",
+          retrieved_memory_ids: [],
+          retrieval_model: null,
+          retrieval_ms: 0
+        }),
+        retrieval_status: retrieval?.status || "not_configured",
         action: null,
         action_observed: false
       };
