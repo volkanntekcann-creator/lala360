@@ -75,3 +75,11 @@ Son güncelleme: 19 Aralık 2026 — PR #17 merged; D1 planı onaylandı
 2. PR #18 merge edildikten sonra `feature/d1-persistent-memory` dalını güncel main üzerinden oluşturmak.
 3. PR #13'ten doğrulanmış D1 bileşenlerini salt kod incelemesiyle seçmek; test issuer'ı hariç tutmak. Şema/staging/deploy yok.
 4. PR-A'yı tek başına geliştirmek, test etmek ve açmak; review/integration sonrası PR-B, ardından PR-D ve PR-E.
+
+
+## 2026-12-21 — Staging rollout workflow keşif düzeltmesi
+
+- PR #61 ile eklenen `.github/workflows/staging-memory-deletion-rollout.yml` yalnızca `staging` dalında bulunuyordu. GitHub Actions arayüzü workflow'u listemedi; bu nedenle önceki dispatch denemesi tetiklenemedi.
+- Düzeltme: Aynı kontrollü workflow, GitHub `workflow_dispatch` tetikleyicisinin varsayılan dalda keşfedilebilmesi için `main` tabanlı ayrı bir PR ile eklenecek.
+- Workflow yine yalnızca `staging` ref'i ve `confirm_staging=true` ile çalışır; D1 hedefi `lala360-memory-staging`, Worker hedefi `lala360-staging`. Production kaynaklarına erişim adımı yoktur.
+- Bu değişiklik workflow tanımını varsayılan dala görünür kılar; migration veya Worker dağıtımı kendiliğinden başlatmaz. PR birleştirme ve sonrasında staging rollout ayrı onay kapılarıdır.
