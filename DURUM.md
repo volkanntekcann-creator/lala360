@@ -208,3 +208,10 @@
 - Sohbet bağlamı değişikliği: istemciden gelen hafıza metinleri güvenilir kaynak kabul edilmez. Worker, istemcinin gönderdiği kimlikleri doğrulanmış JWT kullanıcısına göre D1'den çözer ve yalnızca mevcut/silinmemiş kayıtları modele aktarır.
 - Migration dosyası hazırlandı ancak hiçbir D1 veritabanında çalıştırılmadı. Staging/production Worker deploy edilmedi.
 - CI ve APK doğrulaması bu değişiklik dalında henüz bekleniyor; PR açılmadan önce push tabanlı CI sonucu incelenecek.
+
+
+- Android entegrasyonu: sohbet isteği artık hafıza metnini değil yalnızca hafıza kimliklerini gönderir. Worker bu kimlikleri oturum sahibine göre doğrular.
+- Android silme akışı: tombstone ve sohbet bağlam sınırı tek SharedPreferences commit'iyle silme isteğinden önce kalıcılaştırılır; kayıt UI/AI bağlamından anında çıkarılır. Başarısız silmede tombstone korunur ve sonraki uygulama açılışında/bağlantı senkronizasyonunda yeniden denenir.
+- Tombstone anahtarı sunucu adresi ve sabit Google kullanıcı kimliğine göre ayrıştırılır; manuel token kullanımında token parmak izi kullanılır. Hesaplar arası işaret aktarımı yapılmaz.
+- Eski yerel notlar otomatik olarak sunucuya yüklenmez; yerel kayıtta korunur. Ayrı ve açık onaylı içe aktarma arayüzü sonraki aşamadır.
+- Worker, sohbet sırasında istemciden gelen serbest hafıza metinlerini artık kullanmaz. Android ve Worker birlikte güncellenmelidir.
