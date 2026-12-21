@@ -1,0 +1,7 @@
+# Human ownership for policy and evaluator assets.
+# GitHub branch protection must require code-owner review for this file to be enforced.
+/lab/program.md @volkanntekcann-creator
+/lab/eval/ @volkanntekcann-creator
+/lab/DENEY_GUNLUGU.md @volkanntekcann-creator
+/.github/workflows/memory-lab-validation.yml @volkanntekcann-creator
+/.github/CODEOWNERS @volkanntekcann-creator
