@@ -97,9 +97,11 @@ Son güncelleme: 19 Aralık 2026 — PR #17 merged; D1 planı onaylandı
 
 ## 2026-12-21 — Adaptive Cosmic arayüz geliştirmesi
 
-- Kullanıcının A2 (Adaptive Cosmic), sistem temasına otomatik uyum ve yatırımcı ilk izlenimi + günlük kullanım dengesi kararı doğrultusunda PR #65 geliştiriliyor.
-- Android sisteminin açık/koyu tema tercihi `isSystemInDarkTheme()` ile izleniyor; marka cyan/mor vurguları korunarak ayrı açık ve koyu Lala renk şemaları tanımlandı.
-- Sohbet, Hafızam, Ayarlar, üst/alt gezinme ve kart yüzeylerinde sabit koyu arka plan/metin renkleri yerine tema semantiğine dayalı renkler kullanılmaya başlandı.
-- Sohbet karşılama panelinin renk geçişi tema yüzey rollerinden üretiliyor; böylece açık temada da okunabilir kalması hedefleniyor.
-- Sohbet, hafıza CRUD, ses tanıma/TTS, Worker istekleri ve yerel kayıt akışlarına dokunulmadı. Tema tercihi Android sistem ayarını izler; uygulama içi tema seçici bu küçük PR kapsamına alınmadı.
-- PR #65 üzerinde CI/APK doğrulaması yeni commit sonrasında kontrol edilecek; gerçek cihaz ekran doğrulaması henüz yapılmadı.
+- Kullanıcının A2 (Adaptive Cosmic), sistem temasına otomatik uyum ve yatırımcı ilk izlenimi + günlük kullanım dengesi kararı doğrultusunda tasarım uygulandı.
+- PR #65, 21 Aralık 2026 tarihinde birleştirildi; merge commit'i `9ce2cea699cab6cf514cc77edbf51fb6b4b8ee14`. Birleşen sürümde Android sisteminin açık/koyu tema tercihi `isSystemInDarkTheme()` ile izleniyor; cyan/mor marka vurguları korunuyor.
+- Sohbet, Hafızam, Ayarlar, üst/alt gezinme ve kart yüzeyleri tema semantiğine dayalı renk şemalarına geçirildi. Sohbet ekranına Lala küresi eklendi.
+- PR #65 CI Run #586 başarılı: Worker testleri, Android Debug APK derlemesi, APK imza doğrulaması ve artifact yükleme adımları tamamlandı.
+- PR #65'in birleştirilmesinden sonra dar ekranlarda orb/metin çakışmasını önleme ve Hafızam ekranının boş durum/kaydırma düzenini iyileştirme değişiklikleri hazırlandı.
+- Bu takip çalışması PR #66 olarak açıldı; iki dosya değişiyor: `app/src/main/java/com/lala360/app/MainActivity.kt` ve `DURUM.md`. PR #66 CI Run #590 başarılı: Worker testleri, Android Debug APK derlemesi, APK imza doğrulaması ve artifact yükleme adımları tamamlandı.
+- Sohbet, hafıza CRUD, ses tanıma/TTS, Worker istekleri ve yerel kayıt akışlarının iş mantığı değiştirilmedi. Veritabanı/hafıza şeması, staging ve production ortamlarına dokunulmadı.
+- Gerçek Android cihazda açık/koyu tema, küçük ekran ve büyük yazı boyutu doğrulaması henüz yapılmadı.
