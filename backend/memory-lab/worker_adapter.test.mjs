@@ -178,7 +178,7 @@ test("adapter fails closed on Worker errors and malformed replies", async () => 
       fetchImpl: async (url, options) => {
         const pathname = new URL(url).pathname;
         if (pathname === "/v1/memories" && options.method === "POST") {
-          return new Response(JSON.stringify({ data: { id: "server-M-1" } }), { status: 201 });
+          return new Response(JSON.stringify({ data: { id: JSON.parse(options.body).id } }), { status: 201 });
         }
         if (pathname === "/v1/chat") return new Response("not-json", { status: 200 });
         return new Response(JSON.stringify({ data: { deleted: true } }), { status: 200 });
