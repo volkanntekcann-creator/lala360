@@ -18,6 +18,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -250,8 +254,24 @@ private fun LalaApp(
     onClear: () -> Unit
 ) {
     var tab by remember { mutableStateOf(Tab.Chat) }
-    MaterialTheme {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFF20D9E8),
+            onPrimary = Color(0xFF07151D),
+            secondary = Color(0xFF9B7BFF),
+            onSecondary = Color(0xFF100B20),
+            tertiary = Color(0xFF70E8F2),
+            background = Color(0xFF0B0916),
+            surface = Color(0xFF141126),
+            surfaceVariant = Color(0xFF211C38),
+            secondaryContainer = Color(0xFF282044),
+            onSurface = Color(0xFFF4F0FF),
+            onSurfaceVariant = Color(0xFFB8B1CD),
+            outline = Color(0xFF51496C)
+        )
+    ) {
         Scaffold(
+            containerColor = Color(0xFF0B0916),
             topBar = {
                 TopAppBar(title = {
                     Column {
@@ -312,7 +332,39 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
             lastHandledMessageCount = messages.size
         }
     }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B0916)).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(26.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+        ) {
+            Box(
+                Modifier.fillMaxWidth().background(
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xFF29204B), Color(0xFF17152E), Color(0xFF102B39))
+                    )
+                ).padding(18.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Box(Modifier.size(7.dp).background(Color(0xFF20D9E8), CircleShape))
+                        Text("KİŞİSEL YOL ARKADAŞIN", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8DECF3), fontWeight = FontWeight.Bold)
+                    }
+                    Text("Merhaba, ben Lala.", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFF8F5FF), fontWeight = FontWeight.Bold)
+                    Text("Seni dinlemek, önemli şeyleri hatırlamak ve ihtiyaç duyduğunda yanında olmak için buradayım.",
+                        style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD2CDE5))
+                    Spacer(Modifier.height(2.dp))
+                    Text("Birlikte düşünelim  →", color = Color(0xFF65E5EF), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                }
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(top = 2.dp).size(46.dp)
+                        .background(Brush.linearGradient(listOf(Color(0xFF20D9E8), Color(0xFF8B5CF6))), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(Modifier.size(34.dp).background(Color(0xFF211A40), CircleShape))
+                }
+            }
+        }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
             Column(Modifier.padding(12.dp)) {
                 Text(if (isConnected) "Lala360 AI bağlantısı yapılandırıldı" else "Çevrimdışı geliştirme modu", fontWeight = FontWeight.SemiBold)
