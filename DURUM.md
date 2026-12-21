@@ -217,3 +217,6 @@
 - Worker, sohbet sırasında istemciden gelen serbest hafıza metinlerini artık kullanmaz. Android ve Worker birlikte güncellenmelidir.
 
 - Başlangıç noktası: PR #56 staging'e 38548cc6e872a83daca067b4e4aab373b022eca2 merge commit'iyle alınmıştı; bu dal söz konusu staging HEAD'inden oluşturuldu.
+
+- Ağ geri geldiğinde tombstone yeniden denemesi yalnızca açılış senkronizasyonunda kalmayacak; her yeni sohbet isteğinden önce de bekleyen silmeler denenir. Silme doğrulanana kadar ilgili kimlik AI bağlamından çıkarılmış kalır.
+- Kimlik çakışması durumunda POST işlemi `INSERT OR IGNORE` ve silme defteri kontrolüyle güvenli 409 sonucu verir; silinmiş kimlikle yeniden oluşturma engellenir.
