@@ -74,7 +74,7 @@ async function syncUserMemories(env, userId, tenantKey) {
   if (!rows.length) return { indexedCount: 0, corpusCount: 0, corpusTruncated };
 
   const syncResult = await env.DB.prepare(
-    "SELECT memory_id, content_hash, embedding_model FROM memory_vector_sync WHERE user_id = ?"
+    "SELECT memory_id, content_hash, embedding_model, tenant_key FROM memory_vector_sync WHERE user_id = ?"
   ).bind(userId).all();
   const syncById = new Map((syncResult.results || []).map(row => [row.memory_id, row]));
   const pending = [];
@@ -82,7 +82,7 @@ async function syncUserMemories(env, userId, tenantKey) {
     const contentHash = await hashText(row.content);
     const previous = syncById.get(row.id);
     if (!previous || previous.content_hash !== contentHash ||
-        previous.embedding_model !== EMBEDDING_MODEL) {
+        previous.embedding_model !== EMBEDDING_MODEL || previous.tenant_key !== tenantKey) {
       pending.push({ ...row, contentHash });
     }
   }
@@ -103,8 +103,8 @@ async function syncUserMemories(env, userId, tenantKey) {
     await env.MEMORY_INDEX.upsert(vectorRecords);
     for (const row of batch) {
       await env.DB.prepare(
-        "INSERT INTO memory_vector_sync (user_id, memory_id, content_hash, embedding_model, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, memory_id) DO UPDATE SET content_hash = excluded.content_hash, embedding_model = excluded.embedding_model, updated_at = excluded.updated_at"
-      ).bind(userId, row.id, row.contentHash, EMBEDDING_MODEL, new Date().toISOString()).run();
+        "INSERT INTO memory_vector_sync (user_id, memory_id, content_hash, embedding_model, tenant_key, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, memory_id) DO UPDATE SET content_hash = excluded.content_hash, embedding_model = excluded.embedding_model, tenant_key = excluded.tenant_key, updated_at = excluded.updated_at"
+      ).bind(userId, row.id, row.contentHash, EMBEDDING_MODEL, tenantKey, new Date().toISOString()).run();
     }
     indexedCount += batch.length;
   }
