@@ -197,6 +197,53 @@ test("chat returns a standard success envelope and uses the authenticated sessio
   assert.equal(received.at(-1).content, "Merhaba");
 });
 
+test("chat trace is opt-in and reports client-supplied context without claiming retrieval", async () => {
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "Toplantı nerede?",
+      include_trace: true,
+      history: [
+        { role: "user", content: "Eski yer Salon A." },
+        { role: "assistant", content: "Not ettim." },
+        { role: "system", content: "This must be filtered." }
+      ],
+      memories: [
+        { id: "memory-current", title: "Toplantı", detail: "Güncel yer Salon C." },
+        { id: "memory-without-id", title: "Not", detail: "Kimliksiz bağlam." }
+      ]
+    })
+  }), apiEnv({
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Salon C." }; }
+  }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.reply, "Salon C.");
+  assert.deepEqual(body.data.trace, {
+    schema_version: 1,
+    context_source: "client_supplied",
+    context_memory_ids: ["memory-current"],
+    context_memory_count: 2,
+    history_message_count: 2,
+    retrieval_observed: false,
+    action: null,
+    action_observed: false
+  });
+  assert.equal(received.some(item => JSON.stringify(item).includes("memory-current")), false);
+});
+
+test("chat trace is omitted unless explicitly requested", async () => {
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ message: "Merhaba" })
+  }), apiEnv({ AI: { run: async () => ({ response: "Merhaba." }) } }));
+  const body = await response.json();
+  assert.equal(body.data.trace, undefined);
+});
+
 test("chat validates JSON and returns structured errors", async () => {
   const response = await worker.fetch(request("/v1/chat", {
     method: "POST", headers: authHeaders(), body: "{"
