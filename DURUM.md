@@ -105,3 +105,16 @@ Son güncelleme: 19 Aralık 2026 — PR #17 merged; D1 planı onaylandı
 - Bu takip çalışması PR #66 olarak açıldı; iki dosya değişiyor: `app/src/main/java/com/lala360/app/MainActivity.kt` ve `DURUM.md`. PR #66 CI Run #590 başarılı: Worker testleri, Android Debug APK derlemesi, APK imza doğrulaması ve artifact yükleme adımları tamamlandı.
 - Sohbet, hafıza CRUD, ses tanıma/TTS, Worker istekleri ve yerel kayıt akışlarının iş mantığı değiştirilmedi. Veritabanı/hafıza şeması, staging ve production ortamlarına dokunulmadı.
 - Gerçek Android cihazda açık/koyu tema, küçük ekran ve büyük yazı boyutu doğrulaması henüz yapılmadı.
+
+
+## 2026-12-21 — Araştırma ve kalite laboratuvarları envanteri
+
+- Kullanıcı, Hafıza Laboratuvarı ve Tasarım Laboratuvarı'nın korunup güçlendirilmesini; Davranış Laboratuvarı ve ortak deney/kanıt standardı oluşturulmasını onayladı.
+- İlk çalışma salt dokümantasyon kapsamındadır. Envanter ve işletim standardı `docs/RESEARCH_QUALITY_LABS.md` dosyasına eklendi.
+- Hafıza Laboratuvarı kaynakları `staging:backend/memory-lab/` altında doğrulandı. `dataset.tr.json` v2: 48 sentetik hafıza kaydı, 67 retrieval sorgusu ve 16 mutation senaryosu içeriyor.
+- Hafıza Laboratuvarı'nın mevcut evaluator, veri doğrulama, mutation testleri, deney kontrol döngüsü, embedding benchmark ve Colab notebook bileşenleri korunacak; bu PR'da taşınmayacak veya yeniden yazılmayacak.
+- Main dalındaki `memory-lab-autonomy.yml` ve `memory-lab-model-experiments.yml` workflow'ları kaynak kodu `staging` dalından checkout ediyor; kalıcı deney durumu `memory-lab-state` dalında. Bu durum main ile staging kaynaklarının aynı olduğu anlamına gelmez.
+- Tasarım tarafında Android Compose uygulamasında sistem temasına uyum, Material 3 açık/koyu renk şemaları, cyan/mor vurgular ve LalaOrb mevcut. Ancak ayrı ve belgelenmiş bir Tasarım Laboratuvarı test/deney yapısı henüz doğrulanmadı.
+- Davranış Laboratuvarı ayrı bir laboratuvar olarak henüz doğrulanmadı; yeni bir mevcut sistem varmış gibi kabul edilmeyecek.
+- Bu çalışma Android, Worker, D1, veri şeması, staging veya production üzerinde değişiklik yapmaz.
+- Sonraki adım: Tasarım Laboratuvarı'nın dokümantasyon/test temelini ayrı PR olarak oluşturmak; ardından Hafıza Laboratuvarı'nın main/staging kaynak ve CI kanıtlarını ayrı doğrulamak, sonra Davranış Laboratuvarı senaryo formatını kurmak.
