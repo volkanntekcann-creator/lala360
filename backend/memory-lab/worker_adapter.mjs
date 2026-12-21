@@ -60,7 +60,12 @@ export async function runWorkerEval(dataset, options = {}) {
       body: JSON.stringify({
         message: item.query,
         history: item.history.map(content => ({ role: "user", content })),
-        memories: activeMemories.map(memory => ({ title: memory.id, detail: memory.content }))
+        memories: activeMemories.map(memory => ({
+          id: memory.id,
+          title: memory.id,
+          detail: memory.content
+        })),
+        include_trace: true
       })
     });
     const latency = Math.max(0, Math.round(performance.now() - started));
@@ -75,16 +80,34 @@ export async function runWorkerEval(dataset, options = {}) {
       throw new Error(item.id + ": Worker isteği başarısız (HTTP " + response.status + ", " + code + ").");
     }
 
+    const trace = payload.data.trace;
+    const expectedContextIds = activeMemories.map(memory => memory.id);
+    if (!trace || trace.schema_version !== 1 ||
+        trace.context_source !== "client_supplied" ||
+        !Array.isArray(trace.context_memory_ids) ||
+        trace.context_memory_ids.some(id => typeof id !== "string") ||
+        JSON.stringify(trace.context_memory_ids) !== JSON.stringify(expectedContextIds) ||
+        trace.context_memory_count !== activeMemories.length ||
+        !Number.isInteger(trace.history_message_count) ||
+        typeof trace.retrieval_observed !== "boolean" ||
+        typeof trace.action_observed !== "boolean") {
+      throw new Error(item.id + ": Worker trace sözleşmesi eksik, geçersiz veya gönderilen bağlamla tutarsız.");
+    }
     traces[item.id] = {
-      // IDs supplied as context, not proof of model attention or retrieval.
-      retrieved_memory_ids: activeMemories.map(memory => memory.id),
+      // Client-supplied context is recorded separately; it is not retrieval evidence.
+      retrieved_memory_ids: [],
+      context_memory_ids: trace.context_memory_ids,
       answer: payload.data.reply.trim(),
-      // Current Worker API has no structured action field; never infer one from prose.
-      action: "none",
+      // Structured actions are not implemented yet; null means unobserved, not "none".
+      action: null,
       latency_ms: latency,
       cost_usd: cost,
-      action_observed: false,
-      retrieval_observed: false
+      action_observed: trace.action_observed === true,
+      retrieval_observed: trace.retrieval_observed === true,
+      context_source: trace.context_source,
+      context_memory_count: trace.context_memory_count,
+      history_message_count: trace.history_message_count,
+      scoreable: false
     };
   }
   return traces;

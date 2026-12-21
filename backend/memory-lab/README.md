@@ -178,4 +178,18 @@ Her kontrol döngüsü, önerilen işleri `state/experiment-queue.json` dosyası
 
 ## Davranış eval'i ile ilişki
 
-Yeni `/lab/eval` katmanı bu klasördeki retrieval/model benchmark'ının yerine geçmez. Buradaki mevcut v2 kümesi embedding retrieval ve mutation regresyonu içindir; `/lab/eval/cases.json` ise 40 sentetik çok turlu konuşma üzerinden bilgi güncelleme, silme, abstention, gizlilik ve hafızanın uyarı/tavsiye davranışına etkisini ölçmek üzere tasarlanmıştır. İki sonuç raporu ayrı tutulmalıdır. Davranış eval'i için trace sözleşmesi, puanlayıcı ve CI koruması `/lab/eval/README.md` içinde açıklanır. Gerçek Android/Worker adapter'ı eklenene kadar ürün davranış skoru üretilmiş sayılmaz.
+Yeni `/lab/eval` katmanı bu klasördeki retrieval/model benchmark'ının yerine geçmez. Buradaki mevcut v2 kümesi embedding retrieval ve mutation regresyonu içindir; `/lab/eval/cases.json` ise 40 sentetik çok turlu konuşma üzerinden bilgi güncelleme, silme, abstention, gizlilik ve hafızanın uyarı/tavsiye davranışına etkisini ölçmek üzere tasarlanmıştır. İki sonuç raporu ayrı tutulmalıdır. Davranış eval'i için trace sözleşmesi, puanlayıcı ve CI koruması `/lab/eval/README.md` içinde açıklanır. Android/Worker bağlam izi adapter'ı eklendi; ancak gerçek server-side retrieval ve yapılandırılmış aksiyon gözlemi olmadığı için henüz ürün davranış skoru üretilemez.
+
+
+
+## Worker context trace sözleşmesi — v1
+
+PR #55'in Worker adapter'ı, istemcinin gönderdiği hafıza bağlamını gerçek retrieval gibi raporlamıyordu. Bu düzeltmeyle Android isteği her hafıza kaydının kendi D1 kimliğini `id` alanında taşır; Worker, yalnızca `include_trace: true` istendiğinde aşağıdaki gözlemlenebilir iz bilgisini yanıta ekler:
+
+- `context_memory_ids`: istekte Worker'a gerçekten gönderilmiş ve ID alanı bulunan hafıza kayıtlarının kimlikleri.
+- `context_memory_count` ve `history_message_count`: modele bağlam olarak eklenen kayıt/mesaj sayısı.
+- `context_source: "client_supplied"`: seçim ve gönderim istemci tarafındadır.
+- `retrieval_observed: false`: Worker içinde embedding/arama/reranking retrieval katmanı bulunmadığı için gerçek retrieval iddiası yapılmaz.
+- `action: null` ve `action_observed: false`: yapılandırılmış davranış aksiyonu henüz üretilmiyor; serbest metinden aksiyon çıkarımı yapılmaz.
+
+Bu trace, bağlam aktarımını doğrular; hangi anının model tarafından dikkate alındığını, doğru anının seçildiğini veya Lala'nın uyarı/öneri davranışını kanıtlamaz. Adapter çıktısı bu nedenle `scoreable: false` işaretlenir ve değişmez `lab/eval/**` scorer'ına ürün skoru olarak sunulmaz. Gerçek retrieval skoru için ayrı bir server-side retrieval bileşeni ve onun gerçek seçilmiş ID'lerini raporlayan izleme gerekir. Davranış skoru için ayrıca doğrulanabilir, şemalı aksiyon üretimi ve güvenli onay akışı gerekir.

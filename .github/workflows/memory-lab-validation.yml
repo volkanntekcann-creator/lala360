@@ -68,8 +68,8 @@ jobs:
           node --check backend/memory-lab/run_lab.mjs
           node --check backend/memory-lab/experiment_queue.mjs
           node --check backend/memory-lab/worker_adapter.mjs
-      - name: Run orchestration, queue, and Worker adapter tests
-        run: node --test backend/memory-lab/run_lab.test.mjs backend/memory-lab/experiment_queue.test.mjs backend/memory-lab/worker_adapter.test.mjs
+      - name: Run orchestration, queue, Worker adapter, and API trace tests
+        run: node --test backend/memory-lab/run_lab.test.mjs backend/memory-lab/experiment_queue.test.mjs backend/memory-lab/worker_adapter.test.mjs backend/cloudflare-worker/test/worker.test.js
       - name: Validate benchmark dataset
         run: node backend/memory-lab/validate_dataset.mjs
       - name: Run evaluator regression tests

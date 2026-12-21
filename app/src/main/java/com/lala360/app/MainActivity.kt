@@ -274,6 +274,7 @@ private fun requestLalaGateway(baseUrl: String, token: String, message: String, 
         val memoriesJson = JSONArray()
         memories.take(20).forEach { item ->
             memoriesJson.put(JSONObject()
+                .put("id", item.id)
                 .put("title", item.title.take(100))
                 .put("detail", item.detail.take(500)))
         }

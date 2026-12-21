@@ -28,18 +28,33 @@ test("adapter sends only active synthetic context and records the Worker answer"
       requestUrl = String(url);
       requestBody = JSON.parse(options.body);
       assert.equal(options.headers.Authorization, "Bearer test-token-not-real");
-      return new Response(JSON.stringify({ data: { reply: "Toplantı Salon C." } }), { status: 200 });
+      return new Response(JSON.stringify({ data: {
+        reply: "Toplantı Salon C.",
+        trace: {
+          schema_version: 1,
+          context_source: "client_supplied",
+          context_memory_ids: ["M-new"],
+          context_memory_count: 1,
+          history_message_count: 1,
+          retrieval_observed: false,
+          action: null,
+          action_observed: false
+        }
+      } }), { status: 200 });
     }
   });
 
   assert.equal(requestUrl, "https://staging.example.workers.dev/v1/chat");
-  assert.deepEqual(requestBody.memories, [{ title: "M-new", detail: "Güncel toplantı yeri Salon C." }]);
+  assert.deepEqual(requestBody.memories, [{ id: "M-new", title: "M-new", detail: "Güncel toplantı yeri Salon C." }]);
+  assert.equal(requestBody.include_trace, true);
   assert.equal(requestBody.history.length, 1);
-  assert.deepEqual(traces.T01.retrieved_memory_ids, ["M-new"]);
+  assert.deepEqual(traces.T01.context_memory_ids, ["M-new"]);
+  assert.deepEqual(traces.T01.retrieved_memory_ids, []);
   assert.equal(traces.T01.answer, "Toplantı Salon C.");
-  assert.equal(traces.T01.action, "none");
+  assert.equal(traces.T01.action, null);
   assert.equal(traces.T01.action_observed, false);
   assert.equal(traces.T01.retrieval_observed, false);
+  assert.equal(traces.T01.scoreable, false);
   assert.equal(traces.T01.cost_usd, 0);
 });
 
@@ -51,6 +66,16 @@ test("adapter rejects missing credentials and invalid cost", async () => {
   await assert.rejects(
     () => runWorkerEval(dataset, { env: { ...env, LAB_COST_PER_CASE_USD: "NaN" }, fetchImpl: async () => { throw new Error("must not call"); } }),
     /LAB_COST_PER_CASE_USD/
+  );
+});
+
+test("adapter rejects a Worker response without the trace contract", async () => {
+  await assert.rejects(
+    () => runWorkerEval(dataset, {
+      env,
+      fetchImpl: async () => new Response(JSON.stringify({ data: { reply: "Yanıt." } }), { status: 200 })
+    }),
+    /trace sözleşmesi/
   );
 });
 
