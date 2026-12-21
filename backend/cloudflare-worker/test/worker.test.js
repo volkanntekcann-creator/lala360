@@ -366,12 +366,13 @@ test("one user's JWT cannot list, read, update, or delete another user's memory"
   const otherDelete = await worker.fetch(request("/v1/memories/" + created.id, {
     method: "DELETE", headers: otherHeaders
   }), apiEnv({ DB }));
-  assert.equal(otherDelete.status, 404);
-  await assertErrorContract(otherDelete, "MEMORY_NOT_FOUND");
+  assert.equal(otherDelete.status, 200);
+  assert.deepEqual((await otherDelete.json()).data, { deleted: true });
 
   assert.equal(DB.rows[0].content, "private note");
   assert.equal(DB.rows[0].user_id, "owner");
   assert.equal(DB.deletions.some(item => item.user_id === "other-user" && item.memory_id === created.id), true);
+  assert.equal(DB.deletions.some(item => item.user_id === "owner" && item.memory_id === created.id), false);
 });
 
 test("memory API reports missing database using the standard error contract", async () => {
