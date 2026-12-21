@@ -292,7 +292,7 @@ private fun LalaApp(
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
-                        titleContentColor = Color(0xFFF4F0FF)
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
                     ),
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
