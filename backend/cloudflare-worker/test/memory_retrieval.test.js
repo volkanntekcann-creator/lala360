@@ -61,6 +61,7 @@ test("retrieval indexes user memories and returns only D1-owned matches", async 
     { id: "b1", user_id: "user-b", content: JSON.stringify({ title: "Renk", detail: "En sevdiğim renk kırmızı" }), updated_at: "2026-12-20" }
   ]);
   const upserts = [];
+  const deletes = [];
   const queries = [];
   const env = {
     DB: db,
@@ -68,6 +69,7 @@ test("retrieval indexes user memories and returns only D1-owned matches", async 
     AI: fakeAi(),
     MEMORY_INDEX: {
       async upsert(vectors) { upserts.push(...vectors); return { mutationId: "m1" }; },
+      async deleteByIds(ids) { deletes.push(...ids); return { mutationId: "d1" }; },
       async query(vector, options) {
         queries.push({ vector, options });
         return { matches: [
@@ -97,6 +99,7 @@ test("retrieval indexes user memories and returns only D1-owned matches", async 
   env.LALA_SESSION_SECRET = "rotated-retrieval-test-secret-that-is-long";
   await retrieveRelevantMemories(env, "user-a", "En sevdiğim renk ne?");
   assert.equal(upserts.length, 2, "tenant-key rotation should trigger re-indexing");
+  assert.equal(deletes.length, 1, "tenant-key rotation should remove the previous opaque vector");
 });
 
 test("retrieval fails closed when the vector index is not configured", async () => {
