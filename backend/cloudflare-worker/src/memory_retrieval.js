@@ -1,0 +1,191 @@
+const EMBEDDING_MODEL = "@cf/baai/bge-m3";
+const EMBEDDING_DIMENSIONS = 1024;
+const MAX_INDEXED_MEMORIES = 500;
+const EMBEDDING_BATCH_SIZE = 16;
+const DEFAULT_TOP_K = 8;
+
+function parseMemory(content) {
+  try {
+    const parsed = JSON.parse(content);
+    if (parsed && typeof parsed === "object") {
+      const title = typeof parsed.title === "string" ? parsed.title.trim() : "";
+      const detail = typeof parsed.detail === "string" ? parsed.detail.trim() : "";
+      if (title || detail) return { title: title || "Not", detail: detail || content };
+    }
+  } catch {
+    // Older/plain-text memory rows remain searchable as content.
+  }
+  return { title: "Not", detail: String(content || "").trim() };
+}
+
+function embeddingVectors(output, expectedCount) {
+  const data = output?.data ?? output?.result?.data;
+  if (!Array.isArray(data)) throw new Error("Embedding response has no data array");
+  const vectors = data.length > 0 && Array.isArray(data[0]) ? data : [data];
+  if (vectors.length !== expectedCount) {
+    throw new Error("Embedding response count does not match input count");
+  }
+  return vectors.map(vector => {
+    if (!Array.isArray(vector) || vector.length !== EMBEDDING_DIMENSIONS ||
+        !vector.every(value => typeof value === "number" && Number.isFinite(value))) {
+      throw new Error("Embedding vector has an unexpected shape or dimension");
+    }
+    return vector;
+  });
+}
+
+async function hashText(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function hashUserId(userId) {
+  return hashText("lala360:vector-tenant:v1:" + userId);
+}
+
+async function embedBatch(ai, texts) {
+  const output = await ai.run(EMBEDDING_MODEL, { text: texts });
+  return embeddingVectors(output, texts.length);
+}
+
+async function syncUserMemories(env, userId) {
+  const rowsResult = await env.DB.prepare(
+    "SELECT id, content, updated_at FROM memories WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?"
+  ).bind(userId, MAX_INDEXED_MEMORIES).all();
+  const rows = rowsResult.results || [];
+  if (!rows.length) return { indexedCount: 0, corpusCount: 0, corpusTruncated: false };
+
+  const syncResult = await env.DB.prepare(
+    "SELECT memory_id, content_hash, embedding_model FROM memory_vector_sync WHERE user_id = ?"
+  ).bind(userId).all();
+  const syncById = new Map((syncResult.results || []).map(row => [row.memory_id, row]));
+  const pending = [];
+  for (const row of rows) {
+    const contentHash = await hashText(row.content);
+    const previous = syncById.get(row.id);
+    if (!previous || previous.content_hash !== contentHash ||
+        previous.embedding_model !== EMBEDDING_MODEL) {
+      pending.push({ ...row, contentHash });
+    }
+  }
+
+  let indexedCount = 0;
+  for (let offset = 0; offset < pending.length; offset += EMBEDDING_BATCH_SIZE) {
+    const batch = pending.slice(offset, offset + EMBEDDING_BATCH_SIZE);
+    const texts = batch.map(row => {
+      const memory = parseMemory(row.content);
+      return memory.title + "\n" + memory.detail;
+    });
+    const vectors = await embedBatch(env.AI, texts);
+    await env.MEMORY_INDEX.upsert(batch.map((row, index) => ({
+      id: row.id,
+      values: vectors[index],
+      metadata: { user_key: env._memoryTenantKey }
+    })));
+    for (const row of batch) {
+      await env.DB.prepare(
+        "INSERT INTO memory_vector_sync (user_id, memory_id, content_hash, embedding_model, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, memory_id) DO UPDATE SET content_hash = excluded.content_hash, embedding_model = excluded.embedding_model, updated_at = excluded.updated_at"
+      ).bind(userId, row.id, row.contentHash, EMBEDDING_MODEL, new Date().toISOString()).run();
+    }
+    indexedCount += batch.length;
+  }
+  return {
+    indexedCount,
+    corpusCount: rows.length,
+    corpusTruncated: rows.length === MAX_INDEXED_MEMORIES
+  };
+}
+
+export async function deleteMemoryVector(index, memoryId) {
+  if (!index || typeof index.deleteByIds !== "function" || !memoryId) return false;
+  await index.deleteByIds([memoryId]);
+  return true;
+}
+
+export async function retrieveRelevantMemories(env, userId, query, options = {}) {
+  const startedAt = Date.now();
+  if (!env?.AI || typeof env.AI.run !== "function" ||
+      !env?.MEMORY_INDEX || typeof env.MEMORY_INDEX.query !== "function" ||
+      typeof env.MEMORY_INDEX.upsert !== "function" ||
+      !env?.DB || typeof env.DB.prepare !== "function") {
+    return {
+      status: "not_configured",
+      memories: [],
+      trace: {
+        retrieval_observed: false,
+        retrieval_strategy: "none",
+        retrieved_memory_ids: [],
+        retrieval_model: EMBEDDING_MODEL,
+        retrieval_ms: Date.now() - startedAt
+      }
+    };
+  }
+
+  try {
+    const tenantKey = await hashUserId(userId);
+    // The tenant key is passed as a non-secret runtime value only to the sync helper.
+    const scopedEnv = Object.create(env);
+    scopedEnv._memoryTenantKey = tenantKey;
+    const sync = await syncUserMemories(scopedEnv, userId);
+    const [queryVector] = await embedBatch(env.AI, [query]);
+    const vectorResult = await env.MEMORY_INDEX.query(queryVector, {
+      topK: Math.min(Math.max(Number(options.topK) || DEFAULT_TOP_K, 1), 20),
+      filter: { user_key: tenantKey },
+      returnMetadata: "all"
+    });
+    const matches = Array.isArray(vectorResult?.matches) ? vectorResult.matches : [];
+    const ids = [...new Set(matches
+      .filter(match => typeof match?.id === "string" && match.id.length <= 128)
+      .map(match => match.id))];
+
+    let ownedRows = [];
+    if (ids.length) {
+      const placeholders = ids.map(() => "?").join(", ");
+      const result = await env.DB.prepare(
+        "SELECT id, content, type, created_at, updated_at FROM memories WHERE user_id = ? AND id IN (" + placeholders + ")"
+      ).bind(userId, ...ids).all();
+      ownedRows = result.results || [];
+    }
+    const byId = new Map(ownedRows.map(row => [row.id, row]));
+    const memories = matches.flatMap(match => {
+      const row = byId.get(match.id);
+      if (!row) return [];
+      const parsed = parseMemory(row.content);
+      return [{
+        id: row.id,
+        title: parsed.title,
+        detail: parsed.detail,
+        score: typeof match.score === "number" ? match.score : null
+      }];
+    });
+
+    return {
+      status: "ok",
+      memories,
+      trace: {
+        retrieval_observed: true,
+        retrieval_strategy: "dense_vector",
+        retrieval_model: EMBEDDING_MODEL,
+        retrieved_memory_ids: memories.map(memory => memory.id),
+        retrieval_scores: memories.map(memory => ({ id: memory.id, score: memory.score })),
+        indexed_memory_count: sync.indexedCount,
+        corpus_memory_count: sync.corpusCount,
+        corpus_truncated: sync.corpusTruncated,
+        retrieval_ms: Date.now() - startedAt
+      }
+    };
+  } catch (error) {
+    return {
+      status: "error",
+      memories: [],
+      error: String(error?.message || "Memory retrieval failed").slice(0, 240),
+      trace: {
+        retrieval_observed: false,
+        retrieval_strategy: "dense_vector",
+        retrieval_model: EMBEDDING_MODEL,
+        retrieved_memory_ids: [],
+        retrieval_ms: Date.now() - startedAt
+      }
+    };
+  }
+}
