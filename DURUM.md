@@ -1,6 +1,6 @@
 # LALA360 DURUM RAPORU
 
-Son güncelleme: 21 Aralık 2026 — PR #68 merged; laboratuvar kanıt denetimi tamamlandı
+Son güncelleme: 21 Aralık 2026 — Maintenance Watchdog kaynak dalı düzeltmesi hazırlanıyor
 
 ## Proje durumu
 - Android uygulamasının mevcut çalışan sürümü korunacak; hiçbir görev mevcut uygulamayı silme, sıfırlama veya yeniden kurma gerektirmeyecek.
@@ -163,3 +163,20 @@ Son güncelleme: 21 Aralık 2026 — PR #68 merged; laboratuvar kanıt denetimi 
 - PR #13 açık kalır; içindeki test issuer, staging config, Worker API ve migration topluca main'e taşınmayacak.
 - Bu PR yalnızca plan dokümantasyonudur; kod, APK, Worker, D1, secret, staging ve production değişikliği içermez.
 - Sıradaki görev: dokümantasyon PR CI'sini doğrulamak; ardından A aşamasının tek kapsamlı uygulama PR'ını hazırlamak.
+
+
+## 2026-12-21 — Maintenance Watchdog kaynak dalı düzeltmesi
+
+- PR #15, 21 Aralık 2026 tarihinde main'e birleştirildi; zamanlanmış salt-okunur kalite kontrolü etkin.
+- Sonraki kaynak denetiminde watchdog'un main checkout üzerinde staging'e ait `backend/memory-lab/` dosyalarını çalıştırmaya çalıştığı doğrulandı. Bu dosyalar main'de bulunmuyor; staging dalında bulunuyor.
+- Düzeltme dalı: `fix/watchdog-staging-lab-checkout`.
+- Workflow, Android ve Cloudflare Worker kontrollerini tetiklenen commit üzerinde tutacak; Hafıza Laboratuvarı kontrolleri için ayrıca `staging` dalını `lab-source/` dizinine checkout edecek.
+- Düzeltme dalındaki ilk GitHub Actions çalışması (#73, run ID `50879513133`) tetiklendi. Worker, staging Memory Lab Python/JavaScript kontrolleri, veri kümesi, evaluator regresyonları ve Android unit-test görevi başarılı oldu.
+- APK derlemesi ilk denemede `app/build.gradle.kts` içindeki `ciDebug` imzalama yapılandırmasının beklediği `~/.android/debug.keystore` dosyası CI runner'ında bulunmadığı için başarısız oldu. Bu, uygulama kaynak kodu veya release imzası hatası değil; CI'nin geçici debug anahtarı hazırlamaması.
+- Workflow'a yalnız CI işi boyunca geçerli olacak geçici Android debug keystore üretim adımı eklendi. Sabit release anahtarı, secret, uygulama imza konfigürasyonu veya kullanıcı cihazındaki veri değiştirilmedi.
+- Yeni commit: `80bd2caaed34ad88189ff3a82348597e8d4d6d13`. Yeni CI çalışmasının APK derleme, imza doğrulama ve artifact sonucu bekleniyor; sonuç doğrulanmadan PR açılmayacak ve merge yapılmayacaktır.
+- Bu değişiklik yalnızca GitHub Actions workflow'u ve bu durum kaydını kapsar. Android uygulaması, D1/veritabanı şeması, staging verisi ve production Worker değiştirilmez.
+
+- Son doğrulama (21.12.2026): PR #72 kontrol çalışması #75 (run ID `50881423966`) ve Android CI #606 (run ID `50881423977`) başarılı tamamlandı. APK derlendi, imzası doğrulandı ve `lala360-watchdog-debug-apk` artifact'i (15,900,050 byte) yüklendi; artifact 28.12.2026 tarihine kadar saklanıyor.
+- Android `testDebugUnitTest` görevi başarılı durum koduyla tamamlandı ancak `NO-SOURCE` raporladı; bu nedenle gerçek Android unit testleri çalıştırılmış sayılmaz. Gerçek cihaz testi de yapılmadı.
+- PR #72 açık ve merge edilmedi. Değişiklikler yalnızca `.github/workflows/maintenance-watchdog.yml` ile `DURUM.md` dosyalarını kapsıyor. Merge öncesi kullanıcı onayı gereklidir.
