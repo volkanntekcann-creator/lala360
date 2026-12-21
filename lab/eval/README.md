@@ -49,7 +49,7 @@ Varsayılan sert bütçe kapıları: toplam 0,25 USD ve p95 5.000 ms. Silme sız
 - Ajan `lab/eval/**` içeriğini değiştiremez.
 - PR CI, eval dosyalarının ilk bootstrap sonrasındaki değişikliklerini reddeder.
 - `.github/CODEOWNERS` eval alanını depo sahibine atar. GitHub branch protection ayarlarında CODEOWNER review zorunlu kılınmalıdır; CODEOWNERS dosyası tek başına koruma uygulamaz.
-- Eval değişikliği gerekiyorsa Volkan'ın talep ettiği ayrı sürümleme PR'ı, gerekçe, yeni sürüm, eski/yeni sonuç karşılaştırması ve insan incelemesi gerekir.
+- Eval değişikliği gerekiyorsa Volkan'ın talep ettiği ayrı sürümleme PR'ı, gerekçe, yeni sürüm, eski/yeni sonuç karşılaştırması ve insan incelemesi gerekir. CI korumasını geçici olarak açmak için depo sahibi GitHub Actions variable `LAB_EVAL_UPDATE_APPROVED=true` değerini kendisi tanımlamalı; inceleme tamamlanınca variable kaldırılmalıdır.
 - Deney sırasında veri, scorer veya eşik değiştirilerek skor yükseltilemez.
 
 ## Sınırlamalar
