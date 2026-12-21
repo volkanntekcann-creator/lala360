@@ -64,6 +64,7 @@ test("retrieval indexes user memories and returns only D1-owned matches", async 
   const queries = [];
   const env = {
     DB: db,
+    LALA_SESSION_SECRET: "retrieval-test-secret-that-is-long-enough",
     AI: fakeAi(),
     MEMORY_INDEX: {
       async upsert(vectors) { upserts.push(...vectors); return { mutationId: "m1" }; },
@@ -98,6 +99,7 @@ test("retrieval fails closed when the vector index is not configured", async () 
 test("retrieval reports embedding and index failures without claiming success", async () => {
   const env = {
     DB: fakeDb([{ id: "a1", user_id: "user-a", content: "hafıza", updated_at: "2026-12-20" }]),
+    LALA_SESSION_SECRET: "retrieval-test-secret-that-is-long-enough",
     AI: { async run() { throw new Error("embedding offline"); } },
     MEMORY_INDEX: { async upsert() {}, async query() { return { matches: [] }; } }
   };
