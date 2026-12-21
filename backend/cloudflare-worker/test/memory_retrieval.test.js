@@ -68,6 +68,7 @@ test("retrieval indexes user memories and returns only D1-owned matches", async 
     LALA_SESSION_SECRET: "retrieval-test-secret-that-is-long-enough",
     AI: fakeAi(),
     MEMORY_INDEX: {
+      async describe() { return { dimensions: 1024, metric: "cosine" }; },
       async upsert(vectors) { upserts.push(...vectors); return { mutationId: "m1" }; },
       async deleteByIds(ids) { deletes.push(...ids); return { mutationId: "d1" }; },
       async query(vector, options) {
@@ -113,7 +114,11 @@ test("retrieval reports embedding and index failures without claiming success", 
     DB: fakeDb([{ id: "a1", user_id: "user-a", content: "hafıza", updated_at: "2026-12-20" }]),
     LALA_SESSION_SECRET: "retrieval-test-secret-that-is-long-enough",
     AI: { async run() { throw new Error("embedding offline"); } },
-    MEMORY_INDEX: { async upsert() {}, async query() { return { matches: [] }; } }
+    MEMORY_INDEX: {
+      async describe() { return { dimensions: 1024, metric: "cosine" }; },
+      async upsert() {},
+      async query() { return { matches: [] }; }
+    }
   };
   const result = await retrieveRelevantMemories(env, "user-a", "soru");
   assert.equal(result.status, "error");
@@ -131,6 +136,7 @@ test("freshly indexed memories are usable before Vectorize finishes publishing w
     LALA_SESSION_SECRET: "retrieval-test-secret-that-is-long-enough",
     AI: fakeAi(),
     MEMORY_INDEX: {
+      async describe() { return { dimensions: 1024, metric: "cosine" }; },
       async upsert() { return { mutationId: "pending" }; },
       async query() { return { matches: [] }; }
     }
@@ -140,4 +146,21 @@ test("freshly indexed memories are usable before Vectorize finishes publishing w
   assert.deepEqual(result.memories.map(memory => memory.id), ["fresh-a"]);
   assert.equal(result.trace.fresh_index_fallback_count, 1);
   assert.equal(result.trace.retrieval_observed, true);
+});
+
+
+test("retrieval refuses an index with incompatible dimensions or distance metric", async () => {
+  const env = {
+    DB: fakeDb([]),
+    LALA_SESSION_SECRET: "retrieval-test-secret-that-is-long-enough",
+    AI: fakeAi(),
+    MEMORY_INDEX: {
+      async describe() { return { dimensions: 768, metric: "cosine" }; },
+      async upsert() {},
+      async query() { return { matches: [] }; }
+    }
+  };
+  const result = await retrieveRelevantMemories(env, "user-a", "soru");
+  assert.equal(result.status, "error");
+  assert.equal(result.trace.retrieval_observed, false);
 });
