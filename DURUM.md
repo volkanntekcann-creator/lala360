@@ -232,3 +232,14 @@
 - Cloudflare hesabına herhangi bir istek gönderilmedi; migration uygulanmadı ve Worker dağıtılmadı.
 - Önemli önkoşul: GitHub Actions `CLOUDFLARE_API_TOKEN` secret'ı hâlâ 2026-12-19'da iptal edilen eski token değerini içeriyor. Secret değeri okunmadı. İş akışını çalıştırmadan önce bu secret, yalnızca staging D1 ve Worker dağıtımı için gereken en dar Cloudflare izinlerine sahip yeni bir token ile değiştirilmelidir.
 - Yeni iş akışı PR CI'sinde doğrulanmalıdır. Bu otomasyonun eklenmesi Cloudflare tarafında işlem yetkisi veya otomatik dağıtım başlatmaz.
+
+
+## 2026-12-21 — Sunucu taraflı anlamsal hafıza araması (PR #59, geliştirme)
+
+- PR #59, staging HEAD 89fc5a8541b9db4f43d0addf415107ea2118c0a9 üzerine kuruludur; #58'in hesap kapsamlı silme tombstone koruması korunmuştur.
+- Workers AI BGE-M3 dense embedding + Vectorize tabanlı server-side retrieval ekleniyor. D1 tek doğruluk kaynağıdır; Vectorize adayları yalnızca doğrulanmış JWT kullanıcısı ve memory_deletions defteriyle yeniden doğrulandıktan sonra modele verilir.
+- Vectorize tenant filtresi, sunucu sırrıyla türetilen HMAC-SHA-256 anahtarı kullanır. Vektör kimlikleri tenant kapsamlı opak kimliklerdir. Hafıza silme ve secret rotasyonu için vektör temizliği eklenmiştir.
+- D1 migration sırası: mevcut 0004_memory_deletions.sql sonrasında 0005_create_memory_vector_sync.sql. Staging Vectorize index adı lala360-memory-staging; 1024 boyut, cosine metric ve user_key string metadata index gerektirir.
+- Memory Lab Worker adapter sentetik kayıtları izole staging test hesabına yazar, sohbete yalnızca memory_ids gönderir, trace v2 ile gerçek retrieved_memory_ids değerlerini kaydeder ve her vaka sonunda kayıtları tombstone ile temizler. Vectorize yoksa yalnızca D1 tarafından doğrulanmış context baseline'ı raporlanır; gerçek retrieval gibi puanlanmaz.
+- PR #59 henüz birleştirilmedi. Cloudflare Vectorize kaynağı oluşturulmadı, 0005 migration uygulanmadı, staging veya production Worker dağıtılmadı. Bu PR CI'si tamamlanmadan merge adımı istenmeyecek.
+- PR #61'in manuel rollout iş akışı ayrı kalır; Cloudflare token secret'ı yenilenmeden ve Vectorize index ayrıca provision edilmeden çalıştırılmamalıdır.
