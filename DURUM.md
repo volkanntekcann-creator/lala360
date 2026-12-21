@@ -102,6 +102,6 @@ Son güncelleme: 19 Aralık 2026 — PR #17 merged; D1 planı onaylandı
 - Sohbet, Hafızam, Ayarlar, üst/alt gezinme ve kart yüzeyleri tema semantiğine dayalı renk şemalarına geçirildi. Sohbet ekranına Lala küresi eklendi.
 - PR #65 CI Run #586 başarılı: Worker testleri, Android Debug APK derlemesi, APK imza doğrulaması ve artifact yükleme adımları tamamlandı.
 - PR #65'in birleştirilmesinden sonra dar ekranlarda orb/metin çakışmasını önleme ve Hafızam ekranının boş durum/kaydırma düzenini iyileştirme değişiklikleri hazırlandı.
-- Bu takip çalışması PR #66 olarak açıldı; iki dosya değişiyor: `app/src/main/java/com/lala360/app/MainActivity.kt` ve `DURUM.md`. PR #66 CI Run #589 başlatıldı; sonucu bekleniyor.
+- Bu takip çalışması PR #66 olarak açıldı; iki dosya değişiyor: `app/src/main/java/com/lala360/app/MainActivity.kt` ve `DURUM.md`. PR #66 CI Run #590 başarılı: Worker testleri, Android Debug APK derlemesi, APK imza doğrulaması ve artifact yükleme adımları tamamlandı.
 - Sohbet, hafıza CRUD, ses tanıma/TTS, Worker istekleri ve yerel kayıt akışlarının iş mantığı değiştirilmedi. Veritabanı/hafıza şeması, staging ve production ortamlarına dokunulmadı.
 - Gerçek Android cihazda açık/koyu tema, küçük ekran ve büyük yazı boyutu doğrulaması henüz yapılmadı.
