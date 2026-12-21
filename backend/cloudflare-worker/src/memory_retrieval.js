@@ -60,6 +60,10 @@ async function embedBatch(ai, texts) {
   return embeddingVectors(output, texts.length);
 }
 
+async function vectorIdForMemory(memoryId, tenantKey) {
+  return hashText("lala360:memory-vector:v1:" + tenantKey + ":" + memoryId);
+}
+
 async function syncUserMemories(env, userId, tenantKey) {
   const rowsResult = await env.DB.prepare(
     "SELECT id, content, updated_at FROM memories WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?"
@@ -91,11 +95,12 @@ async function syncUserMemories(env, userId, tenantKey) {
       return memory.title + "\n" + memory.detail;
     });
     const vectors = await embedBatch(env.AI, texts);
-    await env.MEMORY_INDEX.upsert(batch.map((row, index) => ({
-      id: row.id,
+    const vectorRecords = await Promise.all(batch.map(async (row, index) => ({
+      id: await vectorIdForMemory(row.id, tenantKey),
       values: vectors[index],
-      metadata: { user_key: tenantKey }
+      metadata: { user_key: tenantKey, memory_id: row.id }
     })));
+    await env.MEMORY_INDEX.upsert(vectorRecords);
     for (const row of batch) {
       await env.DB.prepare(
         "INSERT INTO memory_vector_sync (user_id, memory_id, content_hash, embedding_model, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, memory_id) DO UPDATE SET content_hash = excluded.content_hash, embedding_model = excluded.embedding_model, updated_at = excluded.updated_at"
@@ -110,9 +115,11 @@ async function syncUserMemories(env, userId, tenantKey) {
   };
 }
 
-export async function deleteMemoryVector(index, memoryId) {
-  if (!index || typeof index.deleteByIds !== "function" || !memoryId) return false;
-  await index.deleteByIds([memoryId]);
+export async function deleteMemoryVector(index, memoryId, userId, secret) {
+  if (!index || typeof index.deleteByIds !== "function" || !memoryId ||
+      typeof userId !== "string" || typeof secret !== "string") return false;
+  const tenantKey = await hashUserId(userId, secret);
+  await index.deleteByIds([await vectorIdForMemory(memoryId, tenantKey)]);
   return true;
 }
 
@@ -147,8 +154,9 @@ export async function retrieveRelevantMemories(env, userId, query, options = {})
     });
     const matches = Array.isArray(vectorResult?.matches) ? vectorResult.matches : [];
     const ids = [...new Set(matches
-      .filter(match => typeof match?.id === "string" && match.id.length <= 128)
-      .map(match => match.id))];
+      .filter(match => typeof match?.metadata?.memory_id === "string" &&
+        match.metadata.memory_id.length <= 128)
+      .map(match => match.metadata.memory_id))];
 
     let ownedRows = [];
     if (ids.length) {
@@ -160,7 +168,8 @@ export async function retrieveRelevantMemories(env, userId, query, options = {})
     }
     const byId = new Map(ownedRows.map(row => [row.id, row]));
     const memories = matches.flatMap(match => {
-      const row = byId.get(match.id);
+      const memoryId = match?.metadata?.memory_id;
+      const row = byId.get(memoryId);
       if (!row) return [];
       const parsed = parseMemory(row.content);
       return [{
