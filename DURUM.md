@@ -89,6 +89,7 @@ Son güncelleme: 19 Aralık 2026 — PR #17 merged; D1 planı onaylandı
 
 - Ayrı çalışma dalı: `feat/premium-cosmic-visual-identity`.
 - İlk görsel iyileştirme mevcut Android sohbet ekranına uygulandı: kozmik koyu arka plan, mor/cyan vurgu paleti, markalı üst alan ve Lala karşılama kartı.
+- Aynı görsel dil Hafızam ve Ayarlar ekranlarına genişletildi; hafıza/ayar tanıtım kartları ve alt gezinme renkleri eklendi.
 - Sohbet gönderimi, yerel mesaj saklama, hafıza CRUD, ses tanıma/TTS ve Worker bağlantı akışlarının iş mantığı değiştirilmedi.
 - Değişiklik henüz PR/CI/APK doğrulamasından geçmedi; mevcut telefondaki kurulu uygulama ve veriler değiştirilmedi.
 - Sonraki kontrol: PR CI'sinde Android unit testleri, Debug APK build ve imza doğrulaması. Ekran boyutları ve metin taşmaları ayrıca gözden geçirilecek.
