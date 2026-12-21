@@ -145,7 +145,29 @@ class MainActivity : ComponentActivity() {
                             if (gatewayUrl.isNotBlank() && clientToken.isNotBlank()) {
                                 withContext(Dispatchers.IO) {
                                     val effectiveToken = authStore.validAccessToken(gatewayUrl) ?: clientToken
-                                    requestLalaGateway(gatewayUrl, effectiveToken, text, historyAfterMemoryForget(withUserMessage.dropLast(1), chatContextStartIndex), memories)
+                                    val activeMemories = if (memoryApiUrl.isNotBlank() && memoryApiToken.isNotBlank()) {
+                                        val memoryToken = authStore.validAccessToken(memoryApiUrl) ?: memoryApiToken
+                                        val tombstoneKey = memoryTombstoneKey(
+                                            memoryApiUrl, memoryToken,
+                                            authSession?.takeIf { it.serverUrl == memoryApiUrl.trimEnd('/') }?.userId.orEmpty()
+                                        )
+                                        val pending = loadMemoryTombstones(store, tombstoneKey).toMutableSet()
+                                        pending.toList().forEach { deletedId ->
+                                            try {
+                                                deleteRemoteMemory(memoryApiUrl, memoryToken, deletedId)
+                                                pending.remove(deletedId)
+                                            } catch (_: Exception) {
+                                                // Keep the ID excluded from this and subsequent AI requests.
+                                            }
+                                        }
+                                        saveMemoryTombstones(store, tombstoneKey, pending)
+                                        memories.filterNot { it.id in pending }
+                                    } else memories
+                                    requestLalaGateway(
+                                        gatewayUrl, effectiveToken, text,
+                                        historyAfterMemoryForget(withUserMessage.dropLast(1), chatContextStartIndex),
+                                        activeMemories
+                                    )
                                 }
                             } else {
                                 val localContext = if (memoryApiUrl.isBlank()) memories else emptyList()

@@ -90,7 +90,7 @@ function fakeD1() {
             }
             return { meta: { changes: 1 } };
           }
-          if (sql.startsWith("INSERT INTO memories")) {
+          if (sql.startsWith("INSERT OR IGNORE INTO memories")) {
             const [id, user_id, content, type, created_at, updated_at, deletionOwner, deletionId] = values;
             if (deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId) ||
                 rows.some(item => item.id === id && item.user_id === user_id)) {
