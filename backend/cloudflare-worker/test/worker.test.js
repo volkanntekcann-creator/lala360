@@ -212,7 +212,7 @@ test("chat trace is opt-in and reports client-supplied context without claiming 
       ],
       memories: [
         { id: "memory-current", title: "Toplantı", detail: "Güncel yer Salon C." },
-        { id: "memory-without-id", title: "Not", detail: "Kimliksiz bağlam." }
+        { title: "Not", detail: "Kimliksiz bağlam." }
       ]
     })
   }), apiEnv({
