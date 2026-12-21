@@ -178,7 +178,7 @@ Her kontrol döngüsü, önerilen işleri `state/experiment-queue.json` dosyası
 
 ## Davranış eval'i ile ilişki
 
-Yeni `/lab/eval` katmanı bu klasördeki retrieval/model benchmark'ının yerine geçmez. Buradaki mevcut v2 kümesi embedding retrieval ve mutation regresyonu içindir; `/lab/eval/cases.json` ise 40 sentetik çok turlu konuşma üzerinden bilgi güncelleme, silme, abstention, gizlilik ve hafızanın uyarı/tavsiye davranışına etkisini ölçmek üzere tasarlanmıştır. İki sonuç raporu ayrı tutulmalıdır. Davranış eval'i için trace sözleşmesi, puanlayıcı ve CI koruması `/lab/eval/README.md` içinde açıklanır. Gerçek Android/Worker adapter'ı eklenene kadar ürün davranış skoru üretilmiş sayılmaz.
+Yeni `/lab/eval` katmanı bu klasördeki retrieval/model benchmark'ının yerine geçmez. Buradaki mevcut v2 kümesi embedding retrieval ve mutation regresyonu içindir; `/lab/eval/cases.json` ise 40 sentetik çok turlu konuşma üzerinden bilgi güncelleme, silme, abstention, gizlilik ve hafızanın uyarı/tavsiye davranışına etkisini ölçmek üzere tasarlanmıştır. İki sonuç raporu ayrı tutulmalıdır. Davranış eval'i için trace sözleşmesi, puanlayıcı ve CI koruması `/lab/eval/README.md` içinde açıklanır. Android/Worker bağlam izi adapter'ı eklendi; ancak gerçek server-side retrieval ve yapılandırılmış aksiyon gözlemi olmadığı için henüz ürün davranış skoru üretilemez.
 
 
 
