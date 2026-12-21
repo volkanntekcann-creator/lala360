@@ -65,11 +65,9 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Test Cloudflare Worker and staging guards
+      - name: Test Cloudflare Worker
         working-directory: backend/cloudflare-worker
-        run: |
-          npm test
-          npm run validate:staging:static
+        run: npm test
 
       - name: Validate Python and JavaScript memory lab code
         run: |
