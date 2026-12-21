@@ -150,6 +150,7 @@ export async function retrieveRelevantMemories(env, userId, query, options = {})
   if (!env?.AI || typeof env.AI.run !== "function" ||
       !env?.MEMORY_INDEX || typeof env.MEMORY_INDEX.query !== "function" ||
       typeof env.MEMORY_INDEX.upsert !== "function" ||
+      typeof env.MEMORY_INDEX.describe !== "function" ||
       !env?.DB || typeof env.DB.prepare !== "function" ||
       typeof env.LALA_SESSION_SECRET !== "string" || env.LALA_SESSION_SECRET.length < 32) {
     return {
@@ -166,6 +167,10 @@ export async function retrieveRelevantMemories(env, userId, query, options = {})
   }
 
   try {
+    const indexDescription = await env.MEMORY_INDEX.describe();
+    if (indexDescription?.dimensions !== EMBEDDING_DIMENSIONS || indexDescription?.metric !== "cosine") {
+      throw new Error("Vectorize index must be configured for 1024 dimensions with cosine distance");
+    }
     const tenantKey = await hashUserId(userId, env.LALA_SESSION_SECRET);
     const sync = await syncUserMemories(env, userId, tenantKey);
     const [queryVector] = await embedBatch(env.AI, [query]);
