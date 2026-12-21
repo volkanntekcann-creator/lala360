@@ -174,3 +174,8 @@ Her kontrol döngüsü, önerilen işleri `state/experiment-queue.json` dosyası
 `state/` çalışma zamanı verisidir ve Git'e commit edilmemelidir. Süreç aynı kalıcı çalışma alanında yeniden başlatılırsa kuyruk korunur. Colab veya GitHub Actions gibi geçici runner'larda kalıcılık için üretilen state dosyalarının artifact ya da harici depolama ile ayrıca saklanması gerekir.
 
 **Özerklik sınırı:** Bu sürüm deneyleri kendi başına GPU üzerinde başlatmaz ve yeni etiketleri kendiliğinden doğrulamaz. Kuyruk, kanıtı eksik işleri görünür ve izlenebilir hale getirir; model çalıştırma, insan etiketlemesi, ücretli kaynak ve production değişikliği ayrı güvenlik kapılarıdır.
+
+
+## Davranış eval'i ile ilişki
+
+Yeni `/lab/eval` katmanı bu klasördeki retrieval/model benchmark'ının yerine geçmez. Buradaki mevcut v2 kümesi embedding retrieval ve mutation regresyonu içindir; `/lab/eval/cases.json` ise 40 sentetik çok turlu konuşma üzerinden bilgi güncelleme, silme, abstention, gizlilik ve hafızanın uyarı/tavsiye davranışına etkisini ölçmek üzere tasarlanmıştır. İki sonuç raporu ayrı tutulmalıdır. Davranış eval'i için trace sözleşmesi, puanlayıcı ve CI koruması `/lab/eval/README.md` içinde açıklanır. Gerçek Android/Worker adapter'ı eklenene kadar ürün davranış skoru üretilmiş sayılmaz.
