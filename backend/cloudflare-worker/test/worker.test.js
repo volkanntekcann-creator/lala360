@@ -222,12 +222,17 @@ test("chat trace is opt-in and reports client-supplied context without claiming 
   const body = await response.json();
   assert.equal(body.data.reply, "Salon C.");
   assert.deepEqual(body.data.trace, {
-    schema_version: 1,
+    schema_version: 2,
     context_source: "client_supplied",
     context_memory_ids: ["memory-current"],
     context_memory_count: 2,
     history_message_count: 2,
     retrieval_observed: false,
+    retrieval_strategy: "none",
+    retrieved_memory_ids: [],
+    retrieval_model: null,
+    retrieval_ms: 0,
+    retrieval_status: "not_configured",
     action: null,
     action_observed: false
   });
