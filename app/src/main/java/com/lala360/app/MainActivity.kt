@@ -298,12 +298,40 @@ private fun LalaApp(
                 )
             },
             bottomBar = {
-                NavigationBar {
-                    NavigationBarItem(tab == Tab.Chat, { tab = Tab.Chat },
+                NavigationBar(
+                    containerColor = Color(0xFF141126),
+                    contentColor = Color(0xFFB8B1CD),
+                    tonalElevation = 0.dp
+                ) {
+                    NavigationBarItem(
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color(0xFF20D9E8),
+                            selectedTextColor = Color(0xFF20D9E8),
+                            indicatorColor = Color(0xFF292348),
+                            unselectedIconColor = Color(0xFF8F88A8),
+                            unselectedTextColor = Color(0xFF8F88A8)
+                        ),
+                        selected = tab == Tab.Chat, onClick = { tab = Tab.Chat },
                         icon = { Icon(Icons.Default.ChatBubble, null) }, label = { Text("Sohbet") })
-                    NavigationBarItem(tab == Tab.Memory, { tab = Tab.Memory },
+                    NavigationBarItem(
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color(0xFF20D9E8),
+                            selectedTextColor = Color(0xFF20D9E8),
+                            indicatorColor = Color(0xFF292348),
+                            unselectedIconColor = Color(0xFF8F88A8),
+                            unselectedTextColor = Color(0xFF8F88A8)
+                        ),
+                        selected = tab == Tab.Memory, onClick = { tab = Tab.Memory },
                         icon = { Icon(Icons.Default.Bookmark, null) }, label = { Text("Hafızam") })
-                    NavigationBarItem(tab == Tab.Settings, { tab = Tab.Settings },
+                    NavigationBarItem(
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color(0xFF20D9E8),
+                            selectedTextColor = Color(0xFF20D9E8),
+                            indicatorColor = Color(0xFF292348),
+                            unselectedIconColor = Color(0xFF8F88A8),
+                            unselectedTextColor = Color(0xFF8F88A8)
+                        ),
+                        selected = tab == Tab.Settings, onClick = { tab = Tab.Settings },
                         icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ayarlar") })
                 }
             }
@@ -493,11 +521,22 @@ private fun MemoryScreen(
         )
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B0916)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF201A38))
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("KİŞİSEL HAFIZA", style = MaterialTheme.typography.labelSmall, color = Color(0xFF20D9E8), fontWeight = FontWeight.Bold)
+                Text("Önemli olan sende kalsın.", style = MaterialTheme.typography.titleLarge, color = Color(0xFFF4F0FF), fontWeight = FontWeight.Bold)
+                Text("Kişiler, fikirler ve hayatındaki küçük ama değerli ayrıntılar.", color = Color(0xFFBEB7D4), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Hafızam", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("Eklediğin notlar telefonda saklanır ve AI yanıtlarında bağlam olarak kullanılır.")
+                Text("Hafızam", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("${memories.size} kayıtlı not", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             }
             Button(onClick = { dialog = true }) {
                 Icon(Icons.Default.Add, contentDescription = null)
@@ -544,8 +583,19 @@ private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSa
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
     var saved by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B0916)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF201A38))
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("LALA360", style = MaterialTheme.typography.labelSmall, color = Color(0xFF20D9E8), fontWeight = FontWeight.Bold)
+                Text("Her şey senin kontrolünde.", style = MaterialTheme.typography.titleLarge, color = Color(0xFFF4F0FF), fontWeight = FontWeight.Bold)
+                Text("Bağlantı ve gizlilik ayarlarını buradan yönetebilirsin.", color = Color(0xFFBEB7D4), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve özel test erişim anahtarını gir. OpenAI API anahtarı buraya girilmez; yalnızca sunucuda saklanır.")
         OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
         OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
