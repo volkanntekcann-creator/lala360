@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
                     memoryStatus = "Bulut hafızası yükleniyor…"
                     try {
                         val effectiveToken = withContext(Dispatchers.IO) { authStore.validAccessToken(memoryApiUrl) } ?: memoryApiToken
-                        val tombstoneKey = memoryTombstoneKey(memoryApiUrl, effectiveToken, authSession?.userId.orEmpty())
+                        val tombstoneKey = memoryTombstoneKey(memoryApiUrl, effectiveToken, authSession?.takeIf { it.serverUrl == memoryApiUrl.trimEnd('/') }?.userId.orEmpty())
                         val pendingTombstones = loadMemoryTombstones(store, tombstoneKey).toMutableSet()
                         pendingTombstones.toList().forEach { deletedId ->
                             try {
@@ -231,11 +231,10 @@ class MainActivity : ComponentActivity() {
                             memoryStatus = "Hafızadan siliniyor…"
                             val effectiveToken = try {
                                 withContext(Dispatchers.IO) { authStore.validAccessToken(memoryApiUrl) } ?: memoryApiToken
-                            } catch (e: Exception) {
-                                memoryStatus = "Oturum doğrulanamadı; silme işareti korunarak işlem bekletildi."
-                                return@launch
+                            } catch (_: Exception) {
+                                memoryApiToken
                             }
-                            val tombstoneKey = memoryTombstoneKey(memoryApiUrl, effectiveToken, authSession?.userId.orEmpty())
+                            val tombstoneKey = memoryTombstoneKey(memoryApiUrl, effectiveToken, authSession?.takeIf { it.serverUrl == memoryApiUrl.trimEnd('/') }?.userId.orEmpty())
                             val tombstones = loadMemoryTombstones(store, tombstoneKey).toMutableSet().apply { add(item.id) }
                             chatContextStartIndex = messages.size
                             if (!store.edit()

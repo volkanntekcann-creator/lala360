@@ -37,11 +37,10 @@ const deletionMigrationUrl = new URL("../migrations/0004_memory_deletions.sql", 
 
 test("permanent memory deletion migration adds an account-scoped deletion ledger", async () => {
   const sql = await readFile(deletionMigrationUrl, "utf8");
-  const normalized = sql.replace(/--.*$/gm, "").replace(/\s+/g, " ").trim();
-  assert.match(normalized, /CREATE TABLE IF NOT EXISTS memory_deletions/);
-  assert.match(normalized, /user_id TEXT NOT NULL/);
-  assert.match(normalized, /memory_id TEXT NOT NULL/);
-  assert.match(normalized, /deleted_at TEXT NOT NULL/);
-  assert.match(normalized, /PRIMARY KEY \(user_id, memory_id\)/);
-  assert.doesNotMatch(normalized, /FOREIGN KEY/i, "deletion records must outlive the deleted memory row");
+  assert.ok(sql.includes("CREATE TABLE IF NOT EXISTS memory_deletions"));
+  assert.ok(sql.includes("user_id TEXT NOT NULL"));
+  assert.ok(sql.includes("memory_id TEXT NOT NULL"));
+  assert.ok(sql.includes("deleted_at TEXT NOT NULL"));
+  assert.ok(sql.includes("PRIMARY KEY (user_id, memory_id)"));
+  assert.equal(/FOREIGN KEY/i.test(sql), false, "deletion records must outlive the deleted memory row");
 });
