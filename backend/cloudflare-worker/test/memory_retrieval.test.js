@@ -117,3 +117,24 @@ test("retrieval reports embedding and index failures without claiming success", 
   assert.equal(result.trace.retrieval_observed, false);
   assert.deepEqual(result.trace.retrieved_memory_ids, []);
 });
+
+
+test("freshly indexed memories are usable before Vectorize finishes publishing writes", async () => {
+  const db = fakeDb([
+    { id: "fresh-a", user_id: "user-a", content: JSON.stringify({ title: "Renk", detail: "Favori rengim mavi" }), updated_at: "2026-12-21" }
+  ]);
+  const env = {
+    DB: db,
+    LALA_SESSION_SECRET: "retrieval-test-secret-that-is-long-enough",
+    AI: fakeAi(),
+    MEMORY_INDEX: {
+      async upsert() { return { mutationId: "pending" }; },
+      async query() { return { matches: [] }; }
+    }
+  };
+  const result = await retrieveRelevantMemories(env, "user-a", "En sevdiğim renk ne?");
+  assert.equal(result.status, "ok");
+  assert.deepEqual(result.memories.map(memory => memory.id), ["fresh-a"]);
+  assert.equal(result.trace.fresh_index_fallback_count, 1);
+  assert.equal(result.trace.retrieval_observed, true);
+});
