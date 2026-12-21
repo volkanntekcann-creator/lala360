@@ -71,7 +71,7 @@ async function syncUserMemories(env, userId, tenantKey) {
   const fetchedRows = rowsResult.results || [];
   const corpusTruncated = fetchedRows.length > MAX_INDEXED_MEMORIES;
   const rows = fetchedRows.slice(0, MAX_INDEXED_MEMORIES);
-  if (!rows.length) return { indexedCount: 0, corpusCount: 0, corpusTruncated };
+  if (!rows.length) return { indexedCount: 0, corpusCount: 0, corpusTruncated, freshVectors: [] };
 
   const syncResult = await env.DB.prepare(
     "SELECT memory_id, content_hash, embedding_model, tenant_key FROM memory_vector_sync WHERE user_id = ?"
@@ -88,6 +88,7 @@ async function syncUserMemories(env, userId, tenantKey) {
   }
 
   let indexedCount = 0;
+  const freshVectors = [];
   for (let offset = 0; offset < pending.length; offset += EMBEDDING_BATCH_SIZE) {
     const batch = pending.slice(offset, offset + EMBEDDING_BATCH_SIZE);
     const texts = batch.map(row => {
@@ -101,6 +102,7 @@ async function syncUserMemories(env, userId, tenantKey) {
       metadata: { user_key: tenantKey, memory_id: row.id }
     })));
     await env.MEMORY_INDEX.upsert(vectorRecords);
+    batch.forEach((row, index) => freshVectors.push({ memoryId: row.id, vector: vectors[index] }));
     for (const row of batch) {
       await env.DB.prepare(
         "INSERT INTO memory_vector_sync (user_id, memory_id, content_hash, embedding_model, tenant_key, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, memory_id) DO UPDATE SET content_hash = excluded.content_hash, embedding_model = excluded.embedding_model, tenant_key = excluded.tenant_key, updated_at = excluded.updated_at"
@@ -111,7 +113,8 @@ async function syncUserMemories(env, userId, tenantKey) {
   return {
     indexedCount,
     corpusCount: rows.length,
-    corpusTruncated
+    corpusTruncated,
+    freshVectors
   };
 }
 
@@ -121,6 +124,19 @@ export async function deleteMemoryVector(index, memoryId, userId, secret) {
   const tenantKey = await hashUserId(userId, secret);
   await index.deleteByIds([await vectorIdForMemory(memoryId, tenantKey)]);
   return true;
+}
+
+function cosineSimilarity(left, right) {
+  let dot = 0;
+  let leftNorm = 0;
+  let rightNorm = 0;
+  for (let index = 0; index < left.length; index++) {
+    dot += left[index] * right[index];
+    leftNorm += left[index] * left[index];
+    rightNorm += right[index] * right[index];
+  }
+  if (!leftNorm || !rightNorm) return 0;
+  return dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm));
 }
 
 export async function retrieveRelevantMemories(env, userId, query, options = {}) {
@@ -147,12 +163,30 @@ export async function retrieveRelevantMemories(env, userId, query, options = {})
     const tenantKey = await hashUserId(userId, env.LALA_SESSION_SECRET);
     const sync = await syncUserMemories(env, userId, tenantKey);
     const [queryVector] = await embedBatch(env.AI, [query]);
+    const topK = Math.min(Math.max(Number(options.topK) || DEFAULT_TOP_K, 1), 20);
     const vectorResult = await env.MEMORY_INDEX.query(queryVector, {
-      topK: Math.min(Math.max(Number(options.topK) || DEFAULT_TOP_K, 1), 20),
+      topK,
       filter: { user_key: tenantKey },
       returnMetadata: "all"
     });
-    const matches = Array.isArray(vectorResult?.matches) ? vectorResult.matches : [];
+    const matchByMemoryId = new Map();
+    for (const match of (Array.isArray(vectorResult?.matches) ? vectorResult.matches : [])) {
+      const memoryId = match?.metadata?.memory_id;
+      if (typeof memoryId === "string" && memoryId.length <= 128) {
+        matchByMemoryId.set(memoryId, match);
+      }
+    }
+    // Vectorize writes are eventually visible. Rank freshly embedded D1 rows
+    // locally so a memory saved moments ago can still be used in this request.
+    for (const fresh of sync.freshVectors) {
+      matchByMemoryId.set(fresh.memoryId, {
+        score: cosineSimilarity(queryVector, fresh.vector),
+        metadata: { memory_id: fresh.memoryId }
+      });
+    }
+    const matches = [...matchByMemoryId.values()]
+      .sort((left, right) => (right.score ?? -1) - (left.score ?? -1))
+      .slice(0, topK);
     const ids = [...new Set(matches
       .filter(match => typeof match?.metadata?.memory_id === "string" &&
         match.metadata.memory_id.length <= 128)
@@ -190,6 +224,7 @@ export async function retrieveRelevantMemories(env, userId, query, options = {})
         retrieved_memory_ids: memories.map(memory => memory.id),
         retrieval_scores: memories.map(memory => ({ id: memory.id, score: memory.score })),
         indexed_memory_count: sync.indexedCount,
+        fresh_index_fallback_count: sync.freshVectors.length,
         corpus_memory_count: sync.corpusCount,
         corpus_truncated: sync.corpusTruncated,
         retrieval_ms: Date.now() - startedAt
