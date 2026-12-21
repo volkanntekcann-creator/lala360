@@ -18,6 +18,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,6 +39,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -250,23 +255,99 @@ private fun LalaApp(
     onClear: () -> Unit
 ) {
     var tab by remember { mutableStateOf(Tab.Chat) }
-    MaterialTheme {
+    val darkTheme = isSystemInDarkTheme()
+    val lalaDarkColors = darkColorScheme(
+        primary = Color(0xFF65E5EF),
+        onPrimary = Color(0xFF00363D),
+        secondary = Color(0xFFB9A4FF),
+        onSecondary = Color(0xFF24134F),
+        tertiary = Color(0xFF8DECF3),
+        background = Color(0xFF0B0916),
+        surface = Color(0xFF141126),
+        surfaceVariant = Color(0xFF211C38),
+        secondaryContainer = Color(0xFF30264F),
+        onSurface = Color(0xFFF4F0FF),
+        onSurfaceVariant = Color(0xFFC4BCD9),
+        outline = Color(0xFF655B80)
+    )
+    val lalaLightColors = lightColorScheme(
+        primary = Color(0xFF006874),
+        onPrimary = Color.White,
+        secondary = Color(0xFF6250A4),
+        onSecondary = Color.White,
+        tertiary = Color(0xFF006A73),
+        background = Color(0xFFF8F6FC),
+        surface = Color(0xFFFFFBFF),
+        surfaceVariant = Color(0xFFECE7F3),
+        secondaryContainer = Color(0xFFE9DFFF),
+        onSurface = Color(0xFF1C1B22),
+        onSurfaceVariant = Color(0xFF494653),
+        outline = Color(0xFF797583)
+    )
+    val appColors = if (darkTheme) lalaDarkColors else lalaLightColors
+    MaterialTheme(colorScheme = appColors) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                TopAppBar(title = {
-                    Column {
-                        Text("Lala360", fontWeight = FontWeight.Bold)
-                        Text("Unutmayan yol arkadaşın", style = MaterialTheme.typography.labelSmall)
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                            Box(
+                                Modifier.size(38.dp).background(
+                                    Brush.linearGradient(listOf(Color(0xFF20D9E8), Color(0xFF8B5CF6))),
+                                    CircleShape
+                                ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("L", color = Color(0xFF090817), fontWeight = FontWeight.Black)
+                            }
+                            Column {
+                                Text("Lala360", fontWeight = FontWeight.Bold)
+                                Text("Yanında. Aklında. Hayatında.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
-                })
+                )
             },
             bottomBar = {
-                NavigationBar {
-                    NavigationBarItem(tab == Tab.Chat, { tab = Tab.Chat },
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tonalElevation = 0.dp
+                ) {
+                    NavigationBarItem(
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        selected = tab == Tab.Chat, onClick = { tab = Tab.Chat },
                         icon = { Icon(Icons.Default.ChatBubble, null) }, label = { Text("Sohbet") })
-                    NavigationBarItem(tab == Tab.Memory, { tab = Tab.Memory },
+                    NavigationBarItem(
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        selected = tab == Tab.Memory, onClick = { tab = Tab.Memory },
                         icon = { Icon(Icons.Default.Bookmark, null) }, label = { Text("Hafızam") })
-                    NavigationBarItem(tab == Tab.Settings, { tab = Tab.Settings },
+                    NavigationBarItem(
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        selected = tab == Tab.Settings, onClick = { tab = Tab.Settings },
                         icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ayarlar") })
                 }
             }
@@ -277,6 +358,42 @@ private fun LalaApp(
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, onSaveSettings)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LalaOrb(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.size(58.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.radialGradient(
+                    colors = listOf(Color(0x8065E5EF), Color(0x408B5CF6), Color.Transparent)
+                ),
+                CircleShape
+            )
+        )
+        Box(
+            Modifier.size(43.dp).background(
+                Brush.linearGradient(listOf(Color(0xFF20D9E8), Color(0xFF8B5CF6), Color(0xFF4C3C91))),
+                CircleShape
+            ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier.size(31.dp).background(
+                    Brush.linearGradient(listOf(Color(0xFF211A40), Color(0xFF102B39))),
+                    CircleShape
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.size(10.dp).background(Color(0xFFE9FCFF), CircleShape)
+                )
             }
         }
     }
@@ -312,7 +429,33 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
             lastHandledMessageCount = messages.size
         }
     }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(26.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+        ) {
+            Box(
+                Modifier.fillMaxWidth().background(
+                    Brush.linearGradient(
+                        colors = listOf(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surface)
+                    )
+                ).padding(18.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Box(Modifier.size(7.dp).background(Color(0xFF20D9E8), CircleShape))
+                        Text("KİŞİSEL YOL ARKADAŞIN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    }
+                    Text("Merhaba, ben Lala.", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                    Text("Seni dinlemek, önemli şeyleri hatırlamak ve ihtiyaç duyduğunda yanında olmak için buradayım.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(2.dp))
+                    Text("Birlikte düşünelim  →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                }
+                LalaOrb(Modifier.align(Alignment.TopEnd).padding(top = 1.dp))
+            }
+        }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
             Column(Modifier.padding(12.dp)) {
                 Text(if (isConnected) "Lala360 AI bağlantısı yapılandırıldı" else "Çevrimdışı geliştirme modu", fontWeight = FontWeight.SemiBold)
@@ -424,11 +567,22 @@ private fun MemoryScreen(
         )
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("KİŞİSEL HAFIZA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text("Önemli olan sende kalsın.", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                Text("Kişiler, fikirler ve hayatındaki küçük ama değerli ayrıntılar.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Hafızam", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("Eklediğin notlar telefonda saklanır ve AI yanıtlarında bağlam olarak kullanılır.")
+                Text("Hafızam", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("${memories.size} kayıtlı not", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             }
             Button(onClick = { dialog = true }) {
                 Icon(Icons.Default.Add, contentDescription = null)
@@ -475,8 +629,19 @@ private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSa
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
     var saved by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("LALA360", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text("Her şey senin kontrolünde.", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                Text("Bağlantı ve gizlilik ayarlarını buradan yönetebilirsin.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve özel test erişim anahtarını gir. OpenAI API anahtarı buraya girilmez; yalnızca sunucuda saklanır.")
         OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
         OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
