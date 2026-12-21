@@ -93,3 +93,13 @@ Son güncelleme: 19 Aralık 2026 — PR #17 merged; D1 planı onaylandı
 - Sohbet gönderimi, yerel mesaj saklama, hafıza CRUD, ses tanıma/TTS ve Worker bağlantı akışlarının iş mantığı değiştirilmedi.
 - Değişiklik henüz PR/CI/APK doğrulamasından geçmedi; mevcut telefondaki kurulu uygulama ve veriler değiştirilmedi.
 - Sonraki kontrol: PR CI'sinde Android unit testleri, Debug APK build ve imza doğrulaması. Ekran boyutları ve metin taşmaları ayrıca gözden geçirilecek.
+
+
+## 2026-12-21 — Adaptive Cosmic arayüz geliştirmesi
+
+- Kullanıcının A2 (Adaptive Cosmic), sistem temasına otomatik uyum ve yatırımcı ilk izlenimi + günlük kullanım dengesi kararı doğrultusunda PR #65 geliştiriliyor.
+- Android sisteminin açık/koyu tema tercihi `isSystemInDarkTheme()` ile izleniyor; marka cyan/mor vurguları korunarak ayrı açık ve koyu Lala renk şemaları tanımlandı.
+- Sohbet, Hafızam, Ayarlar, üst/alt gezinme ve kart yüzeylerinde sabit koyu arka plan/metin renkleri yerine tema semantiğine dayalı renkler kullanılmaya başlandı.
+- Sohbet karşılama panelinin renk geçişi tema yüzey rollerinden üretiliyor; böylece açık temada da okunabilir kalması hedefleniyor.
+- Sohbet, hafıza CRUD, ses tanıma/TTS, Worker istekleri ve yerel kayıt akışlarına dokunulmadı. Tema tercihi Android sistem ayarını izler; uygulama içi tema seçici bu küçük PR kapsamına alınmadı.
+- PR #65 üzerinde CI/APK doğrulaması yeni commit sonrasında kontrol edilecek; gerçek cihaz ekran doğrulaması henüz yapılmadı.
