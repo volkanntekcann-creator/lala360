@@ -197,7 +197,7 @@ async function handleMemories(request, env, url, userId, requestId) {
     }
     if (env.MEMORY_INDEX) {
       try {
-        await deleteMemoryVector(env.MEMORY_INDEX, id);
+        await deleteMemoryVector(env.MEMORY_INDEX, id, userId, env.LALA_SESSION_SECRET);
         await env.DB.prepare(
           "DELETE FROM memory_vector_sync WHERE user_id = ? AND memory_id = ?"
         ).bind(userId, id).run();
