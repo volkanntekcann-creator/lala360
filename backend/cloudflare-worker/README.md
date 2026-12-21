@@ -14,7 +14,7 @@ The token issuer intentionally has no default `wrangler.toml`. Its only checked-
 
 ## Staging deployment guardrails
 
-The staging API config binds only to the D1 database named `lala360-memory-staging`. Its `database_id` is intentionally a placeholder until a separate staging D1 database is provisioned. Static CI validation allows that exact placeholder; deployment validation rejects it and requires a 32-character hexadecimal Cloudflare D1 ID.
+The staging API config binds only to the dedicated D1 database named `lala360-memory-staging`. Static CI validates the database name and configuration shape; deployment validation requires a valid Cloudflare D1 identifier and a configured Google Web Client ID. The manually gated staging rollout workflow additionally pins the expected staging D1 identifier before applying migrations.
 
 Run the following only after the separate staging resources have been explicitly approved and provisioned:
 
