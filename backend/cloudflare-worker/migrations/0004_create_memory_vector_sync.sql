@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS memory_vector_sync (
   memory_id TEXT NOT NULL,
   content_hash TEXT NOT NULL,
   embedding_model TEXT NOT NULL,
+  tenant_key TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id, memory_id)
 );
