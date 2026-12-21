@@ -62,7 +62,10 @@ async function requestJson(fetchImpl, url, token, options = {}) {
   }
   if (!response.ok) {
     const code = payload?.error?.code || "WORKER_REQUEST_FAILED";
-    throw new Error("Worker isteği başarısız (HTTP " + response.status + ", " + code + ").");
+    const error = new Error("Worker isteği başarısız (HTTP " + response.status + ", " + code + ").");
+    error.status = response.status;
+    error.code = code;
+    throw error;
   }
   return payload;
 }
@@ -96,14 +99,25 @@ export async function runWorkerEval(dataset, options = {}) {
         const serverId = "lab_" + randomUUID().replace(/-/g, "");
         createdIds.push(serverId);
         serverToDatasetId.set(serverId, memory.id);
-        const payload = await requestJson(fetchImpl, memoriesEndpoint, token, {
-          method: "POST",
-          body: JSON.stringify({
-            id: serverId,
-            content: JSON.stringify({ title: memory.id, detail: memory.content }),
-            type: "memory-lab-eval"
-          })
-        });
+        let payload;
+        try {
+          payload = await requestJson(fetchImpl, memoriesEndpoint, token, {
+            method: "POST",
+            body: JSON.stringify({
+              id: serverId,
+              content: JSON.stringify({ title: memory.id, detail: memory.content }),
+              type: "memory-lab-eval"
+            })
+          });
+        } catch (error) {
+          // A 4xx response means the record was not created; never clean up
+          // an ID that could belong to an existing account memory.
+          if (error.status >= 400 && error.status < 500) {
+            createdIds.pop();
+            serverToDatasetId.delete(serverId);
+          }
+          throw error;
+        }
         if (payload?.data?.id !== serverId) {
           throw new Error(item.id + ": Worker oluşturulan sentetik hafıza kimliğini doğrulamadı.");
         }
