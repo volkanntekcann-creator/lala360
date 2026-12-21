@@ -5,11 +5,15 @@ on:
     branches: [feature/turkish-memory-lab]
     paths:
       - "backend/memory-lab/**"
+      - "lab/**"
+      - ".github/CODEOWNERS"
       - ".github/workflows/memory-lab-validation.yml"
   pull_request:
     branches: [staging]
     paths:
       - "backend/memory-lab/**"
+      - "lab/**"
+      - ".github/CODEOWNERS"
       - ".github/workflows/memory-lab-validation.yml"
 
 permissions:
@@ -20,12 +24,38 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
+      - name: Protect the established evaluation set
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVAL_UPDATE_APPROVED: ${{ vars.LAB_EVAL_UPDATE_APPROVED }}
+        shell: bash
+        run: |
+          if git cat-file -e "$BASE_SHA:lab/eval/cases.json" 2>/dev/null; then
+            if [ "$EVAL_UPDATE_APPROVED" = "true" ]; then
+              echo "Human-controlled LAB_EVAL_UPDATE_APPROVED variable is enabled."
+            else
+              git diff --exit-code "$BASE_SHA" "$GITHUB_SHA" -- lab/eval
+            fi
+          else
+            echo "Initial eval bootstrap: no prior immutable eval exists on the base branch."
+          fi
+
+      - name: Validate new synthetic behavior eval
+        run: |
+          node lab/eval/validate_dataset.mjs
+          node --check lab/eval/score.mjs
+          node --test lab/eval/score.test.mjs
+
       - name: Validate Python syntax
         run: python -m py_compile backend/memory-lab/run_embedding_benchmark.py backend/memory-lab/run_reranker.py
       - name: Validate Colab notebook structure and Python cells
@@ -39,7 +69,6 @@ jobs:
           node --check backend/memory-lab/experiment_queue.mjs
       - name: Run orchestration and queue tests
         run: node --test backend/memory-lab/run_lab.test.mjs backend/memory-lab/experiment_queue.test.mjs
-
       - name: Validate benchmark dataset
         run: node backend/memory-lab/validate_dataset.mjs
       - name: Run evaluator regression tests
