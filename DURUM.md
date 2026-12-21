@@ -1,6 +1,6 @@
 # LALA360 DURUM RAPORU
 
-Son güncelleme: 21 Aralık 2026 — PR #67 merged; Tasarım Laboratuvarı temeli hazırlandı
+Son güncelleme: 21 Aralık 2026 — PR #68 merged; laboratuvar kanıt denetimi tamamlandı
 
 ## Proje durumu
 - Android uygulamasının mevcut çalışan sürümü korunacak; hiçbir görev mevcut uygulamayı silme, sıfırlama veya yeniden kurma gerektirmeyecek.
@@ -127,3 +127,16 @@ Son güncelleme: 21 Aralık 2026 — PR #67 merged; Tasarım Laboratuvarı temel
 - Ayrı Tasarım Laboratuvarı temel belgesi `docs/DESIGN_LAB_FOUNDATION.md` olarak hazırlandı. Mevcut Compose arayüzünü koruyan ekran/görev envanteri, tasarım token kategorileri, deney kayıt alanları, cihaz/tema/yazı ölçeği test matrisi, erişilebilirlik kapıları, görsel regresyon stratejisi ve ilk deney backlog'u tanımlandı.
 - Bu çalışma salt dokümantasyondur; Android/Worker/D1 kodu, Gradle bağımlılıkları, veri şeması, staging veya production değiştirilmedi. Henüz otomatik screenshot testi veya gerçek cihaz testi yapıldığı iddia edilmez.
 - Sonraki adım: Tasarım Laboratuvarı belgesini CI ile doğrulayıp ayrı PR olarak sunmak; merge onayından sonra Hafıza Laboratuvarı main/staging kaynak ve workflow kanıtlarını incelemek.
+
+
+## 2026-12-21 — PR #68 ve laboratuvar kanıt denetimi
+
+- PR #68 (docs/DESIGN_LAB_FOUNDATION.md, DURUM.md) main'e birleştirildi. Merge commit: caf11278527cd43e7ed05abb10a647d7dc92df9c.
+- PR CI Run #595 ve main push CI Run #596 başarılı: Worker testleri, Android Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi tamamlandı.
+- Tasarım Laboratuvarı'nın dokümantasyon temeli main'de mevcut; otomatik screenshot testi veya gerçek cihaz erişilebilirlik testi henüz çalıştırılmış değildir.
+- Hafıza Laboratuvarı staging kaynakları ve main'deki kontrol workflow'u incelendi. Run #1 başarılı; dataset v2 için 48/67/16 sayıları doğrulandı. Kontrol kuyruğunda retrieval benchmark, mutation benchmark ve veri kümesini genişletme işleri bekliyor. Bu nedenle retrieval/mutation kalite kapıları henüz geçilmiş sayılmaz.
+- Davranış eval'inin staging'de zaten bulunduğu doğrulandı: 40 sentetik Türkçe vaka, 9 kategori, deterministik scorer ve 5 scorer regresyon testi. Önceki envanterdeki "ayrı davranış laboratuvarı doğrulanmadı" ifadesi bu nedenle düzeltildi.
+- Worker adapter kaynakta mevcut ve mock tabanlı testlere sahip; fakat trace action_observed=false ve scoreable=false üretiyor. Gerçek ürün davranış skoru ve gerçek staging D1/Vectorize E2E kanıtı yok.
+- Staging'deki memory-lab-validation.yml behavior eval ve adapter testlerini çalıştıracak şekilde tanımlı; gözlenen Actions geçmişinde bu workflow için doğrulanmış run bulunamadı. Main'deki zamanlanmış kontrol döngüsü behavior eval testlerini çalıştırmıyor.
+- Bu denetim salt dokümantasyondur. Android/Worker/D1 kodu, veri şeması, staging veya production değiştirilmedi.
+- Sonraki görev: davranış eval CI kanıtı ve gerçek staging adapter E2E sınırlarını ayrı küçük işlerle ele almak; staging kaynaklarını toplu merge etmemek.
