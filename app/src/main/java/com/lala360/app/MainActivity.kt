@@ -364,6 +364,42 @@ private fun LalaApp(
 }
 
 @Composable
+private fun LalaOrb(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.size(58.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.radialGradient(
+                    colors = listOf(Color(0x8065E5EF), Color(0x408B5CF6), Color.Transparent)
+                ),
+                CircleShape
+            )
+        )
+        Box(
+            Modifier.size(43.dp).background(
+                Brush.linearGradient(listOf(Color(0xFF20D9E8), Color(0xFF8B5CF6), Color(0xFF4C3C91))),
+                CircleShape
+            ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier.size(31.dp).background(
+                    Brush.linearGradient(listOf(Color(0xFF211A40), Color(0xFF102B39))),
+                    CircleShape
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.size(10.dp).background(Color(0xFFE9FCFF), CircleShape)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) -> Unit, onClear: () -> Unit, isConnected: Boolean, isSending: Boolean, onSpeak: (String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var draft by remember { mutableStateOf("") }
@@ -417,13 +453,7 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
                     Spacer(Modifier.height(2.dp))
                     Text("Birlikte düşünelim  →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(top = 2.dp).size(46.dp)
-                        .background(Brush.linearGradient(listOf(Color(0xFF20D9E8), Color(0xFF8B5CF6))), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(Modifier.size(34.dp).background(MaterialTheme.colorScheme.surface, CircleShape))
-                }
+                LalaOrb(Modifier.align(Alignment.TopEnd).padding(top = 1.dp))
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
