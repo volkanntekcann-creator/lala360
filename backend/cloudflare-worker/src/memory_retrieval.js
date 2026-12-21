@@ -96,6 +96,12 @@ async function syncUserMemories(env, userId, tenantKey) {
       return memory.title + "\n" + memory.detail;
     });
     const vectors = await embedBatch(env.AI, texts);
+    for (const row of batch) {
+      const previous = syncById.get(row.id);
+      if (previous?.tenant_key && previous.tenant_key !== tenantKey) {
+        await env.MEMORY_INDEX.deleteByIds([await vectorIdForMemory(row.id, previous.tenant_key)]);
+      }
+    }
     const vectorRecords = await Promise.all(batch.map(async (row, index) => ({
       id: await vectorIdForMemory(row.id, tenantKey),
       values: vectors[index],
