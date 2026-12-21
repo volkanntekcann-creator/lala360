@@ -248,6 +248,7 @@ async function handleChat(request, env, userId, requestId) {
       return { id: row.id, title, detail };
     }).filter(item => item.title && item.detail);
   }
+  const history = Array.isArray(body.history) ? body.history : [];
   const historyMessages = history.filter(item =>
     item && (item.role === "user" || item.role === "assistant") &&
     typeof item.content === "string"
