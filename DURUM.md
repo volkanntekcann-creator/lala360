@@ -222,3 +222,13 @@
 - Kimlik çakışması durumunda POST işlemi `INSERT OR IGNORE` ve silme defteri kontrolüyle güvenli 409 sonucu verir; silinmiş kimlikle yeniden oluşturma engellenir.
 
 - Tombstone hesap anahtarı, hafıza API adresi boş bırakılmış eski yerel modda da gateway adresiyle tutarlı biçimde hesaplanır; token yenileme/manuel oturum farkları dikkate alınır.
+
+
+## 2026-12-21 — Staging kalıcı hafıza silme dağıtım otomasyonu (hazırlık)
+
+- PR #58 staging'e birleştirildi; hesap kapsamlı silme tombstone kodu ve `0004_memory_deletions.sql` staging kaynak ağacında mevcut.
+- `.github/workflows/staging-memory-deletion-rollout.yml` eklendi. İş akışı yalnızca `workflow_dispatch` ile, yalnızca `staging` dalında ve `confirm_staging=true` açık kullanıcı onayıyla çalışır.
+- İş akışı önce Worker testlerini ve staging deploy yapılandırma doğrulamasını yürütür; ardından yalnızca `lala360-memory-staging` D1 migration'larını uygular, migration durumunu yeniden listeler ve yalnızca `lala360-staging` API Worker'ını dağıtır. Token issuer ve production kaynakları kapsam dışıdır.
+- Cloudflare hesabına herhangi bir istek gönderilmedi; migration uygulanmadı ve Worker dağıtılmadı.
+- Önemli önkoşul: GitHub Actions `CLOUDFLARE_API_TOKEN` secret'ı hâlâ 2026-12-19'da iptal edilen eski token değerini içeriyor. Secret değeri okunmadı. İş akışını çalıştırmadan önce bu secret, yalnızca staging D1 ve Worker dağıtımı için gereken en dar Cloudflare izinlerine sahip yeni bir token ile değiştirilmelidir.
+- Yeni iş akışı PR CI'sinde doğrulanmalıdır. Bu otomasyonun eklenmesi Cloudflare tarafında işlem yetkisi veya otomatik dağıtım başlatmaz.
