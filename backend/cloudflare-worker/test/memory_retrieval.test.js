@@ -90,6 +90,13 @@ test("retrieval indexes user memories and returns only D1-owned matches", async 
   assert.equal(upserts[0].metadata.memory_id, "a1");
   assert.deepEqual(queries[0].options.filter, { user_key: upserts[0].metadata.user_key });
   assert.equal(db.sync.length, 1);
+
+  await retrieveRelevantMemories(env, "user-a", "En sevdiğim renk ne?");
+  assert.equal(upserts.length, 1, "unchanged memories should not be re-embedded");
+
+  env.LALA_SESSION_SECRET = "rotated-retrieval-test-secret-that-is-long";
+  await retrieveRelevantMemories(env, "user-a", "En sevdiğim renk ne?");
+  assert.equal(upserts.length, 2, "tenant-key rotation should trigger re-indexing");
 });
 
 test("retrieval fails closed when the vector index is not configured", async () => {
