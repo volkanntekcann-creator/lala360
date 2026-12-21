@@ -7,7 +7,7 @@ on:
     - cron: "17 3 * * *"
   workflow_dispatch:
   push:
-    branches: [ "feature/turkish-memory-lab" ]
+    branches: [ "feature/turkish-memory-lab", "fix/watchdog-staging-lab-checkout" ]
     paths:
       - "app/**"
       - "backend/**"
@@ -41,6 +41,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # The benchmark suite is maintained on staging, not main.
+      - name: Checkout Memory Lab source
+        uses: actions/checkout@v4
+        with:
+          ref: staging
+          path: lab-source
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -71,16 +78,16 @@ jobs:
 
       - name: Validate Python and JavaScript memory lab code
         run: |
-          python -m py_compile backend/memory-lab/run_embedding_benchmark.py backend/memory-lab/run_reranker.py
-          node --check backend/memory-lab/evaluate.mjs
-          node --check backend/memory-lab/evaluate_mutations.mjs
-          node --check backend/memory-lab/validate_dataset.mjs
+          python -m py_compile lab-source/backend/memory-lab/run_embedding_benchmark.py lab-source/backend/memory-lab/run_reranker.py
+          node --check lab-source/backend/memory-lab/evaluate.mjs
+          node --check lab-source/backend/memory-lab/evaluate_mutations.mjs
+          node --check lab-source/backend/memory-lab/validate_dataset.mjs
 
       - name: Validate memory benchmark dataset
-        run: node backend/memory-lab/validate_dataset.mjs
+        run: node lab-source/backend/memory-lab/validate_dataset.mjs
 
       - name: Run memory evaluator regression tests
-        run: node backend/memory-lab/test_evaluators.mjs
+        run: node lab-source/backend/memory-lab/test_evaluators.mjs
 
       - name: Generate Gradle wrapper
         run: gradle wrapper --gradle-version 8.9 --distribution-type bin
