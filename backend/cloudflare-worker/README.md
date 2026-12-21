@@ -107,7 +107,7 @@ npx wrangler vectorize create lala360-memory-staging --dimensions=1024 --metric=
 npx wrangler vectorize create-metadata-index lala360-memory-staging --property-name=user_key --type=string
 ```
 
-The 1024-dimensional configuration follows the BAAI BGE-M3 model specification. The Worker hashes the verified JWT subject with SHA-256 and stores only that 64-character digest as the indexed `user_key` metadata. Do not replace this with a raw user ID. Vectorize metadata filtering is applied before nearest-neighbor selection; the Worker still performs a second ownership check against D1.
+The 1024-dimensional configuration follows the BAAI BGE-M3 model specification. The Worker derives a tenant key using HMAC-SHA-256 with the server-only session secret and stores only that 64-character digest as the indexed `user_key` metadata. Do not replace this with a raw user ID. Vectorize metadata filtering is applied before nearest-neighbor selection; the Worker still performs a second ownership check against D1.
 
 Migration `0004_create_memory_vector_sync.sql` records which D1 memory content hash and embedding model have been indexed. The first chat after enabling the binding lazily indexes up to 500 memories for that user, in batches. New or edited memory content is detected by its hash on the next chat. Deletion attempts to remove the corresponding vector; if that asynchronous cleanup fails, the D1 ownership lookup prevents the stale vector from entering context.
 
