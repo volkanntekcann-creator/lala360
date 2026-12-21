@@ -50,11 +50,12 @@ jobs:
             echo "Initial eval bootstrap: no prior immutable eval exists on the base branch."
           fi
 
-      - name: Validate new synthetic behavior eval
+      - name: Validate synthetic behavior eval and Worker adapter
         run: |
           node lab/eval/validate_dataset.mjs
           node --check lab/eval/score.mjs
-          node --test lab/eval/score.test.mjs
+          node --check lab/eval/worker_adapter.mjs
+          node --test lab/eval/score.test.mjs lab/eval/worker_adapter.test.mjs
 
       - name: Validate Python syntax
         run: python -m py_compile backend/memory-lab/run_embedding_benchmark.py backend/memory-lab/run_reranker.py
