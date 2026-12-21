@@ -189,3 +189,23 @@ test("adapter fails closed on Worker errors and malformed replies", async () => 
 });
 
 
+
+
+test("adapter never deletes an existing memory when synthetic ID creation conflicts", async () => {
+  let deleteCalls = 0;
+  await assert.rejects(
+    () => runWorkerEval(dataset, {
+      env,
+      fetchImpl: async (url, options) => {
+        const pathname = new URL(url).pathname;
+        if (pathname === "/v1/memories" && options.method === "POST") {
+          return new Response(JSON.stringify({ error: { code: "MEMORY_ALREADY_EXISTS" } }), { status: 409 });
+        }
+        if (options.method === "DELETE") deleteCalls++;
+        return new Response(JSON.stringify({ data: { deleted: true } }), { status: 200 });
+      }
+    }),
+    /MEMORY_ALREADY_EXISTS/
+  );
+  assert.equal(deleteCalls, 0);
+});
