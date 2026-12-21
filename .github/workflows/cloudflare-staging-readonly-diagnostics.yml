@@ -44,11 +44,13 @@ jobs:
           echo "CLOUDFLARE_API_TOKEN is present. Its value is never printed."
 
       - name: Verify Cloudflare authentication and account access
+        id: cloudflare_auth
         continue-on-error: true
         working-directory: backend/cloudflare-worker
         run: npx --yes wrangler@4 whoami --account "$CLOUDFLARE_ACCOUNT_ID"
 
       - name: Inspect the dedicated staging D1 database
+        id: d1_inspection
         continue-on-error: true
         working-directory: backend/cloudflare-worker
         run: |
@@ -56,6 +58,7 @@ jobs:
           npx --yes wrangler@4 d1 migrations list lala360-memory-staging --remote --config wrangler.staging.toml
 
       - name: Inspect staging Vectorize index and metadata filter
+        id: vectorize_inspection
         continue-on-error: true
         working-directory: backend/cloudflare-worker
         run: |
@@ -63,18 +66,35 @@ jobs:
           npx --yes wrangler@4 vectorize list-metadata-index lala360-memory-staging --json --config wrangler.staging.toml
 
       - name: List staging API Worker secret names only
+        id: api_secret_names
         continue-on-error: true
         working-directory: backend/cloudflare-worker
         run: npx --yes wrangler@4 secret list --name lala360-staging --config wrangler.staging.toml --format json
 
       - name: List staging token issuer secret names only
+        id: issuer_secret_names
         continue-on-error: true
         working-directory: backend/cloudflare-worker/token-issuer
         run: npx --yes wrangler@4 secret list --name lala360-staging-token-issuer --config wrangler.staging.toml --format json
 
-      - name: Explain diagnostic boundary
+      - name: Summarize diagnostic results
         if: always()
+        shell: bash
         run: |
-          echo "This workflow performs read-only Cloudflare API operations."
-          echo "It does not create resources, apply migrations, change secrets, or deploy Workers."
-          echo "Secret values are never requested or printed; only configured secret names are listed."
+          {
+            echo "## Cloudflare staging read-only diagnostics"
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| Cloudflare authentication/account | ${{ steps.cloudflare_auth.outcome || 'not run' }} |"
+            echo "| Staging D1 and migrations | ${{ steps.d1_inspection.outcome || 'not run' }} |"
+            echo "| Vectorize index and metadata filter | ${{ steps.vectorize_inspection.outcome || 'not run' }} |"
+            echo "| API Worker secret names | ${{ steps.api_secret_names.outcome || 'not run' }} |"
+            echo "| Token issuer secret names | ${{ steps.issuer_secret_names.outcome || 'not run' }} |"
+            echo
+            echo "Read-only only: no resource creation, migration writes, secret changes, or deployments."
+            echo "Secret values are never requested or printed."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${{ steps.cloudflare_auth.outcome }}" != "success" || "${{ steps.d1_inspection.outcome }}" != "success" || "${{ steps.vectorize_inspection.outcome }}" != "success" || "${{ steps.api_secret_names.outcome }}" != "success" || "${{ steps.issuer_secret_names.outcome }}" != "success" ]]; then
+            echo "::error::One or more Cloudflare read-only diagnostics failed. Review the individual step logs."
+            exit 1
+          fi
