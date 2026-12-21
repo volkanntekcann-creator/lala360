@@ -220,3 +220,5 @@
 
 - Ağ geri geldiğinde tombstone yeniden denemesi yalnızca açılış senkronizasyonunda kalmayacak; her yeni sohbet isteğinden önce de bekleyen silmeler denenir. Silme doğrulanana kadar ilgili kimlik AI bağlamından çıkarılmış kalır.
 - Kimlik çakışması durumunda POST işlemi `INSERT OR IGNORE` ve silme defteri kontrolüyle güvenli 409 sonucu verir; silinmiş kimlikle yeniden oluşturma engellenir.
+
+- Tombstone hesap anahtarı, hafıza API adresi boş bırakılmış eski yerel modda da gateway adresiyle tutarlı biçimde hesaplanır; token yenileme/manuel oturum farkları dikkate alınır.
