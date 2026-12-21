@@ -273,12 +273,29 @@ private fun LalaApp(
         Scaffold(
             containerColor = Color(0xFF0B0916),
             topBar = {
-                TopAppBar(title = {
-                    Column {
-                        Text("Lala360", fontWeight = FontWeight.Bold)
-                        Text("Unutmayan yol arkadaşın", style = MaterialTheme.typography.labelSmall)
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color(0xFF0B0916),
+                        titleContentColor = Color(0xFFF4F0FF)
+                    ),
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                            Box(
+                                Modifier.size(38.dp).background(
+                                    Brush.linearGradient(listOf(Color(0xFF20D9E8), Color(0xFF8B5CF6))),
+                                    CircleShape
+                                ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("L", color = Color(0xFF090817), fontWeight = FontWeight.Black)
+                            }
+                            Column {
+                                Text("Lala360", fontWeight = FontWeight.Bold)
+                                Text("Yanında. Aklında. Hayatında.", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB8B1CD))
+                            }
+                        }
                     }
-                })
+                )
             },
             bottomBar = {
                 NavigationBar {
