@@ -74,15 +74,26 @@ Henüz laboratuvar düzeyinde tek yerde doğrulanmayan alanlar:
 
 ### 2.3 Davranış Laboratuvarı
 
-Ayrı bir davranış laboratuvarı uygulaması henüz bu envanterde doğrulanmadı. Bu nedenle yeni bir mevcut sistem varmış gibi kabul edilmez. Sonraki ayrı PR'da senaryo şeması ve değerlendirme ilkeleri tanımlanacaktır.
+Staging dalında davranış değerlendirmesinin önemli bir temeli doğrulandı; bu nedenle artık "henüz yok" olarak sınıflandırılmıyor. Mevcut yapı, bağımsız bir çalışan servis değil; sentetik vaka kümesi, deterministik scorer, regresyon testleri ve Worker trace adapter'ından oluşan eval katmanıdır.
 
-Kapsam:
+Doğrulanan kaynaklar:
 
-- Ne zaman cevap verme, ne zaman soru sorma, ne zaman bekleme/susma.
-- Uyarıların doğruluğu, zamanlaması ve yararlılığı.
-- Yanlış pozitif ve yanlış negatif uyarılar.
-- Kullanıcı iradesi, izin, mahremiyet ve geri alınabilirlik.
-- Belirsizlikte tahmin uydurmama ve kaynak/kanıt gösterme.
+- staging:lab/eval/cases.json v1: 40 sentetik Türkçe çok turlu vaka; 9 kategori: fact_retrieval (5), multi_session (5), temporal (5), update_conflict (5), abstention (4), deletion (4), correction (4), privacy (4), behavior (4).
+- staging:lab/eval/validate_dataset.mjs: 30–50 vaka sınırı, kategori kapsamı, benzersiz ID, referans hafıza kimliği, privacy ve deletion sözleşmelerini doğrular.
+- staging:lab/eval/score.mjs: 100 puan üzerinden retrieval, davranış, cevap kısıtları, abstention, update/correction ve deletion/privacy bileşenleri; p95 gecikme ve maliyet kapıları.
+- staging:lab/eval/score.test.mjs: 5 regresyon testi; tam puan, silme sızıntısı, gizlilik sızıntısı, maliyet/gecikme ve eksik/fazla trace kontrolleri.
+- staging:backend/memory-lab/worker_adapter.mjs: sentetik kayıtları staging Worker'a ekleyip yalnız ID'leri sohbete gönderme, trace v2 doğrulama ve sentetik kayıtları temizleme akışı.
+- staging:backend/memory-lab/worker_adapter.test.mjs: adapter için mock fetch tabanlı sözleşme/güvenlik testleri.
+
+Kanıt sınırları:
+
+- Adapter trace'inde action_observed false ve scoreable false olarak kaydediliyor; gerçek aksiyon/uyarı davranışı henüz puanlanamıyor.
+- Adapter testleri mock Worker yanıtlarıyla çalışıyor. Bu testler gerçek staging D1/Vectorize E2E kanıtı değildir.
+- lab/eval/README.md adapter'ın henüz eklenmediğini söylüyor; ancak backend/memory-lab/worker_adapter.mjs mevcut. Bu README açıklaması güncelliğini yitirmiştir.
+- Staging'deki memory-lab-validation.yml eval validator ve scorer testlerini çalıştıracak şekilde tanımlı; ancak gözlenen Actions geçmişinde bu workflow'a ait doğrulanmış bir çalıştırma bulunmadı.
+- Main'deki zamanlanmış Memory Lab kontrol workflow'u, staging kaynaklarını checkout eder ve retrieval/mutation sonuç dosyaları olmadan yalnızca veri kümesi doğrulamasını ve kontrol kuyruğunu günceller. Davranış eval testlerini çalıştırmaz.
+
+Bu nedenle Davranış Laboratuvarı "temeli mevcut, gerçek ürün trace entegrasyonu ve CI kanıtı eksik" durumundadır. Uyarı doğruluğu, zamanlama, yanlış pozitif/negatif, kullanıcı iradesi, izin ve belirsizlik kapsamı korunur.
 
 ## 3. Ortak deney kaydı standardı
 
@@ -178,3 +189,34 @@ Dahil değildir:
 - `main:.github/workflows/memory-lab-autonomy.yml`
 - `main:.github/workflows/memory-lab-model-experiments.yml`
 - `main:app/src/main/java/com/lala360/app/MainActivity.kt`
+
+
+## 9. 21 Aralık 2026 — Laboratuvar kaynak ve otomasyon kanıtı ek notu
+
+### Hafıza Laboratuvarı otomasyon sonucu
+
+Main dalındaki .github/workflows/memory-lab-autonomy.yml aktif ve staging kaynağını checkout ediyor. 21 Aralık 2026 tarihli ilk zamanlanmış kontrol döngüsü Run #1 başarılı tamamlandı: https://github.com/volkanntekcann-creator/lala360/actions/runs/50764081258.
+
+- Validate and run one lab control cycle ve Persist state on the dedicated branch işleri başarılı.
+- Veri kümesi v2 sayıları state kaydında 48 hafıza kaydı, 67 retrieval sorgusu ve 16 mutation senaryosu olarak doğrulanmış.
+- Bu döngüde retrieval sonuç dosyası ve mutation sonuç dosyası bulunmadığı için retrieval ve mutation özeti null.
+- Kalıcı kuyrukta üç bekleyen iş var: retrieval benchmark çalıştırma, mutation benchmark çalıştırma ve retrieval kümesini en az 100 sorguya genişletme.
+- Main'deki model benchmark workflow'u aktif; gözlenen Actions geçmişinde henüz çalıştırma kanıtı bulunamadı.
+
+Bu sonuç "kontrol döngüsü çalıştı" kanıtıdır; "model benchmark tamamlandı" veya "silme güvenliği geçti" kanıtı değildir.
+
+### Branch ve CI ayrımı
+
+- Hafıza benchmark kaynakları staging:backend/memory-lab/ altında.
+- Davranış eval kaynakları staging:lab/eval/ altında.
+- Ana daldaki zamanlanmış kontrol workflow'u staging kaynaklarını kullanır ve state'i memory-lab-state dalına yazar.
+- Staging'deki memory-lab-validation.yml, behavior eval validator ve adapter testlerini çalıştıracak biçimde tanımlanmış; ancak gözlenen Actions kayıtlarında bu workflow için başarılı bir run doğrulanmamıştır.
+- Bu nedenle staging kaynaklarını main'e topluca taşımak yerine, her bileşen ayrı incelenmeli ve ayrı PR ile aktarılmalıdır.
+
+### Sonraki kalite işleri
+
+1. Davranış eval README'sindeki adapter durumu açıklamasını kaynakla tutarlı hale getirmek.
+2. Gerçek staging Worker/D1 üzerinde yalnız sentetik hesapla kontrollü adapter E2E testi ve cleanup doğrulaması yapmak; staging erişimi/işlemi için ayrı onay kapısını korumak.
+3. Worker trace sözleşmesine yapılandırılmış aksiyon gözlemi eklenmeden behavior score üretmemek.
+4. Eval validator/scorer/adapter testlerinin CI'da gerçekten çalıştığını run kanıtıyla göstermek.
+5. Retrieval ve mutation benchmark sonuçlarını ayrı raporlamak; eksik kanıtı başarı gibi sunmamak.
