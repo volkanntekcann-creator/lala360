@@ -259,12 +259,17 @@ test("chat resolves only authenticated server memories and reports verified cont
   const body = await response.json();
   assert.equal(body.data.reply, "Salon C.");
   assert.deepEqual(body.data.trace, {
-    schema_version: 1,
+    schema_version: 2,
     context_source: "server_verified",
     context_memory_ids: ["memory-current"],
     context_memory_count: 1,
     history_message_count: 2,
-    retrieval_observed: true,
+    retrieval_observed: false,
+    retrieval_strategy: "none",
+    retrieved_memory_ids: [],
+    retrieval_model: null,
+    retrieval_ms: 0,
+    retrieval_status: "not_configured",
     action: null,
     action_observed: false
   });

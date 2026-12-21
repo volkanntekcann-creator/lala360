@@ -38,6 +38,11 @@ requireValue(valueOf(api, "main"), "src/index.js", "API staging entrypoint");
 requireValue(sectionValue(api, "[[d1_databases]]", "binding"), "DB", "API staging D1 binding");
 requireValue(sectionValue(api, "[[d1_databases]]", "database_name"), "lala360-memory-staging", "Staging D1 database name");
 requireValue(sectionValue(api, "[[d1_databases]]", "migrations_dir"), "migrations", "Staging D1 migrations directory");
+requireValue(sectionValue(api, "[[vectorize]]", "binding"), "MEMORY_INDEX", "Staging Vectorize binding");
+requireValue(sectionValue(api, "[[vectorize]]", "index_name"), "lala360-memory-staging", "Staging Vectorize index name");
+if (productionApi.includes("[[vectorize]]") || valueOf(productionApi, "MEMORY_INDEX")) {
+  throw new Error("Production API config must not inherit the staging-only memory Vectorize binding.");
+}
 
 const googleWebClientId = valueOf(api, "GOOGLE_WEB_CLIENT_ID");
 const googleClientPlaceholder = "REPLACE_WITH_GOOGLE_WEB_CLIENT_ID";

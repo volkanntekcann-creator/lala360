@@ -4,7 +4,7 @@ Bu klasör, Lala360'ın mevcut hafıza akışını değiştirmeden Türkçe retr
 
 ## Mevcut mimari sınırı
 
-Bu dal `staging` üzerinden açılmıştır. Staging'de Cloudflare Worker + D1 tabanlı hafıza CRUD uç noktaları vardır. Sohbet isteğinde Android istemcisi en fazla 20 hafıza kaydını gönderir; Worker tarafında embedding tabanlı retrieval veya reranker bulunmaz. Bu laboratuvar mevcut API'yi, D1 şemasını, Android uygulamasını veya canlı dağıtımı değiştirmez.
+Staging'de Cloudflare Worker + D1 tabanlı hafıza CRUD uç noktaları vardır. Android sohbet isteğinde en fazla 20 hafıza metni değil kimliği gönderir; Worker kimlikleri doğrulanmış JWT kullanıcısına göre D1'den çözer. Bu geliştirme dalı Workers AI BGE-M3 + Vectorize ile gerçek server-side dense retrieval ekler. Vectorize kaynağı ve D1 migration henüz provision edilmedi/uygulanmadı; production ve canlı dağıtım değişmez.
 
 ## Model adayları
 
@@ -106,7 +106,9 @@ The evaluator fails if an outdated or deleted memory ID is retrieved, a required
 
 ## Entegrasyon sınırı
 
-Bu dal yalnızca laboratuvar dosyalarını içerir. Staging Worker, D1 şeması, Android uygulaması ve production değişmez. Model entegrasyonu ancak benchmark sonuçları, lisans koşulları, silme semantiği ve gecikme/maliyet eşikleri doğrulandıktan sonra ayrı bir PR ile önerilecektir.
+Worker adapter artık sentetik vakaları izole bir staging test hesabında D1'e yazar, sohbete yalnızca oluşturulan kimlikleri gönderir ve her vaka sonunda bu kayıtları kalıcı silme API'siyle temizler. Vectorize staging kaynağı provision edilip bağlandığında adapter gerçek server-side retrieval kimliklerini gözlemler; kaynak yoksa yalnızca D1 tarafından doğrulanmış ID-bağlam baseline'ını kaydeder. Adapter hiçbir zaman sentetik hafıza metnini doğrudan sohbet isteğine koymaz.
+
+Adapter'ı çalıştırırken yalnızca bu laboratuvara ayrılmış staging test kullanıcısının token'ını kullan. Kişisel, gerçek kullanıcı veya production token'ı kullanma; arama kapsamı aynı D1 kullanıcısının tüm aktif hafızalarını içerir. Her test vakası sentetik D1 kayıtları oluşturur ve silme defterine kalıcı tombstone ekler. Temizleme başarısız olursa adapter çalışmayı başarısız sayar. Bu PR Cloudflare kaynağı oluşturmaz, migration çalıştırmaz veya deploy etmez.
 
 
 ## Veri kümesi kapsamı ve otomatik regresyonlar
@@ -182,14 +184,17 @@ Yeni `/lab/eval` katmanı bu klasördeki retrieval/model benchmark'ının yerine
 
 
 
-## Worker context trace sözleşmesi — v1
+## Worker context trace sözleşmesi — v2
 
-PR #55'in Worker adapter'ı, istemcinin gönderdiği hafıza bağlamını gerçek retrieval gibi raporlamıyordu. Bu düzeltmeyle Android isteği her hafıza kaydının kendi D1 kimliğini `id` alanında taşır; Worker, yalnızca `include_trace: true` istendiğinde aşağıdaki gözlemlenebilir iz bilgisini yanıta ekler:
+Worker adapter, sentetik hafızaları önce staging D1'e yazar ve /v1/chat isteğinde yalnızca memory_ids gönderir. Worker her ID'yi doğrulanmış JWT kullanıcısına ve kalıcı silme defterine göre kontrol eder. Vectorize etkinse server-side retrieval bu seçimi geçersiz kılar ve gerçek bulunan hafıza kimliklerini raporlar.
 
-- `context_memory_ids`: istekte Worker'a gerçekten gönderilmiş ve ID alanı bulunan hafıza kayıtlarının kimlikleri.
-- `context_memory_count` ve `history_message_count`: modele bağlam olarak eklenen kayıt/mesaj sayısı.
-- `context_source: "client_supplied"`: seçim ve gönderim istemci tarafındadır.
-- `retrieval_observed: false`: Worker içinde embedding/arama/reranking retrieval katmanı bulunmadığı için gerçek retrieval iddiası yapılmaz.
-- `action: null` ve `action_observed: false`: yapılandırılmış davranış aksiyonu henüz üretilmiyor; serbest metinden aksiyon çıkarımı yapılmaz.
+Trace v2 alanları:
+- context_source: server_retrieval: Vectorize sorgusu başarıyla çalıştı; modele eklenen hafızalar server-side arama ve D1 sahiplik doğrulamasından geldi.
+- context_source: server_verified: Vectorize yok/hatalı; Android/adapter tarafından gönderilen ID'ler Worker tarafından D1'den çözüldü. Bu semantic retrieval kanıtı değildir.
+- context_memory_ids: modele gerçekten eklenen ve D1'de doğrulanan hafızaların kimlikleri.
+- retrieved_memory_ids: Vectorize aramasından dönen ve D1 sahiplik/tombstone kontrolünü geçen gerçek kimlikler.
+- retrieval_observed: gerçek vektör aramasının çalışıp çalışmadığı. Boş sonuç da başarılı gözlemdir; hata veya kapalı binding başarılı retrieval sayılmaz.
+- retrieval_strategy, retrieval_model, retrieval_scores, indexed_memory_count, corpus_memory_count, corpus_truncated, retrieval_ms: arama yöntemini ve ölçülebilirliği kaydeder.
+- action: null ve action_observed: false: yapılandırılmış davranış aksiyonu henüz gözlemlenmediği için ürün davranış skoru üretilemez.
 
-Bu trace, bağlam aktarımını doğrular; hangi anının model tarafından dikkate alındığını, doğru anının seçildiğini veya Lala'nın uyarı/öneri davranışını kanıtlamaz. Adapter çıktısı bu nedenle `scoreable: false` işaretlenir ve değişmez `lab/eval/**` scorer'ına ürün skoru olarak sunulmaz. Gerçek retrieval skoru için ayrı bir server-side retrieval bileşeni ve onun gerçek seçilmiş ID'lerini raporlayan izleme gerekir. Davranış skoru için ayrıca doğrulanabilir, şemalı aksiyon üretimi ve güvenli onay akışı gerekir.
+Adapter, Worker ID'lerini sentetik veri kümesindeki ID'lerle eşler. Her vaka sonunda oluşturduğu D1 kayıtlarını siler; tombstone kayıtları kalır ve aynı kimliğin yeniden oluşturulmasını engeller. Çıktı bu nedenle retrieval değerlendirmesi için kullanılabilir; yapılandırılmış aksiyon gözlemi bulunmadığından scoreable: false olarak kalır.

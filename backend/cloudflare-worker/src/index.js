@@ -1,4 +1,5 @@
 import { handleAuthRequest } from "./auth_api.js";
+import { deleteMemoryVector, retrieveRelevantMemories } from "./memory_retrieval.js";
 
 const MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 const MAX_CHAT_BYTES = 24000;
@@ -208,6 +209,16 @@ async function handleMemories(request, env, url, userId, requestId) {
         "DELETE FROM memories WHERE id = ? AND user_id = ?"
       ).bind(id, userId)
     ]);
+    if (env.MEMORY_INDEX) {
+      try {
+        await deleteMemoryVector(env.MEMORY_INDEX, id, userId, env.LALA_SESSION_SECRET);
+        await env.DB.prepare(
+          "DELETE FROM memory_vector_sync WHERE user_id = ? AND memory_id = ?"
+        ).bind(userId, id).run();
+      } catch (error) {
+        console.error("Lala360 memory vector cleanup failed:", String(error?.message || "Unknown vector error").slice(0, 200));
+      }
+    }
     return json({ deleted: true }, 200, requestId);
   }
 
@@ -248,6 +259,17 @@ async function handleChat(request, env, userId, requestId) {
       return { id: row.id, title, detail };
     }).filter(item => item.title && item.detail);
   }
+  const verifiedMemories = memories;
+  const retrieval = env.MEMORY_INDEX
+    ? await retrieveRelevantMemories(env, userId, message, { topK: 8 })
+    : null;
+  // Vector retrieval may replace the Android-selected IDs only after the
+  // retrieval module has revalidated every result against this JWT subject.
+  memories = retrieval?.status === "ok" ? retrieval.memories : verifiedMemories;
+  const contextSource = retrieval?.status === "ok"
+    ? "server_retrieval"
+    : verifiedMemories.length ? "server_verified" : "none";
+
   const history = Array.isArray(body.history) ? body.history : [];
   const historyMessages = history.filter(item =>
     item && (item.role === "user" || item.role === "assistant") &&
@@ -273,12 +295,19 @@ async function handleChat(request, env, userId, requestId) {
     const data = { reply };
     if (body.include_trace === true) {
       data.trace = {
-        schema_version: 1,
-        context_source: "server_verified",
+        schema_version: 2,
+        context_source: contextSource,
         context_memory_ids: memories.map(item => item.id),
         context_memory_count: memories.length,
         history_message_count: historyMessages.length,
-        retrieval_observed: true,
+        ...(retrieval?.trace || {
+          retrieval_observed: false,
+          retrieval_strategy: "none",
+          retrieved_memory_ids: [],
+          retrieval_model: null,
+          retrieval_ms: 0
+        }),
+        retrieval_status: retrieval?.status || "not_configured",
         action: null,
         action_observed: false
       };

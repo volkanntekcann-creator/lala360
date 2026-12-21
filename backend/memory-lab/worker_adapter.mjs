@@ -1,4 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -19,17 +20,54 @@ function parseEndpoint(value) {
   return url;
 }
 
+function endpointFor(chatEndpoint, pathname) {
+  const url = new URL(chatEndpoint);
+  url.pathname = url.pathname.replace(/\/v1\/chat$/, pathname);
+  return url;
+}
+
 function validateCase(item) {
   if (!item || typeof item.id !== "string" || typeof item.query !== "string" ||
       !Array.isArray(item.memory) || !Array.isArray(item.history)) {
     throw new Error("Eval vakası geçersiz: id, query, memory ve history alanları zorunludur.");
   }
+  const ids = new Set();
   for (const memory of item.memory) {
     if (!memory || typeof memory.id !== "string" || typeof memory.content !== "string" ||
-        typeof memory.active !== "boolean") {
-      throw new Error(item.id + ": hafıza kaydı id/content/active alanlarını taşımalıdır.");
+        typeof memory.active !== "boolean" || ids.has(memory.id)) {
+      throw new Error(item.id + ": hafıza kaydı benzersiz id/content/active alanlarını taşımalıdır.");
     }
+    ids.add(memory.id);
   }
+  if (item.memory.filter(memory => memory.active).length > 20) {
+    throw new Error(item.id + ": Worker API tek istekte en fazla 20 hafıza kimliğini destekler.");
+  }
+}
+
+async function requestJson(fetchImpl, url, token, options = {}) {
+  const response = await fetchImpl(url, {
+    ...options,
+    redirect: "error",
+    headers: {
+      Authorization: "Bearer " + token,
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(options.headers || {})
+    }
+  });
+  let payload;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("Worker geçerli JSON döndürmedi (HTTP " + response.status + ").");
+  }
+  if (!response.ok) {
+    const code = payload?.error?.code || "WORKER_REQUEST_FAILED";
+    const error = new Error("Worker isteği başarısız (HTTP " + response.status + ", " + code + ").");
+    error.status = response.status;
+    error.code = code;
+    throw error;
+  }
+  return payload;
 }
 
 export async function runWorkerEval(dataset, options = {}) {
@@ -38,6 +76,7 @@ export async function runWorkerEval(dataset, options = {}) {
   }
   const env = options.env ?? process.env;
   const endpoint = parseEndpoint(requiredEnv(env, "LAB_WORKER_URL"));
+  const memoriesEndpoint = endpointFor(endpoint, "/v1/memories");
   const token = requiredEnv(env, "LAB_BEARER_TOKEN");
   const cost = Number(requiredEnv(env, "LAB_COST_PER_CASE_USD"));
   if (!Number.isFinite(cost) || cost < 0) {
@@ -49,66 +88,127 @@ export async function runWorkerEval(dataset, options = {}) {
   for (const item of dataset.cases) {
     validateCase(item);
     const activeMemories = item.memory.filter(memory => memory.active);
-    const started = performance.now();
-    const response = await fetchImpl(endpoint, {
-      method: "POST",
-      redirect: "error",
-      headers: {
-        Authorization: "Bearer " + token,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        message: item.query,
-        history: item.history.map(content => ({ role: "user", content })),
-        memories: activeMemories.map(memory => ({
-          id: memory.id,
-          title: memory.id,
-          detail: memory.content
-        })),
-        include_trace: true
-      })
-    });
-    const latency = Math.max(0, Math.round(performance.now() - started));
-    let payload;
+    const serverToDatasetId = new Map();
+    const createdIds = [];
+    let caseError = null;
     try {
-      payload = await response.json();
-    } catch {
-      throw new Error(item.id + ": Worker geçerli JSON döndürmedi (HTTP " + response.status + ").");
-    }
-    if (!response.ok || typeof payload?.data?.reply !== "string" || !payload.data.reply.trim()) {
-      const code = payload?.error?.code || "WORKER_REQUEST_FAILED";
-      throw new Error(item.id + ": Worker isteği başarısız (HTTP " + response.status + ", " + code + ").");
-    }
+      // Seed synthetic memories into an isolated staging account. The Worker
+      // receives IDs only; it resolves content from D1 under the JWT subject.
+      for (const memory of activeMemories) {
+        // Supply the ID so cleanup is still possible if the create response is lost.
+        const serverId = "lab_" + randomUUID().replace(/-/g, "");
+        createdIds.push(serverId);
+        serverToDatasetId.set(serverId, memory.id);
+        let payload;
+        try {
+          payload = await requestJson(fetchImpl, memoriesEndpoint, token, {
+            method: "POST",
+            body: JSON.stringify({
+              id: serverId,
+              content: JSON.stringify({ title: memory.id, detail: memory.content }),
+              type: "memory-lab-eval"
+            })
+          });
+        } catch (error) {
+          // A 4xx response means the record was not created; never clean up
+          // an ID that could belong to an existing account memory.
+          if (error.status >= 400 && error.status < 500) {
+            createdIds.pop();
+            serverToDatasetId.delete(serverId);
+          }
+          throw error;
+        }
+        if (payload?.data?.id !== serverId) {
+          throw new Error(item.id + ": Worker oluşturulan sentetik hafıza kimliğini doğrulamadı.");
+        }
+      }
 
-    const trace = payload.data.trace;
-    const expectedContextIds = activeMemories.map(memory => memory.id);
-    if (!trace || trace.schema_version !== 1 ||
-        trace.context_source !== "client_supplied" ||
-        !Array.isArray(trace.context_memory_ids) ||
-        trace.context_memory_ids.some(id => typeof id !== "string") ||
-        JSON.stringify(trace.context_memory_ids) !== JSON.stringify(expectedContextIds) ||
-        trace.context_memory_count !== activeMemories.length ||
-        !Number.isInteger(trace.history_message_count) ||
-        typeof trace.retrieval_observed !== "boolean" ||
-        typeof trace.action_observed !== "boolean") {
-      throw new Error(item.id + ": Worker trace sözleşmesi eksik, geçersiz veya gönderilen bağlamla tutarsız.");
+      const started = performance.now();
+      const payload = await requestJson(fetchImpl, endpoint, token, {
+        method: "POST",
+        body: JSON.stringify({
+          message: item.query,
+          history: item.history.map(content => ({ role: "user", content })),
+          memory_ids: createdIds,
+          include_trace: true
+        })
+      });
+      const latency = Math.max(0, Math.round(performance.now() - started));
+      if (typeof payload?.data?.reply !== "string" || !payload.data.reply.trim()) {
+        throw new Error(item.id + ": Worker boş veya geçersiz yanıt döndürdü.");
+      }
+
+      const trace = payload.data.trace;
+      const validSources = ["server_verified", "server_retrieval", "none"];
+      const mapIds = (ids, label) => {
+        if (!Array.isArray(ids) || ids.some(id => typeof id !== "string" || !serverToDatasetId.has(id))) {
+          throw new Error(item.id + ": Worker " + label + " kimlikleri bu vaka için oluşturulan hafızalarla eşleşmiyor.");
+        }
+        return ids.map(id => serverToDatasetId.get(id));
+      };
+      if (!trace || trace.schema_version !== 2 ||
+          !validSources.includes(trace.context_source) ||
+          !Number.isInteger(trace.context_memory_count) ||
+          !Number.isInteger(trace.history_message_count) ||
+          typeof trace.retrieval_observed !== "boolean" ||
+          typeof trace.action_observed !== "boolean" ||
+          !["ok", "error", "not_configured"].includes(trace.retrieval_status)) {
+        throw new Error(item.id + ": Worker trace v2 sözleşmesi eksik veya geçersiz.");
+      }
+      const contextIds = mapIds(trace.context_memory_ids, "context");
+      const retrievedIds = mapIds(trace.retrieved_memory_ids, "retrieval");
+      if (trace.context_memory_count !== contextIds.length ||
+          (trace.retrieval_observed && (trace.context_source !== "server_retrieval" ||
+            trace.retrieval_status !== "ok" || JSON.stringify(contextIds) !== JSON.stringify(retrievedIds))) ||
+          (!trace.retrieval_observed && trace.context_source === "server_retrieval")) {
+        throw new Error(item.id + ": Worker trace sayıları veya retrieval durumu tutarsız.");
+      }
+      const retrievalScores = Array.isArray(trace.retrieval_scores)
+        ? trace.retrieval_scores.map(score => {
+            const mappedId = serverToDatasetId.get(score.id);
+            if (!mappedId) throw new Error(item.id + ": Worker retrieval score kimliği vaka verisiyle eşleşmiyor.");
+            return { id: mappedId, score: typeof score.score === "number" ? score.score : null };
+          })
+        : [];
+
+      traces[item.id] = {
+        retrieved_memory_ids: retrievedIds,
+        context_memory_ids: contextIds,
+        answer: payload.data.reply.trim(),
+        action: null,
+        latency_ms: latency,
+        cost_usd: cost,
+        action_observed: trace.action_observed === true,
+        retrieval_observed: trace.retrieval_observed === true,
+        retrieval_status: trace.retrieval_status,
+        retrieval_strategy: trace.retrieval_strategy || "none",
+        retrieval_model: trace.retrieval_model || null,
+        retrieval_scores: retrievalScores,
+        context_source: trace.context_source,
+        context_memory_count: trace.context_memory_count,
+        history_message_count: trace.history_message_count,
+        scoreable: false
+      };
+    } catch (error) {
+      caseError = error;
+    } finally {
+      // The deletion ledger makes cleanup permanent and idempotent. A cleanup
+      // failure must fail the run rather than leave synthetic memories behind.
+      const cleanupErrors = [];
+      for (const id of createdIds.reverse()) {
+        try {
+          await requestJson(fetchImpl, new URL(encodeURIComponent(id), memoriesEndpoint.toString().replace(/\/$/, "") + "/"), token, {
+            method: "DELETE"
+          });
+        } catch (cleanupError) {
+          cleanupErrors.push(cleanupError.message);
+        }
+      }
+      if (cleanupErrors.length) {
+        throw new Error(item.id + ": sentetik hafıza temizlenemedi: " + cleanupErrors.join("; "));
+      }
     }
-    traces[item.id] = {
-      // Client-supplied context is recorded separately; it is not retrieval evidence.
-      retrieved_memory_ids: [],
-      context_memory_ids: trace.context_memory_ids,
-      answer: payload.data.reply.trim(),
-      // Structured actions are not implemented yet; null means unobserved, not "none".
-      action: null,
-      latency_ms: latency,
-      cost_usd: cost,
-      action_observed: trace.action_observed === true,
-      retrieval_observed: trace.retrieval_observed === true,
-      context_source: trace.context_source,
-      context_memory_count: trace.context_memory_count,
-      history_message_count: trace.history_message_count,
-      scoreable: false
-    };
+    if (caseError) throw caseError;
   }
   return traces;
 }
@@ -125,7 +225,7 @@ async function main() {
   const traces = await runWorkerEval(dataset);
   await writeFile(outputPath, JSON.stringify(traces, null, 2) + "\n", { flag: "w" });
   console.log("Worker eval trace yazıldı: " + outputPath + " (" + Object.keys(traces).length + " vaka)");
-  console.log("Not: Bu ilk adapter oracle-context baseline üretir; gerçek retrieval ve structured action ölçümü yapmaz.");
+  console.log("Not: Adapter D1'de sentetik kayıtlar oluşturur/siler. Vectorize etkinse gerçek server-side retrieval kimliklerini kaydeder; action gözlemi olmadığı için scoreable=false kalır.");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

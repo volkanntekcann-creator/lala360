@@ -16,3 +16,7 @@ AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
 LALA_SESSION_ISSUER = "lala360"
 LALA_SESSION_AUDIENCE = "lala360-api"
 GOOGLE_WEB_CLIENT_ID = "148096020239-o7b4atfb4oeeiadqehdeslcgra5nbv43.apps.googleusercontent.com"
+
+[[vectorize]]
+binding = "MEMORY_INDEX"
+index_name = "lala360-memory-staging"
