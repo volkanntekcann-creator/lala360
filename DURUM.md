@@ -1,6 +1,6 @@
 # LALA360 DURUM RAPORU
 
-Son güncelleme: 21 Aralık 2026 — PR #68 merged; laboratuvar kanıt denetimi tamamlandı
+Son güncelleme: 21 Aralık 2026 — Maintenance Watchdog kaynak dalı düzeltmesi hazırlanıyor
 
 ## Proje durumu
 - Android uygulamasının mevcut çalışan sürümü korunacak; hiçbir görev mevcut uygulamayı silme, sıfırlama veya yeniden kurma gerektirmeyecek.
@@ -163,3 +163,13 @@ Son güncelleme: 21 Aralık 2026 — PR #68 merged; laboratuvar kanıt denetimi 
 - PR #13 açık kalır; içindeki test issuer, staging config, Worker API ve migration topluca main'e taşınmayacak.
 - Bu PR yalnızca plan dokümantasyonudur; kod, APK, Worker, D1, secret, staging ve production değişikliği içermez.
 - Sıradaki görev: dokümantasyon PR CI'sini doğrulamak; ardından A aşamasının tek kapsamlı uygulama PR'ını hazırlamak.
+
+
+## 2026-12-21 — Maintenance Watchdog kaynak dalı düzeltmesi
+
+- PR #15, 21 Aralık 2026 tarihinde main'e birleştirildi; zamanlanmış salt-okunur kalite kontrolü etkin.
+- Sonraki kaynak denetiminde watchdog'un main checkout üzerinde staging'e ait `backend/memory-lab/` dosyalarını çalıştırmaya çalıştığı doğrulandı. Bu dosyalar main'de bulunmuyor; staging dalında bulunuyor.
+- Düzeltme dalı: `fix/watchdog-staging-lab-checkout`.
+- Workflow, Android ve Cloudflare Worker kontrollerini tetiklenen commit üzerinde tutacak; Hafıza Laboratuvarı kontrolleri için ayrıca `staging` dalını `lab-source/` dizinine checkout edecek.
+- PR öncesi CI, bu dalın push tetikleyicisiyle çalıştırılacak. Henüz workflow sonucu doğrulanmış değildir; PR açılmayacak ve merge yapılmayacaktır.
+- Bu değişiklik yalnızca GitHub Actions workflow'u ve bu durum kaydını kapsar. Android uygulaması, D1/veritabanı şeması, staging verisi ve production Worker değiştirilmez.
