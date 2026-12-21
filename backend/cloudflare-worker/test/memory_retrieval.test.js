@@ -27,10 +27,10 @@ function fakeDb(rows) {
         },
         async run() {
           if (sql.startsWith("INSERT INTO memory_vector_sync")) {
-            const [user_id, memory_id, content_hash, embedding_model, updated_at] = args;
+            const [user_id, memory_id, content_hash, embedding_model, tenant_key, updated_at] = args;
             const existing = sync.find(row => row.user_id === user_id && row.memory_id === memory_id);
-            if (existing) Object.assign(existing, { content_hash, embedding_model, updated_at });
-            else sync.push({ user_id, memory_id, content_hash, embedding_model, updated_at });
+            if (existing) Object.assign(existing, { content_hash, embedding_model, tenant_key, updated_at });
+            else sync.push({ user_id, memory_id, content_hash, embedding_model, tenant_key, updated_at });
             return { meta: { changes: 1 } };
           }
           throw new Error("Unexpected run SQL: " + sql);
