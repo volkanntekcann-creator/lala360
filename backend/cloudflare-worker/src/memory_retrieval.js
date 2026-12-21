@@ -51,9 +51,11 @@ async function embedBatch(ai, texts) {
 async function syncUserMemories(env, userId) {
   const rowsResult = await env.DB.prepare(
     "SELECT id, content, updated_at FROM memories WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?"
-  ).bind(userId, MAX_INDEXED_MEMORIES).all();
-  const rows = rowsResult.results || [];
-  if (!rows.length) return { indexedCount: 0, corpusCount: 0, corpusTruncated: false };
+  ).bind(userId, MAX_INDEXED_MEMORIES + 1).all();
+  const fetchedRows = rowsResult.results || [];
+  const corpusTruncated = fetchedRows.length > MAX_INDEXED_MEMORIES;
+  const rows = fetchedRows.slice(0, MAX_INDEXED_MEMORIES);
+  if (!rows.length) return { indexedCount: 0, corpusCount: 0, corpusTruncated };
 
   const syncResult = await env.DB.prepare(
     "SELECT memory_id, content_hash, embedding_model FROM memory_vector_sync WHERE user_id = ?"
@@ -92,7 +94,7 @@ async function syncUserMemories(env, userId) {
   return {
     indexedCount,
     corpusCount: rows.length,
-    corpusTruncated: rows.length === MAX_INDEXED_MEMORIES
+    corpusTruncated
   };
 }
 
