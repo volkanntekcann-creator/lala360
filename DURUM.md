@@ -215,3 +215,5 @@
 - Tombstone anahtarı sunucu adresi ve sabit Google kullanıcı kimliğine göre ayrıştırılır; manuel token kullanımında token parmak izi kullanılır. Hesaplar arası işaret aktarımı yapılmaz.
 - Eski yerel notlar otomatik olarak sunucuya yüklenmez; yerel kayıtta korunur. Ayrı ve açık onaylı içe aktarma arayüzü sonraki aşamadır.
 - Worker, sohbet sırasında istemciden gelen serbest hafıza metinlerini artık kullanmaz. Android ve Worker birlikte güncellenmelidir.
+
+- Başlangıç noktası: PR #56 staging'e 38548cc6e872a83daca067b4e4aab373b022eca2 merge commit'iyle alınmıştı; bu dal söz konusu staging HEAD'inden oluşturuldu.
