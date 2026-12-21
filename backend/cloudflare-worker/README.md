@@ -97,7 +97,7 @@ The API also requires the already-provisioned staging D1 auth tables (`auth_logi
 
 ## Server-side semantic memory retrieval (staging)
 
-The chat Worker can use a tenant-scoped Vectorize index for server-side semantic retrieval. D1 remains the source of truth; Vectorize stores only embeddings keyed by the D1 memory ID. Every candidate returned by Vectorize is re-read from D1 with the authenticated JWT subject before it can enter the model context.
+The chat Worker can use a tenant-scoped Vectorize index for server-side semantic retrieval. D1 remains the source of truth; Vectorize stores only embeddings keyed by a tenant-scoped opaque vector ID; the D1 memory ID is carried as non-filtered metadata. Every candidate returned by Vectorize is re-read from D1 with the authenticated JWT subject before it can enter the model context.
 
 The staging binding is `MEMORY_INDEX` and expects a Vectorize index named `lala360-memory-staging`. Before any staging deployment, provision the index and its metadata filter:
 
