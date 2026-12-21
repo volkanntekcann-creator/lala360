@@ -39,8 +39,20 @@ async function hashText(value) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function hashUserId(userId) {
-  return hashText("lala360:vector-tenant:v1:" + userId);
+async function hashUserId(userId, secret) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const digest = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode("lala360:vector-tenant:v1:" + userId)
+  );
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 async function embedBatch(ai, texts) {
@@ -109,7 +121,8 @@ export async function retrieveRelevantMemories(env, userId, query, options = {})
   if (!env?.AI || typeof env.AI.run !== "function" ||
       !env?.MEMORY_INDEX || typeof env.MEMORY_INDEX.query !== "function" ||
       typeof env.MEMORY_INDEX.upsert !== "function" ||
-      !env?.DB || typeof env.DB.prepare !== "function") {
+      !env?.DB || typeof env.DB.prepare !== "function" ||
+      typeof env.LALA_SESSION_SECRET !== "string" || env.LALA_SESSION_SECRET.length < 32) {
     return {
       status: "not_configured",
       memories: [],
@@ -124,7 +137,7 @@ export async function retrieveRelevantMemories(env, userId, query, options = {})
   }
 
   try {
-    const tenantKey = await hashUserId(userId);
+    const tenantKey = await hashUserId(userId, env.LALA_SESSION_SECRET);
     // The tenant key is passed as a non-secret runtime value only to the sync helper.
     const scopedEnv = Object.create(env);
     scopedEnv._memoryTenantKey = tenantKey;
