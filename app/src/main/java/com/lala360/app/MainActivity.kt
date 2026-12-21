@@ -263,9 +263,13 @@ class MainActivity : ComponentActivity() {
                             val effectiveToken = try {
                                 withContext(Dispatchers.IO) { authStore.validAccessToken(memoryApiUrl) } ?: memoryApiToken
                             } catch (_: Exception) {
-                                memoryApiToken
+                                memoryApiToken.ifBlank { clientToken }
                             }
-                            val tombstoneKey = memoryTombstoneKey(memoryApiUrl, effectiveToken, authSession?.takeIf { it.serverUrl == memoryApiUrl.trimEnd('/') }?.userId.orEmpty())
+                            val tombstoneServerUrl = memoryApiUrl.trimEnd('/').ifBlank { gatewayUrl.trimEnd('/') }
+                            val tombstoneKey = memoryTombstoneKey(
+                                tombstoneServerUrl, effectiveToken,
+                                authSession?.takeIf { it.serverUrl == tombstoneServerUrl }?.userId.orEmpty()
+                            )
                             val tombstones = loadMemoryTombstones(store, tombstoneKey).toMutableSet().apply { add(item.id) }
                             chatContextStartIndex = messages.size
                             if (!store.edit()
