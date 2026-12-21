@@ -1,0 +1,100 @@
+name: Cloudflare staging read-only diagnostics
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_read_only:
+        description: "I confirm read-only checks against the dedicated Lala360 staging resources. No writes or deployments."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lala360-cloudflare-staging-readonly
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    if: github.ref == 'refs/heads/staging' && inputs.confirm_read_only == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: "2e9b1d0bbade0956cb60ca90daca1c7c"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Checkout staging
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check token is configured without printing it
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is missing or empty. No Cloudflare API request was made."
+            exit 1
+          fi
+          echo "CLOUDFLARE_API_TOKEN is present. Its value is never printed."
+
+      - name: Verify Cloudflare authentication and account access
+        id: cloudflare_auth
+        continue-on-error: true
+        working-directory: backend/cloudflare-worker
+        run: npx --yes wrangler@4 whoami --account "$CLOUDFLARE_ACCOUNT_ID"
+
+      - name: Inspect the dedicated staging D1 database
+        id: d1_inspection
+        continue-on-error: true
+        working-directory: backend/cloudflare-worker
+        run: |
+          npx --yes wrangler@4 d1 info lala360-memory-staging --config wrangler.staging.toml --json
+          npx --yes wrangler@4 d1 migrations list lala360-memory-staging --remote --config wrangler.staging.toml
+
+      - name: Inspect staging Vectorize index and metadata filter
+        id: vectorize_inspection
+        continue-on-error: true
+        working-directory: backend/cloudflare-worker
+        run: |
+          npx --yes wrangler@4 vectorize info lala360-memory-staging --config wrangler.staging.toml
+          npx --yes wrangler@4 vectorize list-metadata-index lala360-memory-staging --json --config wrangler.staging.toml
+
+      - name: List staging API Worker secret names only
+        id: api_secret_names
+        continue-on-error: true
+        working-directory: backend/cloudflare-worker
+        run: npx --yes wrangler@4 secret list --name lala360-staging --config wrangler.staging.toml --format json
+
+      - name: List staging token issuer secret names only
+        id: issuer_secret_names
+        continue-on-error: true
+        working-directory: backend/cloudflare-worker/token-issuer
+        run: npx --yes wrangler@4 secret list --name lala360-staging-token-issuer --config wrangler.staging.toml --format json
+
+      - name: Summarize diagnostic results
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Cloudflare staging read-only diagnostics"
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| Cloudflare authentication/account | ${{ steps.cloudflare_auth.outcome || 'not run' }} |"
+            echo "| Staging D1 and migrations | ${{ steps.d1_inspection.outcome || 'not run' }} |"
+            echo "| Vectorize index and metadata filter | ${{ steps.vectorize_inspection.outcome || 'not run' }} |"
+            echo "| API Worker secret names | ${{ steps.api_secret_names.outcome || 'not run' }} |"
+            echo "| Token issuer secret names | ${{ steps.issuer_secret_names.outcome || 'not run' }} |"
+            echo
+            echo "Read-only only: no resource creation, migration writes, secret changes, or deployments."
+            echo "Secret values are never requested or printed."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${{ steps.cloudflare_auth.outcome }}" != "success" || "${{ steps.d1_inspection.outcome }}" != "success" || "${{ steps.vectorize_inspection.outcome }}" != "success" || "${{ steps.api_secret_names.outcome }}" != "success" || "${{ steps.issuer_secret_names.outcome }}" != "success" ]]; then
+            echo "::error::One or more Cloudflare read-only diagnostics failed. Review the individual step logs."
+            exit 1
+          fi
