@@ -153,3 +153,13 @@ Son güncelleme: 21 Aralık 2026 — PR #68 merged; laboratuvar kanıt denetimi 
 - Bu PR yalnızca dokümantasyon güncellemesidir. Android/Worker/D1 kaynak kodu, migration, secret, staging veya production değiştirilmedi.
 - Eski bölümlerdeki PR #18'in açık olduğu ve mimari seçimin beklediği yönündeki kayıtlar tarihsel olarak geçersizdir: PR #18 19 Aralık 2026'da merge edilmiştir; Cloudflare Worker + D1 mimarisi onaylı yöndür. Güncel açık PR listesinde #10, #11, #12, #13, #14 ve #15 bulunmaktadır.
 - Sıradaki teknik iş: PR #13'ü merge etmek yerine, mevcut D1 taslağından güvenli ve küçük uygulama düzeltmelerini ayrı PR'lara ayırmak. D1 migration veya staging kaynak işlemi için önceden açık onay alınmalıdır.
+
+## 2026-12-21 — D1 kalıcı hafıza güvenli ayırma planı
+
+- Kullanıcı, PR #13'teki Cloudflare Worker + D1 taslağının güvenli ve küçük bileşenlere ayrılması yönünde devam onayı verdi. Bu onay PR merge, D1 migration, staging dağıtımı veya production değişikliği onayı değildir.
+- `docs/D1_MEMORY_EXTRACTION_PLAN.md` eklendi. Plan; A) Android yerel veri/form güvenliği, B) idempotent D1 aktarımı, C) Android Keystore token saklama, D) Worker auth ve staging doğrulamasını ayrı kapılar olarak tanımlar.
+- İlk uygulama işi A aşamasıdır: yerel hafıza UUID'si ve form/state güvenliği. Mevcut Android kayıtlarıyla geriye uyumluluk korunacak; bu aşamada Worker, D1, migration, secret, staging veya production değişikliği yapılmayacak.
+- B aşamasında mevcut D1 primary key davranışı testlerle doğrulanacak. Yeni migration veya herhangi bir veritabanı/hafıza şeması değişikliği gerekirse kullanıcıdan ayrıca açık onay alınacak.
+- PR #13 açık kalır; içindeki test issuer, staging config, Worker API ve migration topluca main'e taşınmayacak.
+- Bu PR yalnızca plan dokümantasyonudur; kod, APK, Worker, D1, secret, staging ve production değişikliği içermez.
+- Sıradaki görev: dokümantasyon PR CI'sini doğrulamak; ardından A aşamasının tek kapsamlı uygulama PR'ını hazırlamak.
