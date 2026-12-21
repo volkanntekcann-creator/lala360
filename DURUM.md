@@ -171,5 +171,8 @@ Son güncelleme: 21 Aralık 2026 — Maintenance Watchdog kaynak dalı düzeltme
 - Sonraki kaynak denetiminde watchdog'un main checkout üzerinde staging'e ait `backend/memory-lab/` dosyalarını çalıştırmaya çalıştığı doğrulandı. Bu dosyalar main'de bulunmuyor; staging dalında bulunuyor.
 - Düzeltme dalı: `fix/watchdog-staging-lab-checkout`.
 - Workflow, Android ve Cloudflare Worker kontrollerini tetiklenen commit üzerinde tutacak; Hafıza Laboratuvarı kontrolleri için ayrıca `staging` dalını `lab-source/` dizinine checkout edecek.
-- PR öncesi CI, bu dalın push tetikleyicisiyle çalıştırılacak. Henüz workflow sonucu doğrulanmış değildir; PR açılmayacak ve merge yapılmayacaktır.
+- Düzeltme dalındaki ilk GitHub Actions çalışması (#73, run ID `50879513133`) tetiklendi. Worker, staging Memory Lab Python/JavaScript kontrolleri, veri kümesi, evaluator regresyonları ve Android unit-test görevi başarılı oldu.
+- APK derlemesi ilk denemede `app/build.gradle.kts` içindeki `ciDebug` imzalama yapılandırmasının beklediği `~/.android/debug.keystore` dosyası CI runner'ında bulunmadığı için başarısız oldu. Bu, uygulama kaynak kodu veya release imzası hatası değil; CI'nin geçici debug anahtarı hazırlamaması.
+- Workflow'a yalnız CI işi boyunca geçerli olacak geçici Android debug keystore üretim adımı eklendi. Sabit release anahtarı, secret, uygulama imza konfigürasyonu veya kullanıcı cihazındaki veri değiştirilmedi.
+- Yeni commit: `80bd2caaed34ad88189ff3a82348597e8d4d6d13`. Yeni CI çalışmasının APK derleme, imza doğrulama ve artifact sonucu bekleniyor; sonuç doğrulanmadan PR açılmayacak ve merge yapılmayacaktır.
 - Bu değişiklik yalnızca GitHub Actions workflow'u ve bu durum kaydını kapsar. Android uygulaması, D1/veritabanı şeması, staging verisi ve production Worker değiştirilmez.
