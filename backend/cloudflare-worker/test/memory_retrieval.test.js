@@ -71,9 +71,9 @@ test("retrieval indexes user memories and returns only D1-owned matches", async 
       async query(vector, options) {
         queries.push({ vector, options });
         return { matches: [
-          { id: "a1", score: 0.93 },
-          { id: "b1", score: 0.99 },
-          { id: "not-owned", score: 0.98 }
+          { id: "vec-a1", score: 0.93, metadata: { memory_id: "a1" } },
+          { id: "vec-b1", score: 0.99, metadata: { memory_id: "b1" } },
+          { id: "vec-missing", score: 0.98, metadata: { memory_id: "not-owned" } }
         ] };
       }
     }
@@ -86,6 +86,8 @@ test("retrieval indexes user memories and returns only D1-owned matches", async 
   assert.equal(result.trace.indexed_memory_count, 1);
   assert.equal(upserts.length, 1);
   assert.equal(upserts[0].metadata.user_key.length, 64);
+  assert.equal(upserts[0].id.length, 64);
+  assert.equal(upserts[0].metadata.memory_id, "a1");
   assert.deepEqual(queries[0].options.filter, { user_key: upserts[0].metadata.user_key });
   assert.equal(db.sync.length, 1);
 });
