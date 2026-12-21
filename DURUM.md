@@ -140,3 +140,16 @@ Son güncelleme: 21 Aralık 2026 — PR #68 merged; laboratuvar kanıt denetimi 
 - Staging'deki memory-lab-validation.yml behavior eval ve adapter testlerini çalıştıracak şekilde tanımlı; gözlenen Actions geçmişinde bu workflow için doğrulanmış run bulunamadı. Main'deki zamanlanmış kontrol döngüsü behavior eval testlerini çalıştırmıyor.
 - Bu denetim salt dokümantasyondur. Android/Worker/D1 kodu, veri şeması, staging veya production değiştirilmedi.
 - Sonraki görev: davranış eval CI kanıtı ve gerçek staging adapter E2E sınırlarını ayrı küçük işlerle ele almak; staging kaynaklarını toplu merge etmemek.
+
+
+## 2026-12-21 — PR #69 ve D1 kalıcı hafıza denetimi
+
+- PR #69 (Araştırma ve Kalite Laboratuvarları kanıt denetimi) GitHub'da merge edilmiş durumda. Merge commit: `031c39e8d1a4389230ce4ef876674a15bbbed8fe`; main ref aynı commit'i gösteriyor.
+- PR #69 CI Run #597 (ID `50871848055`) başarılı: Worker testleri, Debug APK build, APK imza doğrulaması ve artifact upload adımları tamamlandı.
+- PR #13 son head SHA `fd22d874c297874d893e3f8aac488dc6c014099d`; CI Run `50318058182` başarılı. Ancak bu run'da Android `testDebugUnitTest` adımı yok.
+- PR #13 için gerçek D1 CRUD/kalıcılık, gerçek staging kullanıcı izolasyonu, gerçek token issuer ve Android cihaz uçtan uca kanıtı yok. PR açık ve merge edilmedi.
+- PR #13'te `/chat` → `/v1/chat` değişimi, SharedPreferences token saklama, istemci hafıza aktarımının idempotency eksikleri ve D1 migration onayı ayrı engeller olarak belgelendi.
+- Ayrıntılı salt-okunur denetim `docs/PERSISTENT_MEMORY_PR13_AUDIT.md` dosyasına eklendi.
+- Bu PR yalnızca dokümantasyon güncellemesidir. Android/Worker/D1 kaynak kodu, migration, secret, staging veya production değiştirilmedi.
+- Eski bölümlerdeki PR #18'in açık olduğu ve mimari seçimin beklediği yönündeki kayıtlar tarihsel olarak geçersizdir: PR #18 19 Aralık 2026'da merge edilmiştir; Cloudflare Worker + D1 mimarisi onaylı yöndür. Güncel açık PR listesinde #10, #11, #12, #13, #14 ve #15 bulunmaktadır.
+- Sıradaki teknik iş: PR #13'ü merge etmek yerine, mevcut D1 taslağından güvenli ve küçük uygulama düzeltmelerini ayrı PR'lara ayırmak. D1 migration veya staging kaynak işlemi için önceden açık onay alınmalıdır.
