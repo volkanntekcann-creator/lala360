@@ -60,7 +60,7 @@ async function embedBatch(ai, texts) {
   return embeddingVectors(output, texts.length);
 }
 
-async function syncUserMemories(env, userId) {
+async function syncUserMemories(env, userId, tenantKey) {
   const rowsResult = await env.DB.prepare(
     "SELECT id, content, updated_at FROM memories WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?"
   ).bind(userId, MAX_INDEXED_MEMORIES + 1).all();
@@ -94,7 +94,7 @@ async function syncUserMemories(env, userId) {
     await env.MEMORY_INDEX.upsert(batch.map((row, index) => ({
       id: row.id,
       values: vectors[index],
-      metadata: { user_key: env._memoryTenantKey }
+      metadata: { user_key: tenantKey }
     })));
     for (const row of batch) {
       await env.DB.prepare(
@@ -138,10 +138,7 @@ export async function retrieveRelevantMemories(env, userId, query, options = {})
 
   try {
     const tenantKey = await hashUserId(userId, env.LALA_SESSION_SECRET);
-    // The tenant key is passed as a non-secret runtime value only to the sync helper.
-    const scopedEnv = Object.create(env);
-    scopedEnv._memoryTenantKey = tenantKey;
-    const sync = await syncUserMemories(scopedEnv, userId);
+    const sync = await syncUserMemories(env, userId, tenantKey);
     const [queryVector] = await embedBatch(env.AI, [query]);
     const vectorResult = await env.MEMORY_INDEX.query(queryVector, {
       topK: Math.min(Math.max(Number(options.topK) || DEFAULT_TOP_K, 1), 20),
