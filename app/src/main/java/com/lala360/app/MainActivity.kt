@@ -79,7 +79,16 @@ class MainActivity : ComponentActivity() {
                 mutableIntStateOf(store.getInt(CHAT_CONTEXT_START_INDEX, 0).coerceAtLeast(0))
             }
             var memories by remember {
-                mutableStateOf<List<MemoryItem>>(loadMemories(store))
+                mutableStateOf<List<MemoryItem>>(run {
+                    val initialServer = (store.getString(MEMORY_API_URL, "") ?: "")
+                        .trimEnd('/').ifBlank { (store.getString(GATEWAY_URL, "") ?: "").trimEnd('/') }
+                    val initialToken = authSession?.takeIf { it.serverUrl == initialServer }?.accessToken
+                        ?: (store.getString(MEMORY_API_TOKEN, "") ?: store.getString(CLIENT_TOKEN, "") ?: "")
+                    val initialUserId = authSession?.takeIf { it.serverUrl == initialServer }?.userId.orEmpty()
+                    val initialTombstoneKey = memoryTombstoneKey(initialServer, initialToken, initialUserId)
+                    val deletedIds = loadMemoryTombstones(store, initialTombstoneKey)
+                    loadMemories(store).filterNot { it.id in deletedIds }
+                })
             }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
             var memoryApiUrl by remember { mutableStateOf(store.getString(MEMORY_API_URL, "") ?: "") }
