@@ -443,9 +443,16 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
                 ).padding(18.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Box(Modifier.size(7.dp).background(Color(0xFF20D9E8), CircleShape))
-                        Text("KİŞİSEL YOL ARKADAŞIN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Box(Modifier.size(7.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                            Text("KİŞİSEL YOL ARKADAŞIN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        }
+                        LalaOrb()
                     }
                     Text("Merhaba, ben Lala.", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                     Text("Seni dinlemek, önemli şeyleri hatırlamak ve ihtiyaç duyduğunda yanında olmak için buradayım.",
@@ -453,7 +460,6 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
                     Spacer(Modifier.height(2.dp))
                     Text("Birlikte düşünelim  →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
-                LalaOrb(Modifier.align(Alignment.TopEnd).padding(top = 1.dp))
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
@@ -591,25 +597,38 @@ private fun MemoryScreen(
             }
         }
         if (memories.isEmpty()) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp)) {
-                    Text("Henüz kayıt yok", fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(4.dp))
-                    Text("Önemli kişi, tarih veya bilgileri eklemek için Ekle düğmesini kullan.")
+            Card(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text("Hafızan burada şekillenecek", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Önemli kişi, tarih veya bilgileri eklediğinde Lala bunları sonraki konuşmalarda hatırlamana yardımcı olmak için kullanabilir.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("İlk notunu eklemek için yukarıdaki Ekle düğmesine dokun.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
                 items(memories) { item ->
-                    Card(Modifier.fillMaxWidth()) {
+                    Card(
+                        Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(item.title, fontWeight = FontWeight.SemiBold)
+                                Text(item.title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(Modifier.height(4.dp))
-                                Text(item.detail, style = MaterialTheme.typography.bodyMedium)
+                                Text(item.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = { onDelete(item) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Notu sil")
+                                Icon(Icons.Default.Delete, contentDescription = "Notu sil", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -617,7 +636,7 @@ private fun MemoryScreen(
             }
         }
         Text(
-            "Gizlilik: Notlar telefonda saklanır; AI yanıtı isterken en fazla 20 not güvenli bağlantı üzerinden sunucuya gönderilir. Uygulama verilerini silersen kayıtlar da silinir.",
+            "Gizlilik: Notlar telefonda saklanır. AI yanıtı için en fazla 20 not güvenli bağlantı üzerinden gönderilir.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
