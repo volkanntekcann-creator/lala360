@@ -83,3 +83,12 @@ Son güncelleme: 19 Aralık 2026 — PR #17 merged; D1 planı onaylandı
 - Düzeltme: Aynı kontrollü workflow, GitHub `workflow_dispatch` tetikleyicisinin varsayılan dalda keşfedilebilmesi için `main` tabanlı ayrı bir PR ile eklenecek.
 - Workflow yine yalnızca `staging` ref'i ve `confirm_staging=true` ile çalışır; D1 hedefi `lala360-memory-staging`, Worker hedefi `lala360-staging`. Production kaynaklarına erişim adımı yoktur.
 - Bu değişiklik workflow tanımını varsayılan dala görünür kılar; migration veya Worker dağıtımı kendiliğinden başlatmaz. PR birleştirme ve sonrasında staging rollout ayrı onay kapılarıdır.
+
+
+## 2026-12-21 — Lala360 görsel kimlik ilk uygulama
+
+- Ayrı çalışma dalı: `feat/premium-cosmic-visual-identity`.
+- İlk görsel iyileştirme mevcut Android sohbet ekranına uygulandı: kozmik koyu arka plan, mor/cyan vurgu paleti, markalı üst alan ve Lala karşılama kartı.
+- Sohbet gönderimi, yerel mesaj saklama, hafıza CRUD, ses tanıma/TTS ve Worker bağlantı akışlarının iş mantığı değiştirilmedi.
+- Değişiklik henüz PR/CI/APK doğrulamasından geçmedi; mevcut telefondaki kurulu uygulama ve veriler değiştirilmedi.
+- Sonraki kontrol: PR CI'sinde Android unit testleri, Debug APK build ve imza doğrulaması. Ekran boyutları ve metin taşmaları ayrıca gözden geçirilecek.
