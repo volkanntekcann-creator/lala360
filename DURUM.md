@@ -198,3 +198,13 @@
 - Güncel staging HEAD `a19836df7495bf902ea3a5912781beecae037271` için Android CI run `50593452586` başarılıdır: Cloudflare Worker/staging guard testleri, Android JVM birim testleri, debug APK derlemesi ve APK imza doğrulaması geçti. Aynı commit için Cloudflare staging Worker build check de başarılıdır.
 - Bu incelemede uygulama kodu, D1 şeması, migration, production Worker veya production verisi değiştirilmedi. PR #14 açık bırakıldı; otomatik kapatılmadı veya birleştirilmedi.
 - Gerçek Google hesabıyla Android cihaz oturumu, refresh/revoke ve silinmiş hafızanın sohbet geçmişinden geri çağrılamaması uçtan uca cihaz testi henüz doğrulanmadı. CI başarısı bu cihaz testlerinin yerine geçmez.
+
+
+## 2026-12-21 — Kalıcı hafıza silme koruması (uygulama çalışması)
+
+- Kullanıcı, hesap kapsamlı kalıcı silme kaydı için D1 şema değişikliğini ve uygulama geliştirmesini açıkça onayladı.
+- Tasarım: `memory_deletions` tablosu yalnızca `user_id`, `memory_id` ve `deleted_at` tutar; hafıza metnini saklamaz. Composite primary key hesap izolasyonunu sağlar.
+- Worker değişikliği: silme işaretini yazma ve hafıza içeriğini silme tek D1 batch işleminde yürütülür; tekrar silme idempotent olur; silinmiş kimlikle yeniden oluşturma reddedilir.
+- Sohbet bağlamı değişikliği: istemciden gelen hafıza metinleri güvenilir kaynak kabul edilmez. Worker, istemcinin gönderdiği kimlikleri doğrulanmış JWT kullanıcısına göre D1'den çözer ve yalnızca mevcut/silinmemiş kayıtları modele aktarır.
+- Migration dosyası hazırlandı ancak hiçbir D1 veritabanında çalıştırılmadı. Staging/production Worker deploy edilmedi.
+- CI ve APK doğrulaması bu değişiklik dalında henüz bekleniyor; PR açılmadan önce push tabanlı CI sonucu incelenecek.

@@ -32,3 +32,16 @@ test("migration does not contain destructive data-clearing statements", async ()
   assert.doesNotMatch(sql, /\bDELETE\s+FROM\b/i);
   assert.doesNotMatch(sql, /\bTRUNCATE\b/i);
 });
+
+const deletionMigrationUrl = new URL("../migrations/0004_memory_deletions.sql", import.meta.url);
+
+test("permanent memory deletion migration adds an account-scoped idempotent deletion ledger", async () => {
+  const sql = await readFile(deletionMigrationUrl, "utf8");
+  const normalized = sql.replace(/--.*$/gm, "").replace(/\\s+/g, " ").trim();
+  assert.match(normalized, /CREATE TABLE IF NOT EXISTS memory_deletions/);
+  assert.match(normalized, /user_id TEXT NOT NULL/);
+  assert.match(normalized, /memory_id TEXT NOT NULL/);
+  assert.match(normalized, /deleted_at TEXT NOT NULL/);
+  assert.match(normalized, /PRIMARY KEY \\(user_id, memory_id\\)/);
+  assert.match(normalized, /FOREIGN KEY \\(user_id, memory_id\\) REFERENCES memories \\(user_id, id\\)/);
+});
