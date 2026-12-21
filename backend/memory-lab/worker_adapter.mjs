@@ -81,11 +81,17 @@ export async function runWorkerEval(dataset, options = {}) {
     }
 
     const trace = payload.data.trace;
+    const expectedContextIds = activeMemories.map(memory => memory.id);
     if (!trace || trace.schema_version !== 1 ||
         trace.context_source !== "client_supplied" ||
         !Array.isArray(trace.context_memory_ids) ||
-        trace.context_memory_ids.some(id => typeof id !== "string")) {
-      throw new Error(item.id + ": Worker trace sözleşmesi eksik veya geçersiz.");
+        trace.context_memory_ids.some(id => typeof id !== "string") ||
+        JSON.stringify(trace.context_memory_ids) !== JSON.stringify(expectedContextIds) ||
+        trace.context_memory_count !== activeMemories.length ||
+        !Number.isInteger(trace.history_message_count) ||
+        typeof trace.retrieval_observed !== "boolean" ||
+        typeof trace.action_observed !== "boolean") {
+      throw new Error(item.id + ": Worker trace sözleşmesi eksik, geçersiz veya gönderilen bağlamla tutarsız.");
     }
     traces[item.id] = {
       // Client-supplied context is recorded separately; it is not retrieval evidence.

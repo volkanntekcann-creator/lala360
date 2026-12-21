@@ -216,8 +216,8 @@ test("chat trace is opt-in and reports client-supplied context without claiming 
       ]
     })
   }), apiEnv({
-    AI: { run: async (_model, input) => { received = input.messages; return { response: "Salon C." }; }
-  }));
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Salon C." }; } }
+  } }));
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.data.reply, "Salon C.");
