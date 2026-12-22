@@ -18,15 +18,18 @@ concurrency:
 
 jobs:
   diagnose:
-    if: github.ref == 'refs/heads/staging' && inputs.confirm_read_only == true
+    # Dispatch the workflow from the default branch (main), but inspect only staging resources.
+    if: github.ref == 'refs/heads/main' && inputs.confirm_read_only == true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       CLOUDFLARE_ACCOUNT_ID: "2e9b1d0bbade0956cb60ca90daca1c7c"
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
-      - name: Checkout staging
+      - name: Checkout staging source and configuration
         uses: actions/checkout@v4
+        with:
+          ref: staging
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
