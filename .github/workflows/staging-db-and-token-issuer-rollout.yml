@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   staging-rollout:
-    if: github.ref == 'refs/heads/staging' && inputs.confirm_staging == true
+    if: inputs.confirm_staging == true
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -29,6 +29,8 @@ jobs:
     steps:
       - name: Checkout staging
         uses: actions/checkout@v4
+        with:
+          ref: staging
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
