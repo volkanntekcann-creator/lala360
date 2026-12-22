@@ -200,3 +200,13 @@ Son güncelleme: 21 Aralık 2026 — Maintenance Watchdog kaynak dalı düzeltme
 - Güncel PR doğrulaması: Cloudflare Worker testleri, Android CI, debug APK derlemesi, APK imza doğrulaması ve artifact yükleme başarılı; GitHub Actions Android CI run 51041801258. Maintenance Watchdog run 51041800949 de başarılı.
 - Android unit-test görevi CI'da başarılı olsa da mevcut projedeki NO-SOURCE sınırlaması nedeniyle gerçek Android unit-test kapsamı olarak yorumlanmamalıdır.
 - D1 migrasyonu, staging/production dağıtımı, Android uygulama entegrasyonu ve PR birleştirmesi bu değişikliğin kapsamında değildir.
+
+
+## 2026-12-22 — Auth challenge rate limit ve süreli kayıt temizliği
+
+- /v1/auth/challenge uç noktası için Cloudflare Rate Limiting binding'i eklendi: istemci IP'si başına 60 saniyede en fazla 10 challenge isteği.
+- Rate-limit binding'i eksik veya hatalıysa challenge üretimi fail-closed davranır; D1'e yeni challenge yazılmaz. Limit aşımında HTTP 429 ve Retry-After: 60 döner.
+- Challenge isteği kabul edilmeden önce, mevcut expiry indeksini kullanarak süresi dolmuş kayıtlardan en fazla 100 tanesi silinir. Temizlik başarısız olursa işlem loglanır ve yeni challenge üretimi sürer.
+- D1 migration, tablo/kolon/index değişikliği, token issuer veya Android istemci değişikliği yoktur. Rate-limit namespace'leri staging API ve production API yapılandırmalarında birbirinden ve token issuer namespace'inden ayrıdır.
+- Limit Cloudflare'ın edge/colo kapsamlı rate-limit davranışına dayanır; küresel ve kesin bir hesap kotası değildir. IP paylaşımı (NAT/VPN) meşru kullanıcıları birlikte sınırlayabilir. Staging/production deploy yapılmadı.
+- Bu değişiklik ayrı PR olarak test edilecek; CI ve APK doğrulaması tamamlanmadan PR açılmayacaktır.
