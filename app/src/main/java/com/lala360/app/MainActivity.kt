@@ -190,21 +190,7 @@ private fun requestLalaGateway(
         setRequestProperty("Authorization", "Bearer " + token)
     }
     try {
-        val historyJson = JSONArray()
-        filterHistoryForMemoryPermission(history, memoryTransferEnabled).takeLast(12).forEach { item ->
-            historyJson.put(JSONObject().put("role", if (item.fromUser) "user" else "assistant").put("content", item.text))
-        }
-        val memoriesJson = JSONArray()
-        (if (memoryTransferEnabled) memories else emptyList()).take(20).forEach { item ->
-            memoriesJson.put(JSONObject()
-                .put("title", item.title.take(100))
-                .put("detail", item.detail.take(500)))
-        }
-        val body = JSONObject()
-            .put("message", message)
-            .put("memory_permission", memoryTransferEnabled)
-            .put("history", historyJson)
-            .put("memories", memoriesJson)
+        val body = buildChatRequestBody(message, history, memories, memoryTransferEnabled)
         connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
         val status = connection.responseCode
         val stream = if (status in 200..299) connection.inputStream else connection.errorStream
