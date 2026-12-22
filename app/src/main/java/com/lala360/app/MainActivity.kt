@@ -54,6 +54,7 @@ private const val CHAT = "chat_messages"
 private const val MEMORY = "saved_memories"
 private const val GATEWAY_URL = "gateway_url"
 private const val CLIENT_TOKEN = "client_token"
+private const val MEMORY_TRANSFER_ENABLED = "memory_transfer_enabled"
 
 class MainActivity : ComponentActivity() {
     private var speechOutput: TextToSpeech? = null
@@ -72,7 +73,8 @@ class MainActivity : ComponentActivity() {
                     loadMessages(store).ifEmpty {
                         listOf(ChatMessage(
                             "Merhaba! Ben Lala. Bu ücretsiz geliştirme sürümünde sohbet geçmişini ve senin eklediğin hafıza notlarını bu telefonda saklayabilirim.",
-                            false
+                            false,
+                            MEMORY_SOURCE_NONE
                         ))
                     }
                 )
@@ -82,27 +84,37 @@ class MainActivity : ComponentActivity() {
             }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
             var clientToken by remember { mutableStateOf(store.getString(CLIENT_TOKEN, "") ?: "") }
+            var memoryTransferEnabled by remember { mutableStateOf(store.getBoolean(MEMORY_TRANSFER_ENABLED, false)) }
             var isSending by remember { mutableStateOf(false) }
             LalaApp(
-                messages, memories, gatewayUrl, clientToken, isSending,
+                messages, memories, gatewayUrl, clientToken, memoryTransferEnabled, isSending,
                 onSend = { text, fromVoice ->
-                    val withUserMessage = messages + ChatMessage(text, true)
+                    val withUserMessage = messages + ChatMessage(text, true, MEMORY_SOURCE_NONE)
                     messages = withUserMessage
-                    store.edit().putString(CHAT, encodeMessages(withUserMessage)).apply()
+                    store.edit().putString(CHAT, encodeChatMessages(withUserMessage)).apply()
                     isSending = true
                     lifecycleScope.launch {
                         val reply = try {
                             if (gatewayUrl.isNotBlank() && clientToken.isNotBlank()) {
                                 withContext(Dispatchers.IO) {
-                                    requestLalaGateway(gatewayUrl, clientToken, text, withUserMessage.dropLast(1), memories)
+                                    requestLalaGateway(
+                                        gatewayUrl, clientToken, text, withUserMessage.dropLast(1),
+                                        memories, memoryTransferEnabled
+                                    )
                                 }
-                            } else localReply(text, memories)
+                            } else {
+                                val localMemories = if (memoryTransferEnabled) memories else emptyList()
+                                localReply(text, localMemories)
+                            }
                         } catch (e: Exception) {
-                            "Bağlantı hatası: " + (e.message ?: "Sunucuya ulaşılamadı") + ". Ayarları kontrol et."
+                            LalaReply(
+                                "Bağlantı hatası: " + (e.message ?: "Sunucuya ulaşılamadı") + ". Ayarları kontrol et.",
+                                MEMORY_SOURCE_NONE
+                            )
                         }
-                        val updatedMessages = messages + ChatMessage(reply, false)
+                        val updatedMessages = messages + ChatMessage(reply.text, false, reply.memorySource)
                         messages = updatedMessages
-                        store.edit().putString(CHAT, encodeMessages(updatedMessages)).apply()
+                        store.edit().putString(CHAT, encodeChatMessages(updatedMessages)).apply()
                         isSending = false
                     }
                 },
@@ -114,6 +126,10 @@ class MainActivity : ComponentActivity() {
                     clientToken = token.trim()
                     store.edit().putString(GATEWAY_URL, gatewayUrl)
                         .putString(CLIENT_TOKEN, clientToken).apply()
+                },
+                onMemoryTransferChanged = { enabled ->
+                    memoryTransferEnabled = enabled
+                    store.edit().putBoolean(MEMORY_TRANSFER_ENABLED, enabled).apply()
                 },
                 onAdd = { item ->
                     val updatedMemories = listOf(item) + memories
@@ -133,9 +149,13 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onClear = {
-                    val clearedMessages = listOf(ChatMessage("Sohbet geçmişini temizledik. Buradayım; nasıl yardımcı olayım?", false))
+                    val clearedMessages = listOf(ChatMessage(
+                        "Sohbet geçmişini temizledik. Buradayım; nasıl yardımcı olayım?",
+                        false,
+                        MEMORY_SOURCE_NONE
+                    ))
                     messages = clearedMessages
-                    store.edit().putString(CHAT, encodeMessages(clearedMessages)).apply()
+                    store.edit().putString(CHAT, encodeChatMessages(clearedMessages)).apply()
                 }
             )
         }
@@ -149,10 +169,16 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class ChatMessage(val text: String, val fromUser: Boolean)
 private enum class Tab { Chat, Memory, Settings }
 
-private fun requestLalaGateway(baseUrl: String, token: String, message: String, history: List<ChatMessage>, memories: List<MemoryItem>): String {
+private fun requestLalaGateway(
+    baseUrl: String,
+    token: String,
+    message: String,
+    history: List<ChatMessage>,
+    memories: List<MemoryItem>,
+    memoryTransferEnabled: Boolean
+): LalaReply {
     val connection = (URL(baseUrl.trimEnd('/') + "/chat").openConnection() as HttpURLConnection).apply {
         requestMethod = "POST"
         connectTimeout = 15000
@@ -163,17 +189,18 @@ private fun requestLalaGateway(baseUrl: String, token: String, message: String, 
     }
     try {
         val historyJson = JSONArray()
-        history.takeLast(12).forEach { item ->
+        filterHistoryForMemoryPermission(history, memoryTransferEnabled).takeLast(12).forEach { item ->
             historyJson.put(JSONObject().put("role", if (item.fromUser) "user" else "assistant").put("content", item.text))
         }
         val memoriesJson = JSONArray()
-        memories.take(20).forEach { item ->
+        (if (memoryTransferEnabled) memories else emptyList()).take(20).forEach { item ->
             memoriesJson.put(JSONObject()
                 .put("title", item.title.take(100))
                 .put("detail", item.detail.take(500)))
         }
         val body = JSONObject()
             .put("message", message)
+            .put("memory_permission", memoryTransferEnabled)
             .put("history", historyJson)
             .put("memories", memoriesJson)
         connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
@@ -182,16 +209,17 @@ private fun requestLalaGateway(baseUrl: String, token: String, message: String, 
         val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
         val json = JSONObject(response.ifBlank { "{}" })
         if (status !in 200..299) throw IllegalStateException(json.optString("error").ifBlank { "Sunucu HTTP " + status + " hatası verdi" })
-        return json.optString("reply").takeIf { it.isNotBlank() } ?: throw IllegalStateException("Sunucu boş yanıt döndürdü")
+        val reply = json.optString("reply").takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Sunucu boş yanıt döndürdü")
+        val source = if (!memoryTransferEnabled) MEMORY_SOURCE_NONE
+            else normalizeMemorySource(json.optString("memory_source").takeIf { it.isNotBlank() })
+        return LalaReply(reply, source)
     } finally { connection.disconnect() }
 }
 
 private fun loadMessages(store: android.content.SharedPreferences): List<ChatMessage> = try {
     val a = JSONArray(store.getString(CHAT, "[]") ?: "[]")
-    (0 until a.length()).map { i ->
-        val o = a.getJSONObject(i)
-        ChatMessage(o.optString("text"), o.optBoolean("fromUser"))
-    }
+    (0 until a.length()).map { i -> decodeChatMessage(a.getJSONObject(i)) }
 } catch (_: Exception) { emptyList() }
 
 private fun loadMemories(store: android.content.SharedPreferences): List<MemoryItem> {
@@ -207,13 +235,7 @@ private fun saveMemories(store: android.content.SharedPreferences, items: List<M
     return store.edit().putString(MEMORY, encodeMemories(items)).commit()
 }
 
-private fun encodeMessages(items: List<ChatMessage>): String {
-    val a = JSONArray()
-    items.forEach { a.put(JSONObject().put("text", it.text).put("fromUser", it.fromUser)) }
-    return a.toString()
-}
-
-private fun localReply(input: String, memories: List<MemoryItem>): String {
+private fun localReply(input: String, memories: List<MemoryItem>): LalaReply {
     val q = input.lowercase(Locale("tr", "TR"))
     val matches = memories.filter { item ->
         (item.title + " " + item.detail).lowercase(Locale("tr", "TR"))
@@ -221,7 +243,7 @@ private fun localReply(input: String, memories: List<MemoryItem>): String {
             .filter { it.length >= 4 }
             .any { q.contains(it) }
     }
-    return when {
+    val result = when {
         listOf("merhaba", "selam").any { q.contains(it) } || q == "sa" ->
             "Merhaba! Bugün neyi birlikte çözelim?"
         q.contains("kimsin") || q.contains("nesin") ->
@@ -242,6 +264,9 @@ private fun localReply(input: String, memories: List<MemoryItem>): String {
         else ->
             "Mesajını aldım. Şu anda gerçek yapay zekâ bağlantısı etkin değil; bu nedenle serbest bir cevap üretemiyorum. İstersen Hafızam bölümüne önemli bilgilerini kaydedebilir veya 'Neleri hatırlıyorsun?' diye sorabilirsin."
     }
+    val usedLocalMemory = memories.isNotEmpty() &&
+        (matches.isNotEmpty() || q.contains("hatırl") || q.contains("hafız") || q.contains("neleri bili"))
+    return LalaReply(result, if (usedLocalMemory) MEMORY_SOURCE_LOCAL else MEMORY_SOURCE_NONE)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -251,10 +276,12 @@ private fun LalaApp(
     memories: List<MemoryItem>,
     gatewayUrl: String,
     clientToken: String,
+    memoryTransferEnabled: Boolean,
     isSending: Boolean,
     onSend: (String, Boolean) -> Unit,
     onSpeak: (String) -> Unit,
     onSaveSettings: (String, String) -> Unit,
+    onMemoryTransferChanged: (Boolean) -> Unit,
     onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit,
     onClear: () -> Unit
@@ -359,9 +386,14 @@ private fun LalaApp(
         ) { padding ->
             Surface(Modifier.fillMaxSize().padding(padding)) {
                 when (tab) {
-                    Tab.Chat -> ChatScreen(messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(), isSending, onSpeak)
+                    Tab.Chat -> ChatScreen(
+                        messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(),
+                        memoryTransferEnabled, isSending, onSpeak
+                    )
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
-                    Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, onSaveSettings)
+                    Tab.Settings -> GatewaySettingsScreen(
+                        gatewayUrl, clientToken, memoryTransferEnabled, onSaveSettings, onMemoryTransferChanged
+                    )
                 }
             }
         }
@@ -405,7 +437,15 @@ private fun LalaOrb(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) -> Unit, onClear: () -> Unit, isConnected: Boolean, isSending: Boolean, onSpeak: (String) -> Unit) {
+private fun ChatScreen(
+    messages: List<ChatMessage>,
+    onSend: (String, Boolean) -> Unit,
+    onClear: () -> Unit,
+    isConnected: Boolean,
+    memoryTransferEnabled: Boolean,
+    isSending: Boolean,
+    onSpeak: (String) -> Unit
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var draft by remember { mutableStateOf("") }
     var voiceReplies by remember { mutableStateOf(true) }
@@ -470,8 +510,15 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
             Column(Modifier.padding(12.dp)) {
                 Text(if (isConnected) "Lala360 AI bağlantısı yapılandırıldı" else "Çevrimdışı geliştirme modu", fontWeight = FontWeight.SemiBold)
-                Text(if (isConnected) "Mesajların güvenli bağlantı üzerinden sunucuya iletilir." else "Sohbet ve hafıza bu telefonda saklanır. AI sunucu ayarları yapılınca gerçek yapay zekâ etkinleşir.",
-                    style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (isConnected) {
+                        if (memoryTransferEnabled) "Mesajların ve izin verdiğin hafıza notların güvenli bağlantı üzerinden sunucuya iletilir."
+                        else "Mesajların güvenli bağlantı üzerinden iletilir. Hafıza notların gönderilmez."
+                    } else {
+                        "Sohbet ve hafıza bu telefonda saklanır. Hafıza aktarımı varsayılan olarak kapalıdır."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -501,7 +548,21 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
                             containerColor = if (message.fromUser) MaterialTheme.colorScheme.primaryContainer
                             else MaterialTheme.colorScheme.surfaceVariant
                         )
-                    ) { Text(message.text, Modifier.padding(13.dp)) }
+                    ) {
+                        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(message.text)
+                            if (!message.fromUser &&
+                                (message.memorySource == MEMORY_SOURCE_LOCAL || message.memorySource == MEMORY_SOURCE_MODEL)
+                            ) {
+                                Text(
+                                    "Hafıza notlarıyla yanıtlandı",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -647,7 +708,7 @@ private fun MemoryScreen(
             }
         }
         Text(
-            "Gizlilik: Notlar telefonda saklanır. AI yanıtı için en fazla 20 not güvenli bağlantı üzerinden gönderilir.",
+            "Gizlilik: Notlar telefonda saklanır. Lala'nın notları yanıtlarda kullanması için Ayarlar bölümünden açıkça izin vermen gerekir. İzin kapalıyken notlar sunucuya gönderilmez.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -655,7 +716,13 @@ private fun MemoryScreen(
 }
 
 @Composable
-private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSave: (String, String) -> Unit) {
+private fun GatewaySettingsScreen(
+    currentUrl: String,
+    currentToken: String,
+    memoryTransferEnabled: Boolean,
+    onSave: (String, String) -> Unit,
+    onMemoryTransferChanged: (Boolean) -> Unit
+) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
     var saved by remember { mutableStateOf(false) }
@@ -669,6 +736,28 @@ private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSa
                 Text("LALA360", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("Her şey senin kontrolünde.", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                 Text("Bağlantı ve gizlilik ayarlarını buradan yönetebilirsin.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Text("Hafıza gizliliği", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Hafıza notlarının AI yanıtlarında kullanılması", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (memoryTransferEnabled) "Açık: Notlar, yanıt üretimi için sunucuya gönderilebilir."
+                            else "Kapalı: Lala kayıtlı notlarını AI yanıtları için otomatik kullanmaz.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = memoryTransferEnabled, onCheckedChange = onMemoryTransferChanged)
+                }
+                Text(
+                    "Bu izin yalnızca açıkça etkinleştirdiğinde verilir. Kapatmak, daha önce sunucuya gönderilmiş verileri geri çekmez.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
         Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
