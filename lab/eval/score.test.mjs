@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scoreRun } from "./score.mjs";
+import { scoreRun, scoreMemoryOnlyRun } from "./score.mjs";
 
 const dataset = {
   version: 1,
@@ -88,7 +88,6 @@ test("missing or extra traces are rejected", () => {
 });
 
 
-import { scoreMemoryOnlyRun } from "./score.mjs";
 
 function memoryOnlyTraces() {
   const traces = perfectTraces();
