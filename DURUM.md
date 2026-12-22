@@ -180,3 +180,13 @@ Son güncelleme: 21 Aralık 2026 — Maintenance Watchdog kaynak dalı düzeltme
 - Son doğrulama (21.12.2026): PR #72 kontrol çalışması #75 (run ID `50881423966`) ve Android CI #606 (run ID `50881423977`) başarılı tamamlandı. APK derlendi, imzası doğrulandı ve `lala360-watchdog-debug-apk` artifact'i (15,900,050 byte) yüklendi; artifact 28.12.2026 tarihine kadar saklanıyor.
 - Android `testDebugUnitTest` görevi başarılı durum koduyla tamamlandı ancak `NO-SOURCE` raporladı; bu nedenle gerçek Android unit testleri çalıştırılmış sayılmaz. Gerçek cihaz testi de yapılmadı.
 - PR #72 açık ve merge edilmedi. Değişiklikler yalnızca `.github/workflows/maintenance-watchdog.yml` ile `DURUM.md` dosyalarını kapsıyor. Merge öncesi kullanıcı onayı gereklidir.
+## 2026-12-22 — Boş vektör aramasında doğrulanmış hafıza geri dönüşü
+
+- Kalıcı hafıza API'sinin /v1/chat akışında, Vectorize sorgusu başarılı fakat boş sonuç döndürdüğünde Android istemcisinden gelen D1 ile doğrulanmış hafıza kimliklerinin gereksiz yere elendiği tespit edildi.
+- Düzeltme: vektör araması en az bir D1-doğrulanmış sonuç döndürürse sunucu sonuçları kullanılır; başarılı arama boşsa veya hata verirse, mevcut JWT kullanıcısına ait ve D1 üzerinden doğrulanmış istemci hafızaları korunur.
+- İzleme alanı context_source, fiilen kullanılan bağlamı server_verified olarak raporlar; retrieval durumu ayrıca korunur.
+- Regresyon testi, daha önce indekslenmiş hafızanın Vectorize boş sonuç döndürdüğü durumda da modele aktarıldığını doğrular.
+- Değişiklik dalı: feature/verified-memory-empty-retrieval-fallback.
+- İlk doğrulama commit'i c73d3f285803a1007d21c301069bdf0f45a7a71f: Cloudflare Worker testleri, Android unit-test görevi, debug APK derlemesi, APK imza doğrulaması ve artifact yükleme başarılı; GitHub Actions run 51041047192.
+- Android unit-test görevi CI'da başarılı olsa da mevcut projedeki NO-SOURCE sınırlaması nedeniyle gerçek Android unit-test kapsamı olarak yorumlanmamalıdır.
+- D1 migrasyonu, staging/production dağıtımı, Android uygulama entegrasyonu ve PR birleştirmesi bu değişikliğin kapsamında değildir.
