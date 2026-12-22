@@ -45,6 +45,24 @@ function fail(code, message, status, requestId) {
   });
 }
 
+function isTraceAllowed(env, userId) {
+  if (env?.LALA_ENVIRONMENT !== "staging" ||
+      typeof env.LALA_TRACE_ALLOWED_SUBJECTS !== "string" ||
+      !env.LALA_TRACE_ALLOWED_SUBJECTS.trim()) {
+    return false;
+  }
+  try {
+    const subjects = JSON.parse(env.LALA_TRACE_ALLOWED_SUBJECTS);
+    return Array.isArray(subjects) &&
+      subjects.length > 0 &&
+      subjects.every(subject => typeof subject === "string" && subject.trim() === subject && subject.length > 0) &&
+      new Set(subjects).size === subjects.length &&
+      subjects.includes(userId);
+  } catch {
+    return false;
+  }
+}
+
 function decodeBase64Url(value) {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
@@ -293,7 +311,7 @@ async function handleChat(request, env, userId, requestId) {
       : typeof result?.output_text === "string" ? result.output_text.trim() : "";
     if (!reply) return fail("AI_EMPTY_RESPONSE", "Yapay zekâ boş yanıt döndürdü.", 502, requestId);
     const data = { reply };
-    if (body.include_trace === true) {
+    if (body.include_trace === true && isTraceAllowed(env, userId)) {
       data.trace = {
         schema_version: 2,
         context_source: contextSource,

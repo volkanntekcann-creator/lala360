@@ -12,6 +12,7 @@ database_id = "26305032-dcaf-45d0-9039-fab9081d4d72"
 migrations_dir = "migrations"
 
 [vars]
+LALA_ENVIRONMENT = "staging"
 AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
 LALA_SESSION_ISSUER = "lala360"
 LALA_SESSION_AUDIENCE = "lala360-api"
