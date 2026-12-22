@@ -14,7 +14,8 @@ const env = {
   GOOGLE_WEB_CLIENT_ID: clientId,
   LALA_SESSION_SECRET: sessionSecret,
   LALA_SESSION_ISSUER: "lala360",
-  LALA_SESSION_AUDIENCE: "lala360-api"
+  LALA_SESSION_AUDIENCE: "lala360-api",
+  AUTH_CHALLENGE_LIMITER: { async limit() { return { success: true }; } }
 };
 
 const { privateKey, publicKey } = await crypto.subtle.generateKey(
@@ -66,6 +67,14 @@ class FakeD1 {
     return {
       bind(...values) { args = values; return this; },
       async run() {
+        if (sql.startsWith("DELETE FROM auth_login_challenges")) {
+          const [now] = args;
+          let changes = 0;
+          for (const [id, row] of db.challenges) {
+            if (row.expires_at <= now) { db.challenges.delete(id); changes += 1; }
+          }
+          return { meta: { changes } };
+        }
         if (sql.startsWith("INSERT INTO auth_login_challenges")) {
           const [id, nonce, created, expires] = args;
           db.challenges.set(id, { challenge_id: id, nonce, created_at: created, expires_at: expires, consumed_at: null });
