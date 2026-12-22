@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_staging:
-        description: "I approve applying only the two reviewed staging migrations and deploying only the staging token issuer."
+        description: "I approve the two reviewed staging migrations, staging token issuer rollout, and staging API session-secret rotation."
         required: true
         type: boolean
         default: false
