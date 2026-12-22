@@ -263,10 +263,13 @@ async function handleChat(request, env, userId, requestId) {
   const retrieval = env.MEMORY_INDEX
     ? await retrieveRelevantMemories(env, userId, message, { topK: 8 })
     : null;
-  // Vector retrieval may replace the Android-selected IDs only after the
-  // retrieval module has revalidated every result against this JWT subject.
-  memories = retrieval?.status === "ok" ? retrieval.memories : verifiedMemories;
-  const contextSource = retrieval?.status === "ok"
+  // Replace Android-selected IDs only when retrieval returns at least one
+  // D1-verified match. An empty successful vector query is not proof that the
+  // user's already verified memory context should be discarded.
+  const retrievedMemories = Array.isArray(retrieval?.memories) ? retrieval.memories : [];
+  const hasRetrievedMemories = retrieval?.status === "ok" && retrievedMemories.length > 0;
+  memories = hasRetrievedMemories ? retrievedMemories : verifiedMemories;
+  const contextSource = hasRetrievedMemories
     ? "server_retrieval"
     : verifiedMemories.length ? "server_verified" : "none";
 
