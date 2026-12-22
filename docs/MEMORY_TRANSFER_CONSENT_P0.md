@@ -40,5 +40,5 @@ Worker rollback must not restore a build that silently accepts notes without exp
 
 - Worker tests use fake AI bindings with fixed synthetic replies; no live model calls are required.
 - Tests cover missing/invalid, `false`, and `true` permission for both `/chat` and `/v1/chat`.
-- Android unit tests cover legacy decoding, provenance normalization, single-field persistence, and history filtering.
+- Android unit tests cover legacy decoding, provenance normalization, single-field persistence, history filtering, and the exact outgoing request after permission is switched OFF following a synthetic memory-derived answer.
 - All people and memory examples in this change are fictional and synthetic.
