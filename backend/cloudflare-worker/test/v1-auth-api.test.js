@@ -249,3 +249,19 @@ test("auth routes reject malformed request bodies", async () => {
 });
 
 test.after(() => { globalThis.fetch = originalFetch; });
+
+
+test("Google auth responses and preflight include CORS headers", async () => {
+  const db = new FakeD1();
+  const response = await post(db, "/v1/auth/challenge", {});
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.match(response.headers.get("Access-Control-Allow-Headers") || "", /Authorization/);
+
+  const preflight = await worker.fetch(new Request("https://lala360.test/v1/auth/google", {
+    method: "OPTIONS",
+    headers: { Origin: "https://client.example", "Access-Control-Request-Method": "POST" }
+  }), { ...env, DB: db });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), "*");
+});
