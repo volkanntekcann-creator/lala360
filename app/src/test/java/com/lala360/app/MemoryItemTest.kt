@@ -17,6 +17,7 @@ class MemoryItemTest {
         val decoded = decodeMemories(legacy)
 
         assertTrue(decoded.requiresRewrite)
+        assertTrue(decoded.isValid)
         assertEquals(2, decoded.items.size)
         assertNotEquals(decoded.items[0].id, decoded.items[1].id)
 
@@ -32,6 +33,7 @@ class MemoryItemTest {
         val decoded = decodeMemories(stored)
 
         assertFalse(decoded.requiresRewrite)
+        assertTrue(decoded.isValid)
         assertEquals("memory-123", decoded.items.single().id)
     }
 
@@ -41,5 +43,6 @@ class MemoryItemTest {
 
         assertTrue(decoded.items.isEmpty())
         assertFalse(decoded.requiresRewrite)
+        assertFalse(decoded.isValid)
     }
 }
