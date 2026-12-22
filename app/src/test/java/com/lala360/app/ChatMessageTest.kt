@@ -61,4 +61,28 @@ class ChatMessageTest {
     fun invalidAssistantProvenanceFailsClosedAsUnknown() {
         assertEquals(MEMORY_SOURCE_UNKNOWN, normalizeMemorySource("unrecognized"))
     }
+
+
+    @Test
+    fun disablingPermissionRemovesMemoryAnswerFromNextOutgoingRequest() {
+        val history = listOf(
+            ChatMessage("Ece'nin favori rengi ne?", true, MEMORY_SOURCE_NONE),
+            ChatMessage("Ece'nin sevdiği renk mor.", false, MEMORY_SOURCE_MODEL),
+            ChatMessage("Başka konuda da yardımcı olayım mı?", false, MEMORY_SOURCE_NONE)
+        )
+        val body = buildChatRequestBody(
+            message = "Devam edelim.",
+            history = history,
+            memories = listOf(MemoryItem("Kurgusal tercih", "Ece'nin sevdiği renk mor.", "synthetic-ece")),
+            memoryTransferEnabled = false
+        )
+
+        assertFalse(body.toString().contains("Ece'nin sevdiği renk mor."))
+        assertEquals(0, body.getJSONArray("memories").length())
+        assertEquals(false, body.getBoolean("memory_permission"))
+        val outgoingHistory = body.getJSONArray("history")
+        assertEquals(2, outgoingHistory.length())
+        assertEquals("Ece'nin favori rengi ne?", outgoingHistory.getJSONObject(0).getString("content"))
+        assertEquals("Başka konuda da yardımcı olayım mı?", outgoingHistory.getJSONObject(1).getString("content"))
+    }
 }
