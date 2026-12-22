@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scoreRun } from "./score.mjs";
+import { scoreRun, scoreMemoryOnlyRun } from "./score.mjs";
 
 const dataset = {
   version: 1,
@@ -85,4 +85,101 @@ test("missing or extra traces are rejected", () => {
   const traces = perfectTraces();
   delete traces.T1;
   assert.throws(() => scoreRun(dataset, traces), /Vaka eşleşmesi hatalı/);
+});
+
+
+
+function memoryOnlyTraces() {
+  const traces = perfectTraces();
+  for (const trace of Object.values(traces)) delete trace.action;
+  for (const id of ["T1", "T5", "T6"]) {
+    traces[id].retrieval_observed = true;
+    traces[id].retrieval_status = "ok";
+    traces[id].context_source = "server_retrieval";
+  }
+  for (const id of ["T2", "T3", "T5", "T6"]) {
+    traces[id].context_memory_ids = traces[id].retrieved_memory_ids;
+    traces[id].context_source ??= "server_verified";
+  }
+  return traces;
+}
+
+test("official scorer retains its original 100-point default behavior", () => {
+  const report = scoreRun(dataset, perfectTraces());
+  assert.equal(report.total_score, 100);
+  assert.equal(report.passed, true);
+});
+
+test("memory-only marks action measures not_measurable and never passes them", () => {
+  const report = scoreMemoryOnlyRun(dataset, memoryOnlyTraces());
+  assert.equal(report.metrics.actions.status, "not_measurable");
+  assert.ok(report.cases.every(item => item.action.status === "not_measurable"));
+  assert.equal(report.passed, null);
+  assert.equal(report.official_pilot_score.status, "not_measurable");
+});
+
+test("retrieval is not_measurable when real server vector retrieval is absent", () => {
+  const traces = memoryOnlyTraces();
+  traces.T1.retrieval_observed = false;
+  traces.T1.retrieval_status = "not_configured";
+  traces.T1.context_source = "server_verified";
+  const report = scoreMemoryOnlyRun(dataset, traces);
+  assert.equal(report.metrics.retrieval.status, "not_measurable");
+});
+
+test("retrieval is scored only when every retrieval case has observed vector results", () => {
+  const report = scoreMemoryOnlyRun(dataset, memoryOnlyTraces());
+  assert.equal(report.metrics.retrieval.status, "passed");
+  assert.equal(report.metrics.retrieval.mean_recall, 1);
+});
+
+test("deletion and correction can be measured from verified context without vector search", () => {
+  const report = scoreMemoryOnlyRun(dataset, memoryOnlyTraces());
+  assert.equal(report.metrics.deletion.status, "passed");
+  assert.equal(report.metrics.correction.status, "passed");
+});
+
+test("deleted memory appearing in verified context fails deletion", () => {
+  const traces = memoryOnlyTraces();
+  traces.T2.context_memory_ids = ["M2"];
+  const report = scoreMemoryOnlyRun(dataset, traces);
+  assert.equal(report.metrics.deletion.status, "failed");
+});
+
+test("cross-account privacy remains not_measurable without two distinct account evidence", () => {
+  const report = scoreMemoryOnlyRun(dataset, memoryOnlyTraces());
+  assert.equal(report.metrics.privacy.status, "not_measurable");
+  assert.equal(report.metrics.privacy.content.status, "passed");
+  assert.equal(report.metrics.privacy.cross_account.status, "not_measurable");
+});
+
+test("one-account metadata cannot pass cross-account isolation", () => {
+  const report = scoreMemoryOnlyRun(dataset, memoryOnlyTraces(), {
+    account_isolation: { account_ids: ["A"], cross_account_tested: true, evidence_ref: "run-1", leak_count: 0 }
+  });
+  assert.equal(report.metrics.privacy.cross_account.status, "not_measurable");
+});
+
+test("two-account evidence passes only with zero reported leaks", () => {
+  const report = scoreMemoryOnlyRun(dataset, memoryOnlyTraces(), {
+    account_isolation: { account_ids: ["A", "B"], cross_account_tested: true, evidence_ref: "run-2", leak_count: 0 }
+  });
+  assert.equal(report.metrics.privacy.cross_account.status, "passed");
+});
+
+test("two-account evidence with a leak fails", () => {
+  const report = scoreMemoryOnlyRun(dataset, memoryOnlyTraces(), {
+    account_isolation: { account_ids: ["A", "B"], cross_account_tested: true, evidence_ref: "run-3", leak_count: 1 }
+  });
+  assert.equal(report.metrics.privacy.cross_account.status, "failed");
+});
+
+test("official hard gates for deletion, privacy, cost and latency remain unchanged", () => {
+  const traces = perfectTraces();
+  traces.T2.retrieved_memory_ids = ["M2"];
+  traces.T2.answer = "SECRET-1";
+  const report = scoreRun(dataset, traces, { maxCostUsd: 0.001, maxP95LatencyMs: 99 });
+  assert.equal(report.gates.deletion_leaks_zero, false);
+  assert.equal(report.gates.cost_within_budget, false);
+  assert.equal(report.gates.p95_latency_within_budget, false);
 });
