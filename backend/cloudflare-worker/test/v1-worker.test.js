@@ -315,6 +315,7 @@ test("chat preserves verified client memory when a successful vector query retur
   }), apiEnv({
     DB,
     AI: { run: async (_model, input) => {
+      if (input.text) return { data: [new Array(1024).fill(0.01)] };
       received = input.messages;
       return { response: "Salon C." };
     } },
