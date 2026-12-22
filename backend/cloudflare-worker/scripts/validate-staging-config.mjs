@@ -79,5 +79,5 @@ if (deployMode) {
 }
 
 console.log(deployMode
-  ? "Staging deployment configuration validated (API + token issuer)."
+  ? "Staging API Worker deployment configuration validated."
   : "Staging configuration structure validated. D1 placeholder is permitted only for static CI checks.");
