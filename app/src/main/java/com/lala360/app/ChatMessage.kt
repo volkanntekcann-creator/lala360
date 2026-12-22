@@ -49,3 +49,29 @@ internal fun filterHistoryForMemoryPermission(
 ): List<ChatMessage> = if (memoryTransferEnabled) history else history.filter { message ->
     message.fromUser || message.memorySource == MEMORY_SOURCE_NONE
 }
+
+
+internal fun buildChatRequestBody(
+    message: String,
+    history: List<ChatMessage>,
+    memories: List<MemoryItem>,
+    memoryTransferEnabled: Boolean
+): JSONObject {
+    val historyJson = JSONArray()
+    filterHistoryForMemoryPermission(history, memoryTransferEnabled).takeLast(12).forEach { item ->
+        historyJson.put(JSONObject()
+            .put("role", if (item.fromUser) "user" else "assistant")
+            .put("content", item.text))
+    }
+    val memoriesJson = JSONArray()
+    (if (memoryTransferEnabled) memories else emptyList()).take(20).forEach { item ->
+        memoriesJson.put(JSONObject()
+            .put("title", item.title.take(100))
+            .put("detail", item.detail.take(500)))
+    }
+    return JSONObject()
+        .put("message", message)
+        .put("memory_permission", memoryTransferEnabled)
+        .put("history", historyJson)
+        .put("memories", memoriesJson)
+}
