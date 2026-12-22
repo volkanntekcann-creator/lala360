@@ -236,7 +236,10 @@ async function handleChat(request, env, userId, requestId) {
   if (!message) return fail("MESSAGE_REQUIRED", "message alanı boş olmayan bir metin olmalıdır.", 400, requestId);
   if (message.length > 8000) return fail("MESSAGE_TOO_LONG", "Mesaj en fazla 8000 karakter olabilir.", 413, requestId);
 
-  const rawMemoryIds = body.memory_ids === undefined ? [] : body.memory_ids;
+  const hasValidMemoryPermission = typeof body.memory_permission === "boolean";
+  const memoryAllowed = hasValidMemoryPermission && body.memory_permission === true;
+  const historyAllowed = hasValidMemoryPermission;
+  const rawMemoryIds = memoryAllowed && body.memory_ids !== undefined ? body.memory_ids : [];
   if (!Array.isArray(rawMemoryIds) || rawMemoryIds.length > 20 ||
       rawMemoryIds.some(id => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id))) {
     return fail("INVALID_MEMORY_IDS", "memory_ids en fazla 20 geçerli hafıza kimliği içermelidir.", 400, requestId);
@@ -260,7 +263,7 @@ async function handleChat(request, env, userId, requestId) {
     }).filter(item => item.title && item.detail);
   }
   const verifiedMemories = memories;
-  const retrieval = env.MEMORY_INDEX
+  const retrieval = memoryAllowed && env.MEMORY_INDEX
     ? await retrieveRelevantMemories(env, userId, message, { topK: 8 })
     : null;
   // Replace Android-selected IDs only when retrieval returns at least one
@@ -273,7 +276,7 @@ async function handleChat(request, env, userId, requestId) {
     ? "server_retrieval"
     : verifiedMemories.length ? "server_verified" : "none";
 
-  const history = Array.isArray(body.history) ? body.history : [];
+  const history = historyAllowed && Array.isArray(body.history) ? body.history : [];
   const historyMessages = history.filter(item =>
     item && (item.role === "user" || item.role === "assistant") &&
     typeof item.content === "string"
@@ -295,7 +298,7 @@ async function handleChat(request, env, userId, requestId) {
       ? result.response.trim()
       : typeof result?.output_text === "string" ? result.output_text.trim() : "";
     if (!reply) return fail("AI_EMPTY_RESPONSE", "Yapay zekâ boş yanıt döndürdü.", 502, requestId);
-    const data = { reply };
+    const data = { reply, memory_source: memories.length ? "model" : "none" };
     if (body.include_trace === true) {
       data.trace = {
         schema_version: 2,
