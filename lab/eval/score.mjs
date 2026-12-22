@@ -248,7 +248,7 @@ async function main() {
   };
   const tracesPath = get("--traces", null);
   if (!tracesPath) {
-    console.error("Kullanım: node lab/eval/score.mjs --traces <trace.json> [--max-cost-usd 0.25] [--max-p95-ms 5000] [--min-score 85]");
+    console.error("Kullanım: node lab/eval/score.mjs --traces <trace.json> [--mode official|memory-only] [--metadata <metadata.json>] [--max-cost-usd 0.25] [--max-p95-ms 5000] [--min-score 85]");
     process.exit(2);
   }
   const dataset = JSON.parse(await readFile(new URL("./cases.json", import.meta.url), "utf8"));
