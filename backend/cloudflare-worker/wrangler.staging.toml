@@ -20,3 +20,11 @@ GOOGLE_WEB_CLIENT_ID = "148096020239-o7b4atfb4oeeiadqehdeslcgra5nbv43.apps.googl
 [[vectorize]]
 binding = "MEMORY_INDEX"
 index_name = "lala360-memory-staging"
+
+[[ratelimits]]
+name = "AUTH_CHALLENGE_LIMITER"
+namespace_id = "360012027"
+
+[ratelimits.simple]
+limit = 10
+period = 60
