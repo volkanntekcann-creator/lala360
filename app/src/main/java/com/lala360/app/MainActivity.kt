@@ -261,35 +261,7 @@ private fun LalaApp(
 ) {
     var tab by remember { mutableStateOf(Tab.Chat) }
     val darkTheme = isSystemInDarkTheme()
-    val lalaDarkColors = darkColorScheme(
-        primary = Color(0xFF65E5EF),
-        onPrimary = Color(0xFF00363D),
-        secondary = Color(0xFFB9A4FF),
-        onSecondary = Color(0xFF24134F),
-        tertiary = Color(0xFF8DECF3),
-        background = Color(0xFF0B0916),
-        surface = Color(0xFF141126),
-        surfaceVariant = Color(0xFF211C38),
-        secondaryContainer = Color(0xFF30264F),
-        onSurface = Color(0xFFF4F0FF),
-        onSurfaceVariant = Color(0xFFC4BCD9),
-        outline = Color(0xFF655B80)
-    )
-    val lalaLightColors = lightColorScheme(
-        primary = Color(0xFF006874),
-        onPrimary = Color.White,
-        secondary = Color(0xFF6250A4),
-        onSecondary = Color.White,
-        tertiary = Color(0xFF006A73),
-        background = Color(0xFFF8F6FC),
-        surface = Color(0xFFFFFBFF),
-        surfaceVariant = Color(0xFFECE7F3),
-        secondaryContainer = Color(0xFFE9DFFF),
-        onSurface = Color(0xFF1C1B22),
-        onSurfaceVariant = Color(0xFF494653),
-        outline = Color(0xFF797583)
-    )
-    val appColors = if (darkTheme) lalaDarkColors else lalaLightColors
+    val appColors = LalaDesignTokens.colorScheme(darkTheme)
     MaterialTheme(colorScheme = appColors) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -303,12 +275,12 @@ private fun LalaApp(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                             Box(
                                 Modifier.size(38.dp).background(
-                                    Brush.linearGradient(listOf(Color(0xFF20D9E8), Color(0xFF8B5CF6))),
+                                    Brush.linearGradient(listOf(LalaDesignTokens.brandCyan, LalaDesignTokens.brandViolet)),
                                     CircleShape
                                 ),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("L", color = Color(0xFF090817), fontWeight = FontWeight.Black)
+                                Text("L", color = LalaDesignTokens.brandInk, fontWeight = FontWeight.Black)
                             }
                             Column {
                                 Text("Lala360", fontWeight = FontWeight.Bold)
@@ -377,27 +349,27 @@ private fun LalaOrb(modifier: Modifier = Modifier) {
         Box(
             Modifier.fillMaxSize().background(
                 Brush.radialGradient(
-                    colors = listOf(Color(0x8065E5EF), Color(0x408B5CF6), Color.Transparent)
+                    colors = listOf(LalaDesignTokens.orbGlowCyan, LalaDesignTokens.orbGlowViolet, Color.Transparent)
                 ),
                 CircleShape
             )
         )
         Box(
             Modifier.size(43.dp).background(
-                Brush.linearGradient(listOf(Color(0xFF20D9E8), Color(0xFF8B5CF6), Color(0xFF4C3C91))),
+                Brush.linearGradient(listOf(LalaDesignTokens.brandCyan, LalaDesignTokens.brandViolet, LalaDesignTokens.brandDeepViolet)),
                 CircleShape
             ),
             contentAlignment = Alignment.Center
         ) {
             Box(
                 Modifier.size(31.dp).background(
-                    Brush.linearGradient(listOf(Color(0xFF211A40), Color(0xFF102B39))),
+                    Brush.linearGradient(listOf(LalaDesignTokens.orbInnerViolet, LalaDesignTokens.orbInnerTeal)),
                     CircleShape
                 ),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
-                    Modifier.size(10.dp).background(Color(0xFFE9FCFF), CircleShape)
+                    Modifier.size(10.dp).background(LalaDesignTokens.orbCore, CircleShape)
                 )
             }
         }
