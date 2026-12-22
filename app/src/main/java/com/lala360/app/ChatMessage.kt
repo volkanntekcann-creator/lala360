@@ -19,7 +19,7 @@ internal data class LalaReply(val text: String, val memorySource: String)
 internal fun normalizeMemorySource(value: String?, fromUser: Boolean = false): String {
     if (fromUser) return MEMORY_SOURCE_NONE
     return when (value) {
-        MEMORY_SOURCE_NONE, MEMORY_SOURCE_LOCAL, MEMORY_SOURCE_MODEL, MEMORY_SOURCE_UNKNOWN -> value
+        MEMORY_SOURCE_NONE, MEMORY_SOURCE_LOCAL, MEMORY_SOURCE_MODEL, MEMORY_SOURCE_UNKNOWN -> value.orEmpty()
         else -> MEMORY_SOURCE_UNKNOWN
     }
 }
