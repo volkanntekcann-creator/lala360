@@ -407,7 +407,7 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
         }
     }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = LalaLayoutTokens.space16, vertical = LalaLayoutTokens.space12), verticalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space11)) {
-        Card(
+        LalaSurfaceCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(LalaLayoutTokens.shape26),
             colors = CardDefaults.cardColors(containerColor = Color.Transparent)
@@ -439,7 +439,7 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
                 }
             }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        LalaSurfaceCard(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
             Column(Modifier.padding(LalaLayoutTokens.space12)) {
                 Text(if (isConnected) "Lala360 AI bağlantısı yapılandırıldı" else "Çevrimdışı geliştirme modu", fontWeight = FontWeight.SemiBold)
                 Text(if (isConnected) "Mesajların güvenli bağlantı üzerinden sunucuya iletilir." else "Sohbet ve hafıza bu telefonda saklanır. AI sunucu ayarları yapılınca gerçek yapay zekâ etkinleşir.",
@@ -466,7 +466,7 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
             items(messages) { message ->
                 Row(Modifier.fillMaxWidth(),
                     horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
-                    Card(
+                    LalaSurfaceCard(
                         Modifier.fillMaxWidth(0.88f),
                         shape = RoundedCornerShape(LalaLayoutTokens.shape18),
                         colors = CardDefaults.cardColors(
@@ -557,7 +557,7 @@ private fun MemoryScreen(
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(LalaLayoutTokens.space16), verticalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space12)) {
-        Card(
+        LalaSurfaceCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(LalaLayoutTokens.shape24),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
@@ -580,7 +580,7 @@ private fun MemoryScreen(
             }
         }
         if (memories.isEmpty()) {
-            Card(
+            LalaSurfaceCard(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
@@ -600,7 +600,7 @@ private fun MemoryScreen(
                 verticalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space9)
             ) {
                 items(memories, key = { it.id }) { item ->
-                    Card(
+                    LalaSurfaceCard(
                         Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     ) {
@@ -632,7 +632,7 @@ private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSa
     var token by remember(currentToken) { mutableStateOf(currentToken) }
     var saved by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(LalaLayoutTokens.space18), verticalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space12)) {
-        Card(
+        LalaSurfaceCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(LalaLayoutTokens.shape24),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
