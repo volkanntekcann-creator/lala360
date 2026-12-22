@@ -1,3 +1,5 @@
+import v1Worker from "./v1.js";
+
 const json = (value, status = 200, extraHeaders = {}) =>
   new Response(JSON.stringify(value), {
     status,
@@ -54,11 +56,14 @@ Temel amacın kullanıcının hayatını kolaylaştırmak: dikkatle dinle, doğr
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/v1/")) {
+      return v1Worker.fetch(request, env);
+    }
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders });
     }
 
-    const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ ok: true, service: "lala360-ai-gateway" });
     }
