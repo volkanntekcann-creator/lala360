@@ -12,7 +12,8 @@ internal data class MemoryItem(
 
 internal data class MemoryDecodeResult(
     val items: List<MemoryItem>,
-    val requiresRewrite: Boolean
+    val requiresRewrite: Boolean,
+    val isValid: Boolean
 )
 
 /**
@@ -37,9 +38,9 @@ internal fun decodeMemories(serialized: String?): MemoryDecodeResult {
                 id = id
             )
         }
-        MemoryDecodeResult(items, requiresRewrite)
+        MemoryDecodeResult(items, requiresRewrite, true)
     } catch (_: Exception) {
-        MemoryDecodeResult(emptyList(), false)
+        MemoryDecodeResult(emptyList(), false, false)
     }
 }
 
