@@ -103,8 +103,11 @@ export default {
     if (!message) return json({ error: "Message is required" }, 400);
     if (message.length > 8000) return json({ error: "Message too long" }, 413);
 
-    const history = Array.isArray(body.history) ? body.history : [];
-    const memories = Array.isArray(body.memories)
+    const hasValidMemoryPermission = typeof body.memory_permission === "boolean";
+    const memoryAllowed = hasValidMemoryPermission && body.memory_permission === true;
+    const historyAllowed = hasValidMemoryPermission;
+    const history = historyAllowed && Array.isArray(body.history) ? body.history : [];
+    const memories = memoryAllowed && Array.isArray(body.memories)
       ? body.memories.filter(item =>
           item && typeof item.title === "string" && typeof item.detail === "string"
         ).slice(0, 20).map(item => ({
@@ -137,7 +140,7 @@ export default {
           ? result.output_text.trim()
           : "";
       if (!reply) return json({ error: "AI returned an empty response" }, 502);
-      return json({ reply });
+      return json({ reply, memory_source: memories.length ? "model" : "none" });
     } catch (error) {
       console.error("Lala360 AI provider request failed:", String(error?.message || "Unknown provider error").slice(0, 300));
       return json({ error: "AI provider request failed" }, 502);
