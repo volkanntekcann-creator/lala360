@@ -59,7 +59,7 @@ jobs:
           node-version: "22"
 
       - name: Test Cloudflare Worker
-        run: node --test backend/cloudflare-worker/test/worker.test.js
+        run: node --test backend/cloudflare-worker/test/*.test.js
 
       - name: Run Android unit tests
         run: gradle --no-daemon testDebugUnitTest
