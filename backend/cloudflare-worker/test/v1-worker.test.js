@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import worker from "../src/v1.js";
 
 const secret = "test-session-secret-that-is-at-least-32-bytes";
@@ -49,14 +49,20 @@ function assertErrorContract(response, expectedCode) {
 function fakeD1() {
   const rows = [];
   const deletions = [];
+  const vectorSync = [];
   const database = {
     rows,
     deletions,
+    vectorSync,
     prepare(sql) {
       let values = [];
       return {
         bind(...args) { values = args; return this; },
         async all() {
+          if (sql.includes("FROM memory_vector_sync")) {
+            const [owner] = values;
+            return { results: vectorSync.filter(row => row.user_id === owner) };
+          }
           if (sql.includes("FROM memories m") && sql.includes(" IN (")) {
             const [owner, ...ids] = values;
             return { results: rows.filter(row => row.user_id === owner && ids.includes(row.id) &&
@@ -276,6 +282,58 @@ test("chat resolves only authenticated server memories and reports verified cont
   assert.equal(JSON.stringify(received).includes("İstemci metni güvenilmez"), false);
   assert.equal(JSON.stringify(received).includes("memory-current"), false);
   assert.equal(JSON.stringify(received).includes("Salon C."), true);
+});
+
+test("chat preserves verified client memory when a successful vector query returns no matches", async () => {
+  const DB = fakeD1();
+  const content = JSON.stringify({ title: "Toplantı yeri", detail: "Toplantı Salon C'de." });
+  const now = new Date().toISOString();
+  DB.rows.push({
+    id: "memory-existing", user_id: "user-a", content, type: "manual",
+    created_at: now, updated_at: now
+  });
+  const tenantKey = createHmac("sha256", secret)
+    .update("lala360:vector-tenant:v1:user-a").digest("hex");
+  DB.vectorSync.push({
+    user_id: "user-a",
+    memory_id: "memory-existing",
+    content_hash: createHash("sha256").update(content).digest("hex"),
+    embedding_model: "@cf/baai/bge-m3",
+    tenant_key: tenantKey,
+    updated_at: now
+  });
+
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "Toplantı nerede?",
+      memory_ids: ["memory-existing"],
+      include_trace: true
+    })
+  }), apiEnv({
+    DB,
+    AI: { run: async (_model, input) => {
+      if (input.text) return { data: [new Array(1024).fill(0.01)] };
+      received = input.messages;
+      return { response: "Salon C." };
+    } },
+    MEMORY_INDEX: {
+      async describe() { return { dimensions: 1024, metric: "cosine" }; },
+      async upsert() { return { mutationId: "unused" }; },
+      async query() { return { matches: [] }; }
+    }
+  }));
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.reply, "Salon C.");
+  assert.equal(body.data.trace.context_source, "server_verified");
+  assert.deepEqual(body.data.trace.context_memory_ids, ["memory-existing"]);
+  assert.equal(body.data.trace.retrieval_status, "ok");
+  assert.equal(body.data.trace.retrieved_memory_ids.length, 0);
+  assert.ok(received.some(message => message.content.includes("Toplantı Salon C'de.")));
 });
 
 test("chat trace is omitted unless explicitly requested", async () => {
