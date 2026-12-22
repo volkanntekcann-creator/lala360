@@ -36,3 +36,19 @@ Content-Type: application/json
 Response: `{"reply":"..."}`.
 
 The Worker accepts only user/assistant history entries, limits history to the latest 12 messages, validates request sizes, and does not expose provider error details to the client. The current token gate is not user authentication. Before public release, add per-user authentication, rate limiting/quotas, abuse monitoring, and a privacy policy.
+
+
+## Authenticated D1 memory API (staging)
+
+The existing Android MVP continues to use the legacy `POST /chat` route and its private-test bearer token. The new authenticated API is additive and isolated under `/v1`; it does not change that client contract.
+
+- `POST /v1/auth/challenge` and `POST /v1/auth/google`: Google ID-token challenge flow.
+- `POST /v1/auth/refresh` and `POST /v1/auth/logout`: rotating refresh-token lifecycle.
+- `GET|POST /v1/memories`, `PUT|DELETE /v1/memories/:id`: account-scoped D1 memory CRUD.
+- `POST /v1/chat`: JWT-authenticated chat with server-verified memory context and optional Vectorize retrieval.
+
+The staging Worker is configured in `wrangler.staging.toml` and targets the dedicated `lala360-memory-staging` D1 database and `lala360-memory-staging` Vectorize index. It is not the production Worker configuration.
+
+Before any staging deployment, configure the `LALA_SESSION_SECRET` secret in the staging Worker. Never put that value in source control. Apply migrations only to the staging database after its contents and migration history have been independently verified.
+
+The current Android client is not yet connected to the Google challenge/session flow or the `/v1` endpoints. Do not remove the legacy `/chat` route until a later Android release has implemented sign-in, token refresh, D1 memory synchronization, and a verified rollback path.
