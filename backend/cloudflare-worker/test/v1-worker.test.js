@@ -230,7 +230,7 @@ test("chat returns a standard success envelope and uses the authenticated sessio
   }));
   assert.equal(response.status, 200);
   const body = await response.json();
-  assert.deepEqual(body.data, { reply: "Merhaba!" });
+  assert.deepEqual(body.data, { reply: "Merhaba!", memory_source: "none" });
   assert.equal(typeof body.request_id, "string");
   assert.equal(received.at(-1).content, "Merhaba");
 });
@@ -248,6 +248,7 @@ test("chat resolves only authenticated server memories and reports verified cont
     headers: authHeaders("user-a"),
     body: JSON.stringify({
       message: "Toplantı nerede?",
+      memory_permission: true,
       include_trace: true,
       history: [
         { role: "user", content: "Eski yer Salon A." },
@@ -309,6 +310,7 @@ test("chat preserves verified client memory when a successful vector query retur
     headers: authHeaders("user-a"),
     body: JSON.stringify({
       message: "Toplantı nerede?",
+      memory_permission: true,
       memory_ids: ["memory-existing"],
       include_trace: true
     })
@@ -467,4 +469,97 @@ test("CORS preflight advertises the versioned API methods", async () => {
   const response = await worker.fetch(request("/v1/chat", { method: "OPTIONS" }), {});
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("Access-Control-Allow-Methods"), "GET, POST, PUT, DELETE, OPTIONS");
+});
+
+
+test("v1 chat drops notes and all history when memory permission is missing or invalid", async () => {
+  for (const permissionField of [{}, { memory_permission: "true" }]) {
+    const DB = fakeD1();
+    const now = new Date().toISOString();
+    DB.rows.push({
+      id: "memory-ece", user_id: "user-a",
+      content: JSON.stringify({ title: "Kurgusal kişi", detail: "Ece'nin sevdiği renk mor." }),
+      type: "manual", created_at: now, updated_at: now
+    });
+    let received;
+    const response = await worker.fetch(request("/v1/chat", {
+      method: "POST",
+      headers: authHeaders("user-a"),
+      body: JSON.stringify({
+        message: "Devam edelim",
+        ...permissionField,
+        history: [{ role: "user", content: "Önceki kullanıcı mesajı" }, { role: "assistant", content: "Önceki asistan yanıtı" }],
+        memory_ids: ["memory-ece"],
+        memories: [{ title: "İstemci notu", detail: "Bu not kullanılmamalı." }]
+      })
+    }), apiEnv({
+      DB,
+      AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit sahte AI yanıtı." }; } }
+    }));
+    assert.equal(response.status, 200);
+    assert.equal(JSON.stringify(received).includes("Ece'nin sevdiği renk mor."), false);
+    assert.equal(JSON.stringify(received).includes("Önceki kullanıcı mesajı"), false);
+    assert.equal(JSON.stringify(received).includes("Önceki asistan yanıtı"), false);
+    assert.deepEqual((await response.json()).data, { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
+  }
+});
+
+test("v1 chat with false permission preserves clean history and skips D1 and vector memories", async () => {
+  const DB = fakeD1();
+  const now = new Date().toISOString();
+  DB.rows.push({
+    id: "memory-ece", user_id: "user-a",
+    content: JSON.stringify({ title: "Kurgusal kişi", detail: "Ece'nin sevdiği renk mor." }),
+    type: "manual", created_at: now, updated_at: now
+  });
+  let received;
+  let vectorQueries = 0;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "Devam edelim",
+      memory_permission: false,
+      history: [{ role: "user", content: "Önceki kullanıcı mesajı" }, { role: "assistant", content: "Önceki asistan yanıtı" }],
+      memory_ids: ["memory-ece"]
+    })
+  }), apiEnv({
+    DB,
+    MEMORY_INDEX: { async query() { vectorQueries += 1; return { matches: [] }; } },
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit sahte AI yanıtı." }; } }
+  }));
+  assert.equal(response.status, 200);
+  assert.ok(received.some(item => item.content === "Önceki kullanıcı mesajı"));
+  assert.ok(received.some(item => item.content === "Önceki asistan yanıtı"));
+  assert.equal(JSON.stringify(received).includes("Ece'nin sevdiği renk mor."), false);
+  assert.equal(vectorQueries, 0);
+  assert.deepEqual((await response.json()).data, { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
+});
+
+test("v1 chat with true permission supplies D1-verified notes and reports model provenance", async () => {
+  const DB = fakeD1();
+  const now = new Date().toISOString();
+  DB.rows.push({
+    id: "memory-ece", user_id: "user-a",
+    content: JSON.stringify({ title: "Kurgusal kişi", detail: "Ece'nin sevdiği renk mor." }),
+    type: "manual", created_at: now, updated_at: now
+  });
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "Ece'nin sevdiği renk ne?",
+      memory_permission: true,
+      history: [{ role: "user", content: "Bunu daha önce konuşmuştuk." }],
+      memory_ids: ["memory-ece"]
+    })
+  }), apiEnv({
+    DB,
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit sahte AI yanıtı: mor." }; } }
+  }));
+  assert.equal(response.status, 200);
+  assert.ok(received.some(item => item.content.includes("Ece'nin sevdiği renk mor.")));
+  assert.ok(received.some(item => item.content === "Bunu daha önce konuşmuştuk."));
+  assert.deepEqual((await response.json()).data, { reply: "Sabit sahte AI yanıtı: mor.", memory_source: "model" });
 });
