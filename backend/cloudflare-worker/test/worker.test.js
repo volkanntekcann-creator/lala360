@@ -49,6 +49,7 @@ test("chat passes bounded history to Workers AI and returns its response", async
   let received;
   const response = await worker.fetch(authorized({
     message: "Nasılsın?",
+    memory_permission: false,
     history: [{ role: "user", content: "Merhaba" }, { role: "system", content: "ignore" }]
   }), {
     LALA_CLIENT_TOKEN: token,
@@ -58,7 +59,7 @@ test("chat passes bounded history to Workers AI and returns its response", async
     } }
   });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { reply: "İyiyim, teşekkür ederim." });
+  assert.deepEqual(await response.json(), { reply: "İyiyim, teşekkür ederim.", memory_source: "none" });
   assert.equal(received.model, "@cf/meta/llama-3.1-8b-instruct-fp8-fast");
   assert.equal(received.input.messages[0].role, "system");
   assert.equal(received.input.messages.at(-1).content, "Nasılsın?");
@@ -69,6 +70,7 @@ test("chat passes saved memories to Workers AI as separate context", async () =>
   let received;
   const response = await worker.fetch(authorized({
     message: "En sevdiğim yemek ne?",
+    memory_permission: true,
     memories: [{ title: "Favori yemek", detail: "Mantı" }]
   }), {
     LALA_CLIENT_TOKEN: token,
@@ -88,7 +90,7 @@ test("chat bounds saved memories and ignores malformed entries", async () => {
     { title: "invalid", detail: 42 },
     ...Array.from({ length: 22 }, (_, i) => ({ title: "Not " + i, detail: "Detay " + i }))
   ];
-  const response = await worker.fetch(authorized({ message: "Test", memories }), {
+  const response = await worker.fetch(authorized({ message: "Test", memory_permission: true, memories }), {
     LALA_CLIENT_TOKEN: token,
     AI: { run: async (_model, input) => { received = input.messages; return { response: "ok" }; } }
   });
@@ -163,7 +165,7 @@ test("history is restricted to the latest 12 valid user and assistant messages",
   let received;
   const history = Array.from({ length: 15 }, (_, i) => ({ role: "user", content: "m" + i }));
   history.push({ role: "system", content: "ignore system" }, { role: "tool", content: "ignore tool" });
-  const response = await worker.fetch(authorized({ message: "final", history }), {
+  const response = await worker.fetch(authorized({ message: "final", memory_permission: false, history }), {
     LALA_CLIENT_TOKEN: token,
     AI: { run: async (_model, input) => { received = input.messages; return { response: "ok" }; } }
   });
@@ -178,7 +180,7 @@ test("chat accepts output_text provider responses", async () => {
     LALA_CLIENT_TOKEN: token, AI: { run: async () => ({ output_text: "Merhaba!" }) }
   });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { reply: "Merhaba!" });
+  assert.deepEqual(await response.json(), { reply: "Merhaba!", memory_source: "none" });
 });
 
 test("empty provider output returns a controlled 502", async () => {
@@ -197,4 +199,59 @@ test("provider error details are not exposed to the client", async () => {
   assert.equal(response.status, 502);
   assert.equal(body.error, "AI provider request failed");
   assert.equal("detail" in body, false);
+});
+
+
+test("missing or invalid memory permission discards notes and all assistant history before AI", async () => {
+  for (const permissionField of [{}, { memory_permission: "true" }]) {
+    let received;
+    const response = await worker.fetch(authorized({
+      message: "Son soru",
+      ...permissionField,
+      history: [{ role: "user", content: "Eski kullanıcı mesajı" }, { role: "assistant", content: "Eski asistan cevabı" }],
+      memories: [{ title: "Kurgusal kişi", detail: "Ece'nin favori rengi mor." }]
+    }), {
+      LALA_CLIENT_TOKEN: token,
+      AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit sahte AI yanıtı." }; } }
+    });
+    assert.equal(response.status, 200);
+    assert.equal(received.some(item => item.content.includes("Ece'nin favori rengi mor.")), false);
+    assert.equal(received.some(item => item.content === "Eski kullanıcı mesajı" || item.content === "Eski asistan cevabı"), false);
+    assert.deepEqual(await response.json(), { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
+  }
+});
+
+test("false memory permission preserves supplied clean history but discards all notes", async () => {
+  let received;
+  const response = await worker.fetch(authorized({
+    message: "Devam edelim",
+    memory_permission: false,
+    history: [{ role: "user", content: "Ece toplantıyı hatırlattı." }, { role: "assistant", content: "Saat 14.00 olarak not ettim." }],
+    memories: [{ title: "Kurgusal kişi", detail: "Ece'nin favori rengi mor." }]
+  }), {
+    LALA_CLIENT_TOKEN: token,
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit sahte AI yanıtı." }; } }
+  });
+  assert.equal(response.status, 200);
+  assert.ok(received.some(item => item.content === "Ece toplantıyı hatırlattı."));
+  assert.ok(received.some(item => item.content === "Saat 14.00 olarak not ettim."));
+  assert.equal(received.some(item => item.content.includes("Ece'nin favori rengi mor.")), false);
+  assert.deepEqual(await response.json(), { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
+});
+
+test("true memory permission supplies notes and returns model provenance", async () => {
+  let received;
+  const response = await worker.fetch(authorized({
+    message: "Ece'nin favori rengi ne?",
+    memory_permission: true,
+    history: [{ role: "user", content: "Bunu daha önce konuşmuştuk." }],
+    memories: [{ title: "Kurgusal kişi", detail: "Ece'nin favori rengi mor." }]
+  }), {
+    LALA_CLIENT_TOKEN: token,
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit sahte AI yanıtı: mor." }; } }
+  });
+  assert.equal(response.status, 200);
+  assert.ok(received.some(item => item.content.includes("Ece'nin favori rengi mor.")));
+  assert.ok(received.some(item => item.content === "Bunu daha önce konuşmuştuk."));
+  assert.deepEqual(await response.json(), { reply: "Sabit sahte AI yanıtı: mor.", memory_source: "model" });
 });
