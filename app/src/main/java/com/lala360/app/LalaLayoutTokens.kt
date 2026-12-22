@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
  */
 internal object LalaLayoutTokens {
     // Existing spacing values (dp)
+    val space0 = 0.dp
     val space2 = 2.dp
     val space4 = 4.dp
     val space5 = 5.dp
