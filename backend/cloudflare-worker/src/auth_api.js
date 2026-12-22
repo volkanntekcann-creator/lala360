@@ -6,9 +6,9 @@ const ACCESS_TTL_SECONDS = 600;
 const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
 const CHALLENGE_TTL_SECONDS = 5 * 60;
 
-const json = (value, status = 200) => new Response(JSON.stringify(value), {
+const json = (value, status = 200, extraHeaders = {}) => new Response(JSON.stringify(value), {
   status,
-  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extraHeaders }
 });
 const base64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)))
   .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
@@ -137,6 +137,30 @@ export async function handleAuthRequest(request, env, url) {
 
   try {
     if (path === "/v1/auth/challenge" && method === "POST") {
+      // Fail closed: challenge creation must never write D1 without its edge rate limit.
+      if (!env.AUTH_CHALLENGE_LIMITER || typeof env.AUTH_CHALLENGE_LIMITER.limit !== "function") {
+        return json({ error: { code: "AUTH_RATE_LIMITER_UNAVAILABLE" } }, 503);
+      }
+      const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+      const rateKey = "challenge:" + clientIp.slice(0, 64);
+      const rate = await env.AUTH_CHALLENGE_LIMITER.limit({ key: rateKey });
+      if (!rate || typeof rate.success !== "boolean") {
+        return json({ error: { code: "AUTH_RATE_LIMITER_UNAVAILABLE" } }, 503);
+      }
+      if (!rate.success) {
+        return json({ error: { code: "AUTH_RATE_LIMITED" } }, 429, { "retry-after": "60" });
+      }
+
+      // Expired challenges are short-lived credentials; delete at most 100 per
+      // admitted request. The existing expiry index is reused; no schema change.
+      try {
+        await env.DB.prepare(
+          "DELETE FROM auth_login_challenges WHERE challenge_id IN (SELECT challenge_id FROM auth_login_challenges WHERE expires_at <= ? ORDER BY expires_at ASC LIMIT 100)"
+        ).bind(now).run();
+      } catch (error) {
+        console.warn("Lala360 expired challenge cleanup deferred:", String(error?.message || "D1 cleanup error").slice(0, 160));
+      }
+
       const challengeId = randomToken(18);
       const nonce = randomToken(32);
       const expiresAt = now + CHALLENGE_TTL_SECONDS;
