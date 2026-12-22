@@ -1,0 +1,64 @@
+package com.lala360.app
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ChatMessageTest {
+    @Test
+    fun legacyAssistantMessageHasUnknownProvenance() {
+        val message = decodeChatMessage(JSONObject("""{"text":"Eski yanıt","fromUser":false}"""))
+        assertEquals(MEMORY_SOURCE_UNKNOWN, message.memorySource)
+    }
+
+    @Test
+    fun legacyUserMessageHasNoMemoryProvenance() {
+        val message = decodeChatMessage(JSONObject("""{"text":"Eski soru","fromUser":true}"""))
+        assertEquals(MEMORY_SOURCE_NONE, message.memorySource)
+    }
+
+    @Test
+    fun memoryDisabledHistoryKeepsUserAndKnownCleanAssistantMessagesOnly() {
+        val history = listOf(
+            ChatMessage("Kullanıcı mesajı", true, MEMORY_SOURCE_NONE),
+            ChatMessage("Temiz yanıt", false, MEMORY_SOURCE_NONE),
+            ChatMessage("Yerel not yanıtı", false, MEMORY_SOURCE_LOCAL),
+            ChatMessage("Model not yanıtı", false, MEMORY_SOURCE_MODEL),
+            ChatMessage("Eski ve kaynağı bilinmeyen yanıt", false, MEMORY_SOURCE_UNKNOWN)
+        )
+
+        val filtered = filterHistoryForMemoryPermission(history, false)
+
+        assertEquals(listOf("Kullanıcı mesajı", "Temiz yanıt"), filtered.map { it.text })
+    }
+
+    @Test
+    fun memoryEnabledHistoryKeepsAllMessages() {
+        val history = listOf(
+            ChatMessage("Kullanıcı", true, MEMORY_SOURCE_NONE),
+            ChatMessage("Hafıza kullanan yanıt", false, MEMORY_SOURCE_MODEL),
+            ChatMessage("Kaynağı bilinmeyen eski yanıt", false, MEMORY_SOURCE_UNKNOWN)
+        )
+
+        assertEquals(history, filterHistoryForMemoryPermission(history, true))
+    }
+
+    @Test
+    fun encodingPersistsSingleMemorySourceField() {
+        val encoded = encodeChatMessages(listOf(
+            ChatMessage("Ece'nin sevdiği renk mor.", false, MEMORY_SOURCE_LOCAL)
+        ))
+        val item = JSONObject(org.json.JSONArray(encoded).getJSONObject(0).toString())
+        assertEquals(MEMORY_SOURCE_LOCAL, item.getString("memorySource"))
+        assertFalse(item.has("memoryUsed"))
+        assertTrue(item.has("text"))
+        assertTrue(item.has("fromUser"))
+    }
+
+    @Test
+    fun invalidAssistantProvenanceFailsClosedAsUnknown() {
+        assertEquals(MEMORY_SOURCE_UNKNOWN, normalizeMemorySource("unrecognized"))
+    }
+}
