@@ -202,8 +202,10 @@ private fun loadMemories(store: android.content.SharedPreferences): List<MemoryI
     return decoded.items
 }
 
-private fun saveMemories(store: android.content.SharedPreferences, items: List<MemoryItem>): Boolean =
-    store.edit().putString(MEMORY, encodeMemories(items)).commit()
+private fun saveMemories(store: android.content.SharedPreferences, items: List<MemoryItem>): Boolean {
+    if (!decodeMemories(store.getString(MEMORY, "[]")).isValid) return false
+    return store.edit().putString(MEMORY, encodeMemories(items)).commit()
+}
 
 private fun encodeMessages(items: List<ChatMessage>): String {
     val a = JSONArray()
