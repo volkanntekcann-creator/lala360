@@ -200,3 +200,15 @@ Son güncelleme: 21 Aralık 2026 — Maintenance Watchdog kaynak dalı düzeltme
 - Güncel PR doğrulaması: Cloudflare Worker testleri, Android CI, debug APK derlemesi, APK imza doğrulaması ve artifact yükleme başarılı; GitHub Actions Android CI run 51041801258. Maintenance Watchdog run 51041800949 de başarılı.
 - Android unit-test görevi CI'da başarılı olsa da mevcut projedeki NO-SOURCE sınırlaması nedeniyle gerçek Android unit-test kapsamı olarak yorumlanmamalıdır.
 - D1 migrasyonu, staging/production dağıtımı, Android uygulama entegrasyonu ve PR birleştirmesi bu değişikliğin kapsamında değildir.
+
+
+## 2026-12-22 — Hafıza aktarımı açık izin P0 hazırlığı
+
+- Android hafıza aktarımı varsayılan olarak kapalıdır; kullanıcı Ayarlar bölümünden açıkça etkinleştirebilir.
+- Worker izin sözleşmesi üç durumlu olarak uygulanır: alan yok/geçersizse notlar ve tüm asistan geçmişi atılır; `false` ise notlar atılır ve istemcinin süzdüğü geçmiş korunur; `true` ise izin verilen notlar ve geçmiş kullanılabilir.
+- Android sohbet kayıtlarına tek `memorySource` alanı eklendi: `none`, `local`, `model`, `unknown`. Eski asistan kayıtları `unknown` olarak okunur. İzin kapalıyken `local`, `model` ve `unknown` asistan mesajları giden geçmişten çıkarılır; yerel ekranda korunur.
+- Hafıza rozeti yalnız `local` ve `model` kaynaklarında görünür: “Hafıza notlarıyla yanıtlandı”. `model`, notların model yanıt üretimine verildiğini ifade eder.
+- `/chat` ve `/v1/chat` için sentetik verili, sabit sahte AI yanıtlı üç izin durumu testleri eklendi. Android mesaj geçmişi/provenance birim testleri eklendi.
+- Android sürümü versionCode 2'den 3'e, versionName 0.2.0'dan 0.3.0'a yükseltildi. Geri dönüş, daha düşük versionCode ile downgrade değil; en az versionCode 4 olan ileri düzeltme sürümü olarak planlandı.
+- Değişiklik dalı: `fix/memory-transfer-consent-p0`. Tasarım/geri dönüş notu: `docs/MEMORY_TRANSFER_CONSENT_P0.md`.
+- `LALA360_CALISMA_KURALLARI.md` bu PR kapsamı dışındadır. Bu kayıt kod hazırlığını açıklar; merge veya production dağıtım onayı değildir.
