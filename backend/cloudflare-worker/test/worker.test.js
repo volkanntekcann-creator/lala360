@@ -252,6 +252,8 @@ test("chat resolves only authenticated server memories and reports verified cont
       memories: [{ id: "attacker-memory", title: "Sahte", detail: "İstemci metni güvenilmez." }]
     })
   }), apiEnv({
+    LALA_ENVIRONMENT: "staging",
+    LALA_TRACE_ALLOWED_SUBJECTS: JSON.stringify(["user-a"]),
     DB,
     AI: { run: async (_model, input) => { received = input.messages; return { response: "Salon C." }; } }
   }));
@@ -286,6 +288,33 @@ test("chat trace is omitted unless explicitly requested", async () => {
   }), apiEnv({ AI: { run: async () => ({ response: "Merhaba." }) } }));
   const body = await response.json();
   assert.equal(body.data.trace, undefined);
+});
+
+test("chat trace is returned only for explicitly allowlisted staging JWT subjects", async () => {
+  const cases = [
+    { name: "allowlisted staging subject", userId: "user-a", extra: { LALA_ENVIRONMENT: "staging", LALA_TRACE_ALLOWED_SUBJECTS: JSON.stringify(["user-a"]) }, expected: true },
+    { name: "missing environment", userId: "user-a", extra: { LALA_TRACE_ALLOWED_SUBJECTS: JSON.stringify(["user-a"]) }, expected: false },
+    { name: "production environment", userId: "user-a", extra: { LALA_ENVIRONMENT: "production", LALA_TRACE_ALLOWED_SUBJECTS: JSON.stringify(["user-a"]) }, expected: false },
+    { name: "empty allowlist", userId: "user-a", extra: { LALA_ENVIRONMENT: "staging", LALA_TRACE_ALLOWED_SUBJECTS: "[]" }, expected: false },
+    { name: "missing allowlist", userId: "user-a", extra: { LALA_ENVIRONMENT: "staging" }, expected: false },
+    { name: "malformed allowlist", userId: "user-a", extra: { LALA_ENVIRONMENT: "staging", LALA_TRACE_ALLOWED_SUBJECTS: "not-json" }, expected: false },
+    { name: "subject not allowlisted", userId: "user-b", extra: { LALA_ENVIRONMENT: "staging", LALA_TRACE_ALLOWED_SUBJECTS: JSON.stringify(["user-a"]) }, expected: false },
+    { name: "client-supplied identity cannot grant trace access", userId: "user-a", extra: { LALA_ENVIRONMENT: "staging", LALA_TRACE_ALLOWED_SUBJECTS: JSON.stringify(["user-b"]) }, body: { user_id: "user-b" }, expected: false }
+  ];
+
+  for (const item of cases) {
+    const response = await worker.fetch(request("/v1/chat", {
+      method: "POST",
+      headers: authHeaders(item.userId),
+      body: JSON.stringify({ message: "Trace access check", include_trace: true, ...(item.body || {}) })
+    }), apiEnv({
+      ...item.extra,
+      AI: { run: async () => ({ response: "Test reply." }) }
+    }));
+    assert.equal(response.status, 200, item.name);
+    const body = await response.json();
+    assert.equal(Object.hasOwn(body.data, "trace"), item.expected, item.name);
+  }
 });
 
 test("chat validates JSON and returns structured errors", async () => {
