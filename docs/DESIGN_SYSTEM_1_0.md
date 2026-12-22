@@ -221,3 +221,15 @@ Bu belge tek başına uygulama kodu, D1/Worker şeması, secret, staging veya pr
 - Orb durumları gerçek sistem olaylarıyla eşleştirilmeli.
 - 3D renderer seçimi performans ve bakım değerlendirmesinden sonra yapılmalı.
 - Ekran okuyucu, Reduced Motion ve gerçek cihaz testleri çalıştırılmalı.
+
+
+## Layout tokens 1.0
+
+The Android implementation centralizes the current spacing, component dimensions, and corner radii in `LalaLayoutTokens.kt`. This is a behavior-preserving extraction: values are named and reused without changing their numeric values or the existing screen geometry.
+
+- Spacing tokens preserve the values already used by the current screens.
+- Component-size tokens cover the existing Orb and action-control dimensions.
+- Shape tokens centralize the existing 18dp, 24dp, and 26dp corner radii.
+- Do not normalize or redesign the spacing scale until light/dark visual regression checks have been completed on representative Android screen sizes.
+
+The token file is an implementation reference, not evidence that the planned Living Universe or the remaining product screens have shipped.

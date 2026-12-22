@@ -261,35 +261,7 @@ private fun LalaApp(
 ) {
     var tab by remember { mutableStateOf(Tab.Chat) }
     val darkTheme = isSystemInDarkTheme()
-    val lalaDarkColors = darkColorScheme(
-        primary = Color(0xFF65E5EF),
-        onPrimary = Color(0xFF00363D),
-        secondary = Color(0xFFB9A4FF),
-        onSecondary = Color(0xFF24134F),
-        tertiary = Color(0xFF8DECF3),
-        background = Color(0xFF0B0916),
-        surface = Color(0xFF141126),
-        surfaceVariant = Color(0xFF211C38),
-        secondaryContainer = Color(0xFF30264F),
-        onSurface = Color(0xFFF4F0FF),
-        onSurfaceVariant = Color(0xFFC4BCD9),
-        outline = Color(0xFF655B80)
-    )
-    val lalaLightColors = lightColorScheme(
-        primary = Color(0xFF006874),
-        onPrimary = Color.White,
-        secondary = Color(0xFF6250A4),
-        onSecondary = Color.White,
-        tertiary = Color(0xFF006A73),
-        background = Color(0xFFF8F6FC),
-        surface = Color(0xFFFFFBFF),
-        surfaceVariant = Color(0xFFECE7F3),
-        secondaryContainer = Color(0xFFE9DFFF),
-        onSurface = Color(0xFF1C1B22),
-        onSurfaceVariant = Color(0xFF494653),
-        outline = Color(0xFF797583)
-    )
-    val appColors = if (darkTheme) lalaDarkColors else lalaLightColors
+    val appColors = LalaDesignTokens.colorScheme(darkTheme)
     MaterialTheme(colorScheme = appColors) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -300,15 +272,15 @@ private fun LalaApp(
                         titleContentColor = MaterialTheme.colorScheme.onSurface
                     ),
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space11)) {
                             Box(
-                                Modifier.size(38.dp).background(
-                                    Brush.linearGradient(listOf(Color(0xFF20D9E8), Color(0xFF8B5CF6))),
+                                Modifier.size(LalaLayoutTokens.size38).background(
+                                    Brush.linearGradient(listOf(LalaDesignTokens.brandCyan, LalaDesignTokens.brandViolet)),
                                     CircleShape
                                 ),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("L", color = Color(0xFF090817), fontWeight = FontWeight.Black)
+                                Text("L", color = LalaDesignTokens.brandInk, fontWeight = FontWeight.Black)
                             }
                             Column {
                                 Text("Lala360", fontWeight = FontWeight.Bold)
@@ -322,7 +294,7 @@ private fun LalaApp(
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    tonalElevation = 0.dp
+                    tonalElevation = LalaLayoutTokens.space0
                 ) {
                     NavigationBarItem(
                         colors = NavigationBarItemDefaults.colors(
@@ -371,33 +343,33 @@ private fun LalaApp(
 @Composable
 private fun LalaOrb(modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier.size(58.dp),
+        modifier = modifier.size(LalaLayoutTokens.size58),
         contentAlignment = Alignment.Center
     ) {
         Box(
             Modifier.fillMaxSize().background(
                 Brush.radialGradient(
-                    colors = listOf(Color(0x8065E5EF), Color(0x408B5CF6), Color.Transparent)
+                    colors = listOf(LalaDesignTokens.orbGlowCyan, LalaDesignTokens.orbGlowViolet, Color.Transparent)
                 ),
                 CircleShape
             )
         )
         Box(
-            Modifier.size(43.dp).background(
-                Brush.linearGradient(listOf(Color(0xFF20D9E8), Color(0xFF8B5CF6), Color(0xFF4C3C91))),
+            Modifier.size(LalaLayoutTokens.size43).background(
+                Brush.linearGradient(listOf(LalaDesignTokens.brandCyan, LalaDesignTokens.brandViolet, LalaDesignTokens.brandDeepViolet)),
                 CircleShape
             ),
             contentAlignment = Alignment.Center
         ) {
             Box(
-                Modifier.size(31.dp).background(
-                    Brush.linearGradient(listOf(Color(0xFF211A40), Color(0xFF102B39))),
+                Modifier.size(LalaLayoutTokens.space31).background(
+                    Brush.linearGradient(listOf(LalaDesignTokens.orbInnerViolet, LalaDesignTokens.orbInnerTeal)),
                     CircleShape
                 ),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
-                    Modifier.size(10.dp).background(Color(0xFFE9FCFF), CircleShape)
+                    Modifier.size(LalaLayoutTokens.space10).background(LalaDesignTokens.orbCore, CircleShape)
                 )
             }
         }
@@ -434,10 +406,10 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
             lastHandledMessageCount = messages.size
         }
     }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = LalaLayoutTokens.space16, vertical = LalaLayoutTokens.space12), verticalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space11)) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(LalaLayoutTokens.shape26),
             colors = CardDefaults.cardColors(containerColor = Color.Transparent)
         ) {
             Box(
@@ -445,16 +417,16 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
                     Brush.linearGradient(
                         colors = listOf(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surface)
                     )
-                ).padding(18.dp)
+                ).padding(LalaLayoutTokens.space18)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space7)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Box(Modifier.size(7.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space7)) {
+                            Box(Modifier.size(LalaLayoutTokens.space7).background(MaterialTheme.colorScheme.primary, CircleShape))
                             Text("KİŞİSEL YOL ARKADAŞIN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         }
                         LalaOrb()
@@ -462,13 +434,13 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
                     Text("Merhaba, ben Lala.", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                     Text("Seni dinlemek, önemli şeyleri hatırlamak ve ihtiyaç duyduğunda yanında olmak için buradayım.",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(LalaLayoutTokens.space2))
                     Text("Birlikte düşünelim  →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-            Column(Modifier.padding(12.dp)) {
+            Column(Modifier.padding(LalaLayoutTokens.space12)) {
                 Text(if (isConnected) "Lala360 AI bağlantısı yapılandırıldı" else "Çevrimdışı geliştirme modu", fontWeight = FontWeight.SemiBold)
                 Text(if (isConnected) "Mesajların güvenli bağlantı üzerinden sunucuya iletilir." else "Sohbet ve hafıza bu telefonda saklanır. AI sunucu ayarları yapılınca gerçek yapay zekâ etkinleşir.",
                     style = MaterialTheme.typography.bodySmall)
@@ -489,26 +461,26 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             state = listState,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space10)
         ) {
             items(messages) { message ->
                 Row(Modifier.fillMaxWidth(),
                     horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
                     Card(
                         Modifier.fillMaxWidth(0.88f),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(LalaLayoutTokens.shape18),
                         colors = CardDefaults.cardColors(
                             containerColor = if (message.fromUser) MaterialTheme.colorScheme.primaryContainer
                             else MaterialTheme.colorScheme.surfaceVariant
                         )
-                    ) { Text(message.text, Modifier.padding(13.dp)) }
+                    ) { Text(message.text, Modifier.padding(LalaLayoutTokens.space13)) }
                 }
             }
         }
         if (isSending) {
             Text("Lala yanıt hazırlıyor…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space6)) {
             OutlinedTextField(
                 value = draft, onValueChange = { draft = it },
                 modifier = Modifier.weight(1f),
@@ -529,16 +501,16 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String, Boolean) ->
                     }
                 },
                 enabled = !isSending,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(LalaLayoutTokens.size48)
             ) { Icon(Icons.Default.Mic, contentDescription = "Konuşarak mesaj gönder") }
             Button(
                 onClick = {
                     val value = draft.trim()
                     if (value.isNotEmpty()) { pendingVoiceReply = false; onSend(value, false); draft = "" }
                 },
-                enabled = draft.isNotBlank() && !isSending, modifier = Modifier.size(52.dp)
+                enabled = draft.isNotBlank() && !isSending, modifier = Modifier.size(LalaLayoutTokens.size52)
             ) {
-                if (isSending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                if (isSending) CircularProgressIndicator(Modifier.size(LalaLayoutTokens.space20), strokeWidth = LalaLayoutTokens.space2)
                 else Icon(Icons.Default.Send, contentDescription = "Gönder")
             }
         }
@@ -561,7 +533,7 @@ private fun MemoryScreen(
             onDismissRequest = { dialog = false },
             title = { Text("Hafızaya not ekle") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space9)) {
                     OutlinedTextField(title, { title = it; saveError = null }, label = { Text("Başlık") }, singleLine = true)
                     OutlinedTextField(detail, { detail = it; saveError = null }, label = { Text("Ayrıntı") }, minLines = 3)
                     saveError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -584,13 +556,13 @@ private fun MemoryScreen(
         )
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(LalaLayoutTokens.space16), verticalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space12)) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(LalaLayoutTokens.shape24),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
         ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.padding(LalaLayoutTokens.space18), verticalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space6)) {
                 Text("KİŞİSEL HAFIZA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("Önemli olan sende kalsın.", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                 Text("Kişiler, fikirler ve hayatındaki küçük ama değerli ayrıntılar.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -603,7 +575,7 @@ private fun MemoryScreen(
             }
             Button(onClick = { dialog = true }) {
                 Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(LalaLayoutTokens.space5))
                 Text("Ekle")
             }
         }
@@ -613,8 +585,8 @@ private fun MemoryScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                    Modifier.fillMaxWidth().padding(LalaLayoutTokens.space22),
+                    verticalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space7)
                 ) {
                     Text("Hafızan burada şekillenecek", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text("Önemli kişi, tarih veya bilgileri eklediğinde Lala bunları sonraki konuşmalarda hatırlamana yardımcı olmak için kullanabilir.",
@@ -625,17 +597,17 @@ private fun MemoryScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                verticalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space9)
             ) {
                 items(memories, key = { it.id }) { item ->
                     Card(
                         Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     ) {
-                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().padding(LalaLayoutTokens.space14), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(item.title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(LalaLayoutTokens.space4))
                                 Text(item.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = { onDelete(item) }) {
@@ -659,13 +631,13 @@ private fun GatewaySettingsScreen(currentUrl: String, currentToken: String, onSa
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
     var saved by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(LalaLayoutTokens.space18), verticalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space12)) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(LalaLayoutTokens.shape24),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
         ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.padding(LalaLayoutTokens.space18), verticalArrangement = Arrangement.spacedBy(LalaLayoutTokens.space6)) {
                 Text("LALA360", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("Her şey senin kontrolünde.", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                 Text("Bağlantı ve gizlilik ayarlarını buradan yönetebilirsin.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
