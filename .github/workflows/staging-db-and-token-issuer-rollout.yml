@@ -54,18 +54,27 @@ jobs:
           npm test
           npm run validate:staging:deploy
 
-      - name: Verify exactly the two approved migrations are pending
+      - name: Verify approved staging migration state
+        id: migration_check
         shell: bash
         working-directory: backend/cloudflare-worker
         run: |
           set -euo pipefail
           npx --yes wrangler@4 d1 migrations list lala360-memory-staging --remote --config wrangler.staging.toml | tee /tmp/staging-migrations.txt
-          grep -Fq '0004_memory_deletions.sql' /tmp/staging-migrations.txt
-          grep -Fq '0005_create_memory_vector_sync.sql' /tmp/staging-migrations.txt
-          count="$(grep -Eo '000[0-9]_[A-Za-z0-9_-]+\.sql' /tmp/staging-migrations.txt | sort -u | wc -l)"
-          test "$count" -eq 2 || { echo "::error::Unexpected pending migration set; refusing to apply"; exit 1; }
+          count="$(grep -Eo '000[0-9]_[A-Za-z0-9_-]+\.sql' /tmp/staging-migrations.txt | sort -u | wc -l | tr -d ' ')"
+          if [ "$count" -eq 2 ] && grep -Fq '0004_memory_deletions.sql' /tmp/staging-migrations.txt && grep -Fq '0005_create_memory_vector_sync.sql' /tmp/staging-migrations.txt; then
+            echo "apply=true" >> "$GITHUB_OUTPUT"
+            echo "Exactly the two approved migrations are pending."
+          elif [ "$count" -eq 0 ] && grep -Fq 'No migrations to apply!' /tmp/staging-migrations.txt; then
+            echo "apply=false" >> "$GITHUB_OUTPUT"
+            echo "Approved migrations are already applied; continuing without reapplying."
+          else
+            echo "::error::Unexpected staging migration state; refusing rollout."
+            exit 1
+          fi
 
       - name: Apply approved staging D1 migrations
+        if: steps.migration_check.outputs.apply == 'true'
         working-directory: backend/cloudflare-worker
         run: npx --yes wrangler@4 d1 migrations apply lala360-memory-staging --remote --force --config wrangler.staging.toml
 
