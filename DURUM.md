@@ -189,3 +189,14 @@ Son güncelleme: 21 Aralık 2026 — Maintenance Watchdog kaynak dalı düzeltme
 - Kod ile dokümantasyon arasında hafıza notlarının AI isteğine aktarımı konusunda tutarsızlık ve yazılı yanıtın otomatik seslendirilmesi için varsayılan açık tercih bulundu; ayrıntılar `docs/DESIGN_IMPLEMENTATION_AUDIT.md` dosyasında belgelendi.
 - Tasarım uygulama denetimi yalnız dokümantasyondur; Android/Gradle, Worker, D1, veri modeli, secret, staging, production ve kullanıcı cihazı değiştirilmedi. Gerçek cihaz testi yapılmadı.
 - Değişiklikler `docs/design-implementation-audit-2026-12-22` dalında PR olarak sunulacak; merge için kullanıcı onayı gereklidir.
+
+## 2026-12-22 — Boş vektör aramasında doğrulanmış hafıza geri dönüşü
+
+- Kalıcı hafıza API'sinin /v1/chat akışında, Vectorize sorgusu başarılı fakat boş sonuç döndürdüğünde Android istemcisinden gelen D1 ile doğrulanmış hafıza kimliklerinin gereksiz yere elendiği tespit edildi.
+- Düzeltme: vektör araması en az bir D1-doğrulanmış sonuç döndürürse sunucu sonuçları kullanılır; başarılı arama boşsa veya hata verirse, mevcut JWT kullanıcısına ait ve D1 üzerinden doğrulanmış istemci hafızaları korunur.
+- İzleme alanı context_source, fiilen kullanılan bağlamı server_verified olarak raporlar; retrieval durumu ayrıca korunur.
+- Regresyon testi, daha önce indekslenmiş hafızanın Vectorize boş sonuç döndürdüğü durumda da modele aktarıldığını doğrular.
+- Değişiklik dalı: feature/verified-memory-empty-retrieval-fallback.
+- Güncel PR doğrulaması: Cloudflare Worker testleri, Android CI, debug APK derlemesi, APK imza doğrulaması ve artifact yükleme başarılı; GitHub Actions Android CI run 51041801258. Maintenance Watchdog run 51041800949 de başarılı.
+- Android unit-test görevi CI'da başarılı olsa da mevcut projedeki NO-SOURCE sınırlaması nedeniyle gerçek Android unit-test kapsamı olarak yorumlanmamalıdır.
+- D1 migrasyonu, staging/production dağıtımı, Android uygulama entegrasyonu ve PR birleştirmesi bu değişikliğin kapsamında değildir.
