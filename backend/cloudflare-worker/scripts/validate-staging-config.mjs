@@ -24,12 +24,26 @@ function requireValue(actual, expected, label) {
 
 const apiPath = path.join(workerRoot, "wrangler.staging.toml");
 const productionApiPath = path.join(workerRoot, "wrangler.toml");
-const issuerPath = path.join(workerRoot, "token-issuer", "wrangler.staging.toml");
-const issuerDefaultPath = path.join(workerRoot, "token-issuer", "wrangler.toml");
-const [api, productionApi, issuer] = await Promise.all([
+const [api, productionApi] = await Promise.all([
   readFile(apiPath, "utf8"),
-  readFile(productionApiPath, "utf8"),
-  readFile(issuerPath, "utf8")
+  readFile(productionApiPath, "utf8")
+]);
+
+async function assertEntrypointExists(config, label) {
+  const entrypoint = valueOf(config, "main");
+  if (typeof entrypoint !== "string" || !entrypoint.trim()) {
+    throw new Error(label + " must declare a main entrypoint.");
+  }
+  const resolved = path.resolve(workerRoot, entrypoint);
+  if (!resolved.startsWith(workerRoot + path.sep)) {
+    throw new Error(label + " entrypoint must stay inside the Worker directory.");
+  }
+  await readFile(resolved, "utf8");
+}
+
+await Promise.all([
+  assertEntrypointExists(api, "Staging API Worker"),
+  assertEntrypointExists(productionApi, "Production API Worker")
 ]);
 
 requireValue(valueOf(productionApi, "name"), "lala360", "Existing API Worker name");
@@ -64,22 +78,6 @@ if (deployMode) {
   throw new Error("Staging D1 database_id must be the explicit placeholder or a 32-character hexadecimal or UUID Cloudflare ID.");
 }
 
-requireValue(valueOf(issuer, "name"), "lala360-staging-token-issuer", "Token issuer staging Worker name");
-requireValue(valueOf(issuer, "main"), "src/index.js", "Token issuer entrypoint");
-try {
-  await readFile(issuerDefaultPath, "utf8");
-  throw new Error("Token issuer must not have a default wrangler.toml; use its explicit staging config.");
-} catch (error) {
-  if (error.code !== "ENOENT") throw error;
-}
-if (issuer.includes("[[d1_databases]]")) {
-  throw new Error("Token issuer must not bind the API Worker's D1 database.");
-}
-requireValue(sectionValue(issuer, "[[ratelimits]]", "name"), "RATE_LIMITER", "Token issuer rate-limit binding name");
-requireValue(sectionValue(issuer, "[[ratelimits]]", "namespace_id"), "360012026", "Token issuer rate-limit namespace");
-requireValue(sectionValue(issuer, "[ratelimits.simple]", "limit"), 10, "Token issuer rate-limit request limit");
-requireValue(sectionValue(issuer, "[ratelimits.simple]", "period"), 60, "Token issuer rate-limit period");
-
 console.log(deployMode
-  ? "Staging deployment configuration validated (API + token issuer)."
+  ? "Staging API Worker deployment configuration validated."
   : "Staging configuration structure validated. D1 placeholder is permitted only for static CI checks.");
