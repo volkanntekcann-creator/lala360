@@ -15,6 +15,7 @@ const SYSTEM_PROMPT = `Sen Lala'sın: kullanıcının Türkçe konuşan, güveni
 - Bir bilgiyi kaydettiğini veya hatırlatıcı kurduğunu yalnızca işlem gerçekten başarıyla tamamlandıysa söyle.`;
 
 const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Access-Control-Max-Age": "86400"
