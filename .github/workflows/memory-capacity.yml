@@ -1,0 +1,31 @@
+name: Memory capacity limits (synthetic)
+
+on:
+  push:
+    branches: ["feature/memory-capacity-limits"]
+    paths:
+      - "backend/cloudflare-worker/test/memory_capacity_limits.test.js"
+      - "backend/cloudflare-worker/test/memory_capacity_sqlite_test.py"
+      - ".github/workflows/memory-capacity.yml"
+      - "backend/cloudflare-worker/src/memory_retrieval.js"
+      - "backend/cloudflare-worker/src/v1.js"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-capacity-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run mocked AI and Vectorize indexing tests
+        run: node --test backend/cloudflare-worker/test/memory_capacity_limits.test.js
+      - name: Run real SQLite limit and deletion tests
+        run: python3 backend/cloudflare-worker/test/memory_capacity_sqlite_test.py
