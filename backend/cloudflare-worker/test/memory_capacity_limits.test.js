@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { retrieveRelevantMemories, deleteMemoryVector } from "../src/memory_retrieval.js";
 
 const SECRET = "synthetic-capacity-test-secret-at-least-32-bytes";
@@ -99,9 +100,9 @@ test("T1: cold indexing caps the corpus at 500 for all requested sizes", async (
     assert.equal(h.counts.upsert, Math.ceil(expected / 16), `upsert batches N=${n}`);
     assert.equal(h.counts.ai, Math.ceil(expected / 16) + 1, `embedding batches plus query N=${n}`);
     assert.equal(h.DB.counts.run, expected, `sync writes N=${n}`);
-    assert.equal(h.counts.vectorIds.has("mem-05000"), n <= 500, `newest row included N=${n}`);
+    assert.equal(h.counts.vectorIds.has(`mem-${String(n).padStart(5, "0")}`), true, `newest row included N=${n}`);
     assert.equal(h.counts.vectorIds.has("mem-00001"), n <= 500, `oldest row inclusion N=${n}`);
-    assert.equal(h.counts.vectorIds.has(`mem-${String(n - 500).padStart(5, "0")}`), n > 500,
+    assert.equal(h.counts.vectorIds.has(`mem-${String(n - 499).padStart(5, "0")}`), n > 500,
       `oldest row inside 500-row window N=${n}`);
   }
 });
@@ -146,4 +147,11 @@ test("T6: a one-shot D1 indexing-query failure fails closed; next request retrie
   assert.equal(retried.trace.indexed_memory_count, 100);
   assert.equal(h.counts.upsert, 7);
   assert.equal(h.DB.counts.run, 100);
+});
+
+test("T9: Android MainActivity does not call GET /v1/memories", async () => {
+  const source = await readFile(new URL("../../../app/src/main/java/com/lala360/app/MainActivity.kt", import.meta.url), "utf8");
+  assert.equal(source.includes("/v1/memories"), false);
+  assert.equal(source.includes("saved_memories"), true);
+  assert.equal(source.includes("/chat"), true);
 });
