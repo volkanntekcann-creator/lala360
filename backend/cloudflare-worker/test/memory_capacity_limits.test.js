@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { createHmac } from "node:crypto";
+import worker from "../src/v1.js";
 import { retrieveRelevantMemories, deleteMemoryVector } from "../src/memory_retrieval.js";
 
 const SECRET = "synthetic-capacity-test-secret-at-least-32-bytes";
@@ -158,4 +160,154 @@ test("T9: Android MainActivity does not call GET /v1/memories", async () => {
   assert.equal(source.includes("/v1/memories"), false);
   assert.equal(source.includes("saved_memories"), true);
   assert.equal(source.includes("/chat"), true);
+});
+
+
+const API_SECRET = "synthetic-api-session-secret-at-least-32-bytes";
+function b64url(value) {
+  return Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64url");
+}
+function apiToken(userId = "synthetic-user") {
+  const header = b64url({ alg: "HS256", typ: "JWT" });
+  const now = Math.floor(Date.now() / 1000);
+  const payload = b64url({ sub: userId, iss: "capacity-test", aud: "capacity-api", iat: now, exp: now + 3600 });
+  const signature = createHmac("sha256", API_SECRET).update(header + "." + payload).digest("base64url");
+  return header + "." + payload + "." + signature;
+}
+function apiEnv(DB, MEMORY_INDEX = undefined) {
+  return {
+    DB, MEMORY_INDEX, LALA_SESSION_SECRET: API_SECRET,
+    LALA_SESSION_ISSUER: "capacity-test", LALA_SESSION_AUDIENCE: "capacity-api"
+  };
+}
+function apiRows(count) {
+  return makeRows(count).map(row => ({ ...row, content: row.content }));
+}
+function fakeApiDb(rows) {
+  const deletions = [];
+  const vectorSync = [];
+  const DB = {
+    rows, deletions, vectorSync,
+    prepare(sql) {
+      let args = [];
+      return {
+        bind(...values) { args = values; return this; },
+        async all() {
+          if (sql.includes("ORDER BY m.created_at DESC LIMIT 100")) {
+            const [owner] = args;
+            return { results: rows.filter(r => r.user_id === owner &&
+              !deletions.some(d => d.user_id === owner && d.memory_id === r.id))
+              .sort((a,b) => b.created_at.localeCompare(a.created_at)).slice(0,100)
+              .map(({id,content,type,created_at,updated_at}) => ({id,content,type,created_at,updated_at})) };
+          }
+          throw new Error("Unexpected API all query: " + sql);
+        },
+        async first() {
+          if (sql.includes("FROM memory_deletions")) {
+            const [owner,id] = args;
+            const found = deletions.find(d => d.user_id === owner && d.memory_id === id);
+            return found ? { memory_id: found.memory_id } : null;
+          }
+          if (sql.includes("SELECT id, content, type, created_at, updated_at FROM memories")) {
+            const [id,owner] = args;
+            const row = rows.find(r => r.id === id && r.user_id === owner);
+            if (!row) return null;
+            const {user_id,...safe} = row; return safe;
+          }
+          throw new Error("Unexpected API first query: " + sql);
+        },
+        async run() {
+          if (sql.startsWith("INSERT INTO memory_deletions")) {
+            const [user_id,memory_id,deleted_at] = args;
+            if (!deletions.some(d => d.user_id === user_id && d.memory_id === memory_id))
+              deletions.push({user_id,memory_id,deleted_at});
+            return {meta:{changes:1}};
+          }
+          if (sql.startsWith("DELETE FROM memories")) {
+            const [id,owner] = args;
+            const i=rows.findIndex(r=>r.id===id && r.user_id===owner);
+            if(i>=0) rows.splice(i,1);
+            return {meta:{changes:i>=0?1:0}};
+          }
+          if (sql.startsWith("DELETE FROM memory_vector_sync")) {
+            const [owner,id]=args;
+            const i=vectorSync.findIndex(r=>r.user_id===owner&&r.memory_id===id);
+            if(i>=0) vectorSync.splice(i,1);
+            return {meta:{changes:i>=0?1:0}};
+          }
+          throw new Error("Unexpected API run query: " + sql);
+        }
+      };
+    },
+    async batch(statements) {
+      const result=[];
+      for(const statement of statements) result.push(await statement.run());
+      return result;
+    }
+  };
+  return DB;
+}
+async function apiRequest(path, method = "GET") {
+  return worker.fetch(new Request("https://lala360.test" + path, {
+    method, headers: { Authorization: "Bearer " + apiToken() }
+  }), undefined);
+}
+
+test("T4: deleting a memory outside the list window records tombstone and calls vector deletion", async () => {
+  const DB = fakeApiDb(apiRows(501));
+  let deletes = 0;
+  const index = { async deleteByIds(ids) { deletes++; assert.equal(ids.length, 1); } };
+  const response = await worker.fetch(new Request("https://lala360.test/v1/memories/mem-00001", {
+    method: "DELETE", headers: { Authorization: "Bearer " + apiToken() }
+  }), apiEnv(DB,index));
+  assert.equal(response.status,200);
+  assert.equal(DB.rows.some(r=>r.id==="mem-00001"),false);
+  assert.equal(DB.deletions.some(d=>d.memory_id==="mem-00001"),true);
+  assert.equal(deletes,1);
+});
+
+test("T5: DELETE endpoint retains tombstone after vector failure and retries on a later explicit DELETE", async () => {
+  const DB = fakeApiDb(apiRows(1));
+  let attempts=0;
+  const index = { async deleteByIds() { attempts++; if(attempts===1) throw new Error("synthetic vector outage"); } };
+  const request = () => new Request("https://lala360.test/v1/memories/mem-00001", {
+    method:"DELETE", headers:{Authorization:"Bearer "+apiToken()}
+  });
+  const first = await worker.fetch(request(),apiEnv(DB,index));
+  assert.equal(first.status,200);
+  assert.equal(DB.rows.length,0);
+  assert.equal(DB.deletions.length,1);
+  assert.equal(attempts,1);
+  const second = await worker.fetch(request(),apiEnv(DB,index));
+  assert.equal(second.status,200);
+  assert.equal(attempts,2);
+});
+
+test("T7: GET /v1/memories returns newest 100 for N=99,100,101,500", async () => {
+  for(const n of [99,100,101,500]) {
+    const DB=fakeApiDb(apiRows(n));
+    const response=await worker.fetch(new Request("https://lala360.test/v1/memories",{
+      headers:{Authorization:"Bearer "+apiToken()}
+    }),apiEnv(DB));
+    assert.equal(response.status,200);
+    const body=await response.json();
+    assert.equal(body.data.length,Math.min(n,100),`N=${n}`);
+    assert.equal(body.data[0].id,`mem-${String(n).padStart(5,"0")}`);
+    if(n>100) assert.equal(body.data.some(r=>r.id==="mem-00001"),false);
+  }
+});
+
+test("T8: after deleting a listed row at N=101, the previously hidden 101st row fills the list", async () => {
+  const DB=fakeApiDb(apiRows(101));
+  const headers={Authorization:"Bearer "+apiToken()};
+  const before=await worker.fetch(new Request("https://lala360.test/v1/memories",{headers}),apiEnv(DB));
+  assert.equal((await before.json()).data.length,100);
+  const deleted=await worker.fetch(new Request("https://lala360.test/v1/memories/mem-00101",{
+    method:"DELETE",headers
+  }),apiEnv(DB));
+  assert.equal(deleted.status,200);
+  const after=await worker.fetch(new Request("https://lala360.test/v1/memories",{headers}),apiEnv(DB));
+  const listed=(await after.json()).data;
+  assert.equal(listed.length,100);
+  assert.equal(listed.some(r=>r.id==="mem-00001"),true);
 });
