@@ -462,51 +462,33 @@ private fun ChatScreen(
             lastHandledMessageCount = messages.size
         }
     }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(26.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Box(
-                Modifier.fillMaxWidth().background(
-                    Brush.linearGradient(
-                        colors = listOf(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surface)
-                    )
-                ).padding(18.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Box(Modifier.size(7.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                            Text("KİŞİSEL YOL ARKADAŞIN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        }
-                        LalaOrb()
-                    }
-                    Text("Merhaba, ben Lala.", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                    Text("Seni dinlemek, önemli şeyleri hatırlamak ve ihtiyaç duyduğunda yanında olmak için buradayım.",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(2.dp))
-                    Text("Birlikte düşünelim  →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                }
+            LalaOrb()
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("Lala360", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Kişisel yol arkadaşın", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-            Column(Modifier.padding(12.dp)) {
-                Text(if (isConnected) "Lala360 AI bağlantısı yapılandırıldı" else "Çevrimdışı geliştirme modu", fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (isConnected) {
-                        if (memoryTransferEnabled) "Mesajların ve izin verdiğin hafıza notların güvenli bağlantı üzerinden sunucuya iletilir."
-                        else "Mesajların güvenli bağlantı üzerinden iletilir. Hafıza notların gönderilmez."
-                    } else {
-                        "Sohbet ve hafıza bu telefonda saklanır. Hafıza aktarımı varsayılan olarak kapalıdır."
-                    },
-                    style = MaterialTheme.typography.bodySmall
-                )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                    Text(
+                        if (isConnected) "Bağlantı ayarlı" else "Yerel mod",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
