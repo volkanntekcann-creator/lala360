@@ -102,8 +102,12 @@ test("T1: cold indexing caps the corpus at 500 for all requested sizes", async (
     assert.equal(h.DB.counts.run, expected, `sync writes N=${n}`);
     assert.equal(h.counts.vectorIds.has(`mem-${String(n).padStart(5, "0")}`), true, `newest row included N=${n}`);
     assert.equal(h.counts.vectorIds.has("mem-00001"), n <= 500, `oldest row inclusion N=${n}`);
-    assert.equal(h.counts.vectorIds.has(`mem-${String(n - 499).padStart(5, "0")}`), n > 500,
-      `oldest row inside 500-row window N=${n}`);
+    if (n > 500) {
+      assert.equal(h.counts.vectorIds.has(`mem-${String(n - 499).padStart(5, "0")}`), true,
+        `oldest row inside 500-row window N=${n}`);
+      assert.equal(h.counts.vectorIds.has(`mem-${String(n - 500).padStart(5, "0")}`), false,
+        `501st-oldest row excluded N=${n}`);
+    }
   }
 });
 
