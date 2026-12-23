@@ -469,6 +469,7 @@ test("CORS preflight advertises the versioned API methods", async () => {
   const response = await worker.fetch(request("/v1/chat", { method: "OPTIONS" }), {});
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("Access-Control-Allow-Methods"), "GET, POST, PUT, DELETE, OPTIONS");
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), "*");
 });
 
 
