@@ -71,7 +71,7 @@ async function syncUserMemories(env, userId, tenantKey) {
   const fetchedRows = rowsResult.results || [];
   const corpusTruncated = fetchedRows.length > MAX_INDEXED_MEMORIES;
   const rows = fetchedRows.slice(0, MAX_INDEXED_MEMORIES);
-  if (!rows.length) return { indexedCount: 0, corpusCount: 0, corpusTruncated, freshVectors: [] };
+  if (!rows.length) return { indexedCount: 0, corpusCount: 0, corpusTruncated, freshVectors: [], activeMemoryIds: [] };
 
   const syncResult = await env.DB.prepare(
     "SELECT memory_id, content_hash, embedding_model, tenant_key FROM memory_vector_sync WHERE user_id = ?"
@@ -120,7 +120,8 @@ async function syncUserMemories(env, userId, tenantKey) {
     indexedCount,
     corpusCount: rows.length,
     corpusTruncated,
-    freshVectors
+    freshVectors,
+    activeMemoryIds: rows.map(row => row.id)
   };
 }
 
@@ -180,10 +181,11 @@ export async function retrieveRelevantMemories(env, userId, query, options = {})
       filter: { user_key: tenantKey },
       returnMetadata: "all"
     });
+    const activeMemoryIds = new Set(sync.activeMemoryIds || []);
     const matchByMemoryId = new Map();
     for (const match of (Array.isArray(vectorResult?.matches) ? vectorResult.matches : [])) {
       const memoryId = match?.metadata?.memory_id;
-      if (typeof memoryId === "string" && memoryId.length <= 128) {
+      if (typeof memoryId === "string" && memoryId.length <= 128 && activeMemoryIds.has(memoryId)) {
         matchByMemoryId.set(memoryId, match);
       }
     }
