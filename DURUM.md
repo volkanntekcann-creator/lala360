@@ -222,3 +222,13 @@ Son güncelleme: 21 Aralık 2026 — Maintenance Watchdog kaynak dalı düzeltme
 - D1 migration, tablo/kolon/index değişikliği, token issuer veya Android istemci değişikliği yoktur. Rate-limit namespace'leri staging API ve production API yapılandırmalarında birbirinden ve token issuer namespace'inden ayrıdır.
 - Limit Cloudflare'ın edge/colo kapsamlı rate-limit davranışına dayanır; küresel ve kesin bir hesap kotası değildir. IP paylaşımı (NAT/VPN) meşru kullanıcıları birlikte sınırlayabilir. Staging/production deploy yapılmadı.
 - PR #87 (Protect auth challenge creation and clean expired records) açıldı: https://github.com/volkanntekcann-creator/lala360/pull/87. İlk CI denemesinde mevcut Google auth test fixture'larının yeni zorunlu limiter binding'ini sağlamadığı görüldü; test fixture'ı düzeltildi. Sonraki doğrulamada Worker testleri 64/64 geçti; Android CI ve Maintenance Watchdog başarılı tamamlandı. Debug APK derlendi, imzası doğrulandı ve artifact yüklendi. Android testDebugUnitTest görevi başarılı durum koduyla tamamlansa da NO-SOURCE raporladı; gerçek Android unit-test kapsamı yoktur.
+
+## 2026-12-23 — D1 staging preflight, CORS ve migration CI doğrulaması
+
+- Yeni değişiklik dalı `feature/d1-preflight-cors-migration-tests`, güncel `main` üzerine kuruldu; eski PR #77 dalı doğrudan birleştirilmedi.
+- Google auth yanıtlarına ve v1 API yanıtlarına açık CORS origin başlığı eklendi.
+- Staging preflight, staging ve production Worker `main` entrypoint dosyalarının gerçekten var olduğunu ve Worker dizini dışına çıkmadığını doğrulayacak şekilde güçlendirildi.
+- API Worker içinde zaten uygulanmış Google auth akışı nedeniyle kullanılmayan ayrı token-issuer staging Wrangler yapılandırması kaldırıldı.
+- D1 migration dosyaları CI'da SQLite uyumluluk motorunda çalıştırılacak; legacy kayıt korunumu ve kullanıcı/hafıza bileşik kimliği doğrulanacak.
+- Android CI'ya migration yürütme testi eklendi; gerçek/uzak D1 üzerinde migration uygulanmadı.
+- Bu değişiklikler kod hazırlığıdır; PR merge, D1 migration, staging/production dağıtımı veya kullanıcıya yayın onayı değildir. CI sonucu bekleniyor.
