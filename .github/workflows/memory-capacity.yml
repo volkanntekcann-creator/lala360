@@ -27,5 +27,7 @@ jobs:
           python-version: "3.12"
       - name: Run mocked AI and Vectorize indexing tests
         run: node --test backend/cloudflare-worker/test/memory_capacity_limits.test.js
+      - name: Run real SQLite migration compatibility tests
+        run: python3 backend/cloudflare-worker/test/migrations_sqlite_test.py
       - name: Run real SQLite limit and deletion tests
         run: python3 backend/cloudflare-worker/test/memory_capacity_sqlite_test.py
