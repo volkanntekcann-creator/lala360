@@ -54,6 +54,7 @@ import java.util.Locale
 private const val PREFS = "lala360_local_data"
 private const val CHAT = "chat_messages"
 private const val MEMORY = "saved_memories"
+private const val MEMORY_OUTBOX = "memory_outbox"
 private const val GATEWAY_URL = "gateway_url"
 private const val CLIENT_TOKEN = "client_token"
 private const val MEMORY_TRANSFER_ENABLED = "memory_transfer_enabled"
@@ -135,7 +136,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onAdd = { item ->
                     val updatedMemories = listOf(item) + memories
-                    if (saveMemories(store, updatedMemories)) {
+                    if (saveMemoryMutation(store, updatedMemories, item, MemoryMutationType.UPSERT)) {
                         memories = updatedMemories
                         true
                     } else {
@@ -144,7 +145,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onDelete = { item ->
                     val updatedMemories = memories - item
-                    if (saveMemories(store, updatedMemories)) {
+                    if (saveMemoryMutation(store, updatedMemories, item, MemoryMutationType.DELETE)) {
                         memories = updatedMemories
                     } else {
                         Toast.makeText(this@MainActivity, "Not silinemedi; yerel kayıt korunuyor.", Toast.LENGTH_LONG).show()
@@ -218,9 +219,24 @@ private fun loadMemories(store: android.content.SharedPreferences): List<MemoryI
     return decoded.items
 }
 
-private fun saveMemories(store: android.content.SharedPreferences, items: List<MemoryItem>): Boolean {
+private fun saveMemoryMutation(
+    store: android.content.SharedPreferences,
+    memories: List<MemoryItem>,
+    item: MemoryItem,
+    operation: MemoryMutationType
+): Boolean {
     if (!decodeMemories(store.getString(MEMORY, "[]")).isValid) return false
-    return store.edit().putString(MEMORY, encodeMemories(items)).commit()
+    val decodedOutbox = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+    if (!decodedOutbox.isValid) return false
+    val updatedOutbox = enqueueMemoryMutation(
+        decodedOutbox.entries, item, operation, System.currentTimeMillis()
+    )
+    // Memory snapshot and pending operation are persisted atomically.
+    // Network delivery waits for authenticated /v1 sync integration.
+    return store.edit()
+        .putString(MEMORY, encodeMemories(memories))
+        .putString(MEMORY_OUTBOX, encodeMemoryOutbox(updatedOutbox))
+        .commit()
 }
 
 private fun localReply(input: String, memories: List<MemoryItem>): LalaReply {
