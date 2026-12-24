@@ -68,10 +68,12 @@ internal class TokenVault(
         return try {
             if (!store.writePendingEncrypted(envelope)) return false
             val staged = store.pendingEncryptedToken() ?: return false
-            if (cipher.decrypt(staged) != token) return false
+            if (runCatching { cipher.decrypt(staged) }.getOrNull() != token) return false
             if (!store.promotePendingEncrypted()) return false
-            if (store.encryptedToken()?.let(cipher::decrypt) != token) return false
+            if (runCatching { store.encryptedToken()?.let(cipher::decrypt) }.getOrNull() != token) return false
             store.removeLegacy()
+        } catch (_: Exception) {
+            false
         } finally {
             // A failed staging/promotion must not leave an uncommitted secret behind.
             store.discardPendingEncrypted()
