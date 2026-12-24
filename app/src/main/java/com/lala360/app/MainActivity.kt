@@ -56,7 +56,6 @@ private const val CHAT = "chat_messages"
 private const val MEMORY = "saved_memories"
 private const val MEMORY_OUTBOX = "memory_outbox"
 private const val GATEWAY_URL = "gateway_url"
-private const val CLIENT_TOKEN = "client_token"
 private const val MEMORY_TRANSFER_ENABLED = "memory_transfer_enabled"
 
 class MainActivity : ComponentActivity() {
@@ -70,6 +69,13 @@ class MainActivity : ComponentActivity() {
             }
         }
         val store = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val tokenVault = TokenVault(SharedPreferencesTokenVaultStore(store), AndroidKeystoreTokenCipher())
+        val initialClientToken = try {
+            tokenVault.load().orEmpty()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Bağlantı anahtarı güvenli alana taşınamadı; eski kayıt korundu. Ayarlardan tekrar deneyebilirsin.", Toast.LENGTH_LONG).show()
+            ""
+        }
         setContent {
             var messages by remember {
                 mutableStateOf<List<ChatMessage>>(
@@ -86,7 +92,7 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf<List<MemoryItem>>(loadMemories(store))
             }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
-            var clientToken by remember { mutableStateOf(store.getString(CLIENT_TOKEN, "") ?: "") }
+            var clientToken by remember { mutableStateOf(initialClientToken) }
             var memoryTransferEnabled by remember { mutableStateOf(store.getBoolean(MEMORY_TRANSFER_ENABLED, false)) }
             var isSending by remember { mutableStateOf(false) }
             LalaApp(
@@ -125,10 +131,19 @@ class MainActivity : ComponentActivity() {
                     speechOutput?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lala-reply")
                 },
                 onSaveSettings = { url, token ->
-                    gatewayUrl = url.trim().trimEnd('/')
-                    clientToken = token.trim()
-                    store.edit().putString(GATEWAY_URL, gatewayUrl)
-                        .putString(CLIENT_TOKEN, clientToken).apply()
+                    val normalizedToken = token.trim()
+                    val saved = try {
+                        tokenVault.save(normalizedToken)
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (saved) {
+                        gatewayUrl = url.trim().trimEnd('/')
+                        clientToken = normalizedToken
+                        store.edit().putString(GATEWAY_URL, gatewayUrl).apply()
+                    } else {
+                        Toast.makeText(this@MainActivity, "Bağlantı anahtarı güvenli biçimde kaydedilemedi; mevcut kayıt korundu.", Toast.LENGTH_LONG).show()
+                    }
                 },
                 onMemoryTransferChanged = { enabled ->
                     memoryTransferEnabled = enabled
