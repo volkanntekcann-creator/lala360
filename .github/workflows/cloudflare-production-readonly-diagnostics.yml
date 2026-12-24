@@ -82,9 +82,9 @@ jobs:
             echo
             echo "| Item | Repository expectation | Cloudflare result |"
             echo "|---|---|---|"
-            echo "| Wrangler Worker name | `$wrangler_name` | pending |"
-            echo "| Expected repository | `$EXPECTED_REPOSITORY` | pending |"
-            echo "| Expected root directory | `$EXPECTED_ROOT_DIRECTORY` | pending |"
+            printf '| Wrangler Worker name | %s | pending |\n' "$wrangler_name"
+            printf '| Expected repository | %s | pending |\n' "$EXPECTED_REPOSITORY"
+            printf '| Expected root directory | %s | pending |\n' "$EXPECTED_ROOT_DIRECTORY"
             echo
             echo "### Worker and Build configuration"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -98,13 +98,13 @@ jobs:
 
             worker_json="$(jq -c --arg name "$candidate" '[.result[]? | select(.id == $name)] | .[0] // empty' "$scripts_file")"
             if [[ -z "$worker_json" ]]; then
-              echo "- Worker `$candidate`: not found in this account." >> "$GITHUB_STEP_SUMMARY"
+              printf -- '- Worker %s: not found in this account.\n' "$candidate" >> "$GITHUB_STEP_SUMMARY"
               continue
             fi
 
             found_any=true
             script_tag="$(jq -r '.tag // empty' <<< "$worker_json")"
-            echo "- Worker `$candidate` exists; script tag: `$script_tag`." >> "$GITHUB_STEP_SUMMARY"
+            printf -- '- Worker %s exists; script tag: %s.\n' "$candidate" "$script_tag" >> "$GITHUB_STEP_SUMMARY"
 
             if [[ -z "$script_tag" ]]; then
               echo "  - Build configuration: not queried (Cloudflare did not return a script tag)." >> "$GITHUB_STEP_SUMMARY"
