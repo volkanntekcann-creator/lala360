@@ -84,7 +84,7 @@ jobs:
             echo "|---|---|---|"
             echo "| Wrangler Worker name | `$wrangler_name` | pending |"
             echo "| Expected repository | `$EXPECTED_REPOSITORY` | pending |"
-            echo "| Expected root directory | `/$EXPECTED_ROOT_DIRECTORY` | pending |"
+            echo "| Expected root directory | `$EXPECTED_ROOT_DIRECTORY` | pending |"
             echo
             echo "### Worker and Build configuration"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -119,7 +119,7 @@ jobs:
               continue
             fi
 
-            jq -r --arg expected_repo "$EXPECTED_REPOSITORY" --arg expected_root "/$EXPECTED_ROOT_DIRECTORY" '
+            jq -r --arg expected_repo "$EXPECTED_REPOSITORY" --arg expected_root "$EXPECTED_ROOT_DIRECTORY" '
               .result as $r |
               "  - Git provider: " + ($r.git_repository.provider_type // "not configured"),
               "  - Repository: " + (($r.git_repository.provider_account_name // "") + "/" + ($r.git_repository.repo_name // "not configured")),
@@ -128,7 +128,7 @@ jobs:
               "  - Build command: " + ($r.production_settings.build_command // "(empty)"),
               "  - Deploy command: " + ($r.production_settings.deploy_command // "(empty)"),
               "  - Repository match: " + (if (($r.git_repository.provider_account_name // "") + "/" + ($r.git_repository.repo_name // "")) == $expected_repo then "YES" else "NO" end),
-              "  - Root directory match: " + (if (($r.production_settings.root_directory // "/") == $expected_root) then "YES" else "NO" end)
+              "  - Root directory match: " + (if ((($r.production_settings.root_directory // "/") | ltrimstr("/")) == $expected_root) then "YES" else "NO" end)
             ' "$config_file" >> "$GITHUB_STEP_SUMMARY"
 
             builds_file="$tmp/builds-$candidate.json"
