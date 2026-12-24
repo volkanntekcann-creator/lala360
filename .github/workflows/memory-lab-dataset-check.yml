@@ -1,0 +1,28 @@
+name: Memory Lab Dataset v3 Validation
+
+on:
+  push:
+    branches:
+      - lab/expand-synthetic-retrieval-v3
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate synthetic dataset and lab evaluators
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out isolated lab branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate dataset invariants
+        run: node backend/memory-lab/validate_dataset.mjs
+      - name: Test evaluator regressions
+        run: node backend/memory-lab/test_evaluators.mjs
+      - name: Test autonomous lab control cycle
+        run: node --test backend/memory-lab/run_lab.test.mjs backend/memory-lab/experiment_queue.test.mjs
