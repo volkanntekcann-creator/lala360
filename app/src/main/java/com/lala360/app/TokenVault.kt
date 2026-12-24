@@ -36,10 +36,10 @@ internal class TokenVault(
         check(cipher.decrypt(envelope) == legacy) {
             "Şifreli token doğrulanamadı; eski kayıt korundu."
         }
-        check(store.writePendingEncrypted(envelope)) {
-            "Token güvenli alana yazılamadı; eski kayıt korundu."
-        }
         try {
+            check(store.writePendingEncrypted(envelope)) {
+                "Token güvenli alana yazılamadı; eski kayıt korundu."
+            }
             val staged = store.pendingEncryptedToken()
                 ?: error("Geçici şifreli token bulunamadı; eski kayıt korundu.")
             check(cipher.decrypt(staged) == legacy) {
@@ -65,8 +65,8 @@ internal class TokenVault(
         require(token.isNotBlank()) { "Bağlantı anahtarı boş olamaz." }
         val envelope = cipher.encrypt(token)
         if (cipher.decrypt(envelope) != token) return false
-        if (!store.writePendingEncrypted(envelope)) return false
         return try {
+            if (!store.writePendingEncrypted(envelope)) return false
             val staged = store.pendingEncryptedToken() ?: return false
             if (cipher.decrypt(staged) != token) return false
             if (!store.promotePendingEncrypted()) return false
