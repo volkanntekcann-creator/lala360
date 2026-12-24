@@ -232,3 +232,13 @@ Son güncelleme: 21 Aralık 2026 — Maintenance Watchdog kaynak dalı düzeltme
 - D1 migration dosyaları CI'da SQLite uyumluluk motorunda çalıştırılacak; legacy kayıt korunumu ve kullanıcı/hafıza bileşik kimliği doğrulanacak.
 - Android CI'ya migration yürütme testi eklendi; gerçek/uzak D1 üzerinde migration uygulanmadı.
 - Bu değişiklikler kod hazırlığıdır; PR merge, D1 migration, staging/production dağıtımı veya kullanıcıya yayın onayı değildir. CI sonucu bekleniyor.
+
+
+## 2026-12-24 — Android yerel hafıza outbox hazırlığı
+
+- Kullanıcı onayıyla feature/android-memory-outbox dalında yerel hafıza aktarım kuyruğu eklendi.
+- Hafıza ekleme ve silme işlemleri, güncel yerel hafıza görüntüsüyle aynı SharedPreferences commit işleminde kalıcı bekleyen operasyon olarak yazılır.
+- Kuyruk operasyonları UUID tabanlıdır; aynı hafıza için yeni işlem önceki bekleyen işlemi son durumla değiştirir. Silme işlemi DELETE tombstone olarak saklanır.
+- Eski kurulumlarda kuyruk anahtarı yoksa boş kuyruk varsayılır. Bozuk kuyruk JSON'u üzerine yazılmaz; işlem güvenli biçimde reddedilir.
+- Bu PR ağ üzerinden aktarım yapmaz. Google/JWT kimlik doğrulaması ve /v1 senkronizasyonu tamamlanana kadar kuyruk cihazda bekler. Staging, D1, Worker, secret ve production değiştirilmez.
+- Test ve CI/APK sonucu bekleniyor; PR henüz açılmadı veya birleştirilmedi.
