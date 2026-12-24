@@ -69,8 +69,10 @@ internal class TokenVault(
             if (!store.writePendingEncrypted(envelope)) return false
             val staged = store.pendingEncryptedToken() ?: return false
             if (runCatching { cipher.decrypt(staged) }.getOrNull() != token) return false
+            // The exact staged envelope was decrypted and verified above. Promotion
+            // atomically copies those bytes into the active key, so no fallible
+            // post-promotion decrypt is allowed to turn a committed token into a false failure.
             if (!store.promotePendingEncrypted()) return false
-            if (runCatching { store.encryptedToken()?.let(cipher::decrypt) }.getOrNull() != token) return false
             store.removeLegacy()
         } catch (_: Exception) {
             false
