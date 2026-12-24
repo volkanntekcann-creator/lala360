@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "language": "tr",
   "purpose": "Lala360 Türkçe kişisel hafıza retrieval benchmark; sentetik ve kişisel veri içermeyen başlangıç kümesi.",
   "memory_facts": [
@@ -950,6 +950,274 @@
         "M046"
       ],
       "category": "updated-fact"
+    },
+    {
+      "id": "R068",
+      "query": "Benimle konuşurken hangi samimi hitap biçimini kullanmalısın?",
+      "relevant_memory_ids": [
+        "M001"
+      ],
+      "category": "paraphrase"
+    },
+    {
+      "id": "R069",
+      "query": "Mayıs ayında hangi iki kişinin doğum günleri kayıtlı?",
+      "relevant_memory_ids": [
+        "M002",
+        "M014"
+      ],
+      "category": "multi-fact"
+    },
+    {
+      "id": "R070",
+      "query": "Deniz yemek seçerken hangi geleneksel yemeği seviyor?",
+      "relevant_memory_ids": [
+        "M003"
+      ],
+      "category": "semantic"
+    },
+    {
+      "id": "R071",
+      "query": "Aylık toplantı takvimde ayın ikinci salısına mı konmuştu?",
+      "relevant_memory_ids": [
+        "M004"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R072",
+      "query": "Renk tercihim koyu mavi tonlarından hangisiydi?",
+      "relevant_memory_ids": [
+        "M005"
+      ],
+      "category": "paraphrase"
+    },
+    {
+      "id": "R073",
+      "query": "Tarçın adlı evcil hayvan Mina'nın mı?",
+      "relevant_memory_ids": [
+        "M006"
+      ],
+      "category": "entity-relation"
+    },
+    {
+      "id": "R074",
+      "query": "Randevunun Eskişehir'de olmayacağı söylenmişti; doğru şehir hangisi?",
+      "relevant_memory_ids": [
+        "M007"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R075",
+      "query": "Telefonumda Google'ın mobil işletim sistemi mi var?",
+      "relevant_memory_ids": [
+        "M008"
+      ],
+      "category": "paraphrase"
+    },
+    {
+      "id": "R076",
+      "query": "Teslim tarihi için 10 Haziran bilgisini mi, son güncellemeyi mi esas almalısın?",
+      "relevant_memory_ids": [
+        "M009"
+      ],
+      "category": "updated-fact"
+    },
+    {
+      "id": "R077",
+      "query": "Kahveyi tatlandırmak için şeker kullanıyor muyum?",
+      "relevant_memory_ids": [
+        "M010"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R078",
+      "query": "Atlas ve Byte'ın anlatım tarzlarını birbirinden ayır.",
+      "relevant_memory_ids": [
+        "M011"
+      ],
+      "category": "multi-entity"
+    },
+    {
+      "id": "R079",
+      "query": "Yedekleme dosyaları depolanırken hangi güvenlik yöntemi uygulanıyor?",
+      "relevant_memory_ids": [
+        "M012"
+      ],
+      "category": "semantic"
+    },
+    {
+      "id": "R080",
+      "query": "Toplantı yaklaşırken uyarıyı ne kadar önceden vermelisin?",
+      "relevant_memory_ids": [
+        "M013"
+      ],
+      "category": "numeric"
+    },
+    {
+      "id": "R081",
+      "query": "2026 sonbaharında planladığım şehir dışı gezi nereye?",
+      "relevant_memory_ids": [
+        "M023"
+      ],
+      "category": "indirect"
+    },
+    {
+      "id": "R082",
+      "query": "Hafta içi iş yapmak için sabah saatleri mi akşam saatleri mi daha uygun?",
+      "relevant_memory_ids": [
+        "M015"
+      ],
+      "category": "preference"
+    },
+    {
+      "id": "R083",
+      "query": "Test API ile canlı API aynı ortamı mı kullanıyor?",
+      "relevant_memory_ids": [
+        "M016",
+        "M021"
+      ],
+      "category": "environment"
+    },
+    {
+      "id": "R084",
+      "query": "Proje notlarında tercih ettiğim biçim işaretlemeli metin miydi?",
+      "relevant_memory_ids": [
+        "M017"
+      ],
+      "category": "paraphrase"
+    },
+    {
+      "id": "R085",
+      "query": "Bursa'da yaşayan Ece hangi iş birimiyle ilişkili?",
+      "relevant_memory_ids": [
+        "M019"
+      ],
+      "category": "entity-disambiguation"
+    },
+    {
+      "id": "R086",
+      "query": "Toplantı planında pazartesiyi dışarıda bırakırsak hangi günler kalıyor?",
+      "relevant_memory_ids": [
+        "M020"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R087",
+      "query": "Yedek olarak tuttuğum cep telefonunun rengi nedir?",
+      "relevant_memory_ids": [
+        "M022"
+      ],
+      "category": "entity-relation"
+    },
+    {
+      "id": "R088",
+      "query": "Hatırlatma ayarı eski 08.00 yerine hangi saate çekildi?",
+      "relevant_memory_ids": [
+        "M024"
+      ],
+      "category": "updated-fact"
+    },
+    {
+      "id": "R089",
+      "query": "Proje için kabul edilen bütçe miktarı ve para birimi nedir?",
+      "relevant_memory_ids": [
+        "M025",
+        "M031"
+      ],
+      "category": "multi-fact"
+    },
+    {
+      "id": "R090",
+      "query": "Dosyaları kişisel Google Drive'a yüklemek kurala uygun mu?",
+      "relevant_memory_ids": [
+        "M026"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R091",
+      "query": "Köpük isimli köpeğin sahibi kim?",
+      "relevant_memory_ids": [
+        "M027"
+      ],
+      "category": "entity-relation"
+    },
+    {
+      "id": "R092",
+      "query": "Uzun bir rapor hazırlarken önce hangi dosya türünü sunmalısın?",
+      "relevant_memory_ids": [
+        "M028"
+      ],
+      "category": "preference"
+    },
+    {
+      "id": "R093",
+      "query": "Ürün toplantısından kesinleşmiş bir karar çıktı mı, yoksa ertelendi mi?",
+      "relevant_memory_ids": [
+        "M029"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R094",
+      "query": "VIA X30 Plus yeni cihazım mı, yoksa eski cihaz bilgisi mi?",
+      "relevant_memory_ids": [
+        "M030"
+      ],
+      "category": "uncertainty"
+    },
+    {
+      "id": "R095",
+      "query": "Her ayın son iş gününde hangi çıktı hazırlanıyor?",
+      "relevant_memory_ids": [
+        "M032"
+      ],
+      "category": "temporal"
+    },
+    {
+      "id": "R096",
+      "query": "Sessiz saat aralığında, örneğin gece 23.30'da bildirim göndermeli misin?",
+      "relevant_memory_ids": [
+        "M033"
+      ],
+      "category": "negation"
+    },
+    {
+      "id": "R097",
+      "query": "Toplantı tutanağında kararlarla görev sahipleri aynı başlıkta mı tutulmalı?",
+      "relevant_memory_ids": [
+        "M034"
+      ],
+      "category": "semantic"
+    },
+    {
+      "id": "R098",
+      "query": "Proje sahibi belli olsa da teknik onay makamı atanmış mı?",
+      "relevant_memory_ids": [
+        "M035"
+      ],
+      "category": "uncertainty"
+    },
+    {
+      "id": "R099",
+      "query": "Yolculuk tercihimde aktarmasız olma mı, yalnızca düşük ücret mi belirleyici?",
+      "relevant_memory_ids": [
+        "M036"
+      ],
+      "category": "preference"
+    },
+    {
+      "id": "R100",
+      "query": "Ürün değerlendirmesinin önceki ve son kabul edilen tarihleri hangileri?",
+      "relevant_memory_ids": [
+        "M037",
+        "M038"
+      ],
+      "category": "updated-fact"
     }
   ],
   "mutation_scenarios": [
@@ -1268,7 +1536,8 @@
   ],
   "changelog": [
     "v2: 12 sentetik hafıza kaydı, 30 retrieval sorgusu ve 12 mutation senaryosu eklendi.",
-    "v2: Zamansal güncellik, benzer isimli kişi ayrıştırma, dolaylı Türkçe sorgu, olumsuzluk ve güncelleme/silme sızıntısı kapsamı genişletildi."
+    "v2: Zamansal güncellik, benzer isimli kişi ayrıştırma, dolaylı Türkçe sorgu, olumsuzluk ve güncelleme/silme sızıntısı kapsamı genişletildi.",
+    "v3: 33 yeni, elle etiketlenmiş sentetik retrieval sorgusu eklendi; sorgu sayısı 67'den 100'e çıkarıldı. Yeni sorgular mevcut 48 sentetik olguyu kullanır; gerçek kullanıcı verisi veya model çıktısından üretilmiş etiket içermez."
   ],
   "evaluation_policy": {
     "data_type": "synthetic",
