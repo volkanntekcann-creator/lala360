@@ -1,0 +1,56 @@
+package com.lala360.app
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+internal enum class MemoryMutationType { UPSERT, DELETE }
+internal data class MemoryOutboxEntry(
+    val operationId: String,
+    val memoryId: String,
+    val operation: MemoryMutationType,
+    val title: String,
+    val detail: String,
+    val createdAtMillis: Long
+)
+internal data class MemoryOutboxDecodeResult(val entries: List<MemoryOutboxEntry>, val isValid: Boolean)
+
+internal fun decodeMemoryOutbox(serialized: String?): MemoryOutboxDecodeResult {
+    val source = serialized?.takeIf { it.isNotBlank() } ?: "[]"
+    return try {
+        val array = JSONArray(source)
+        val entries = (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            val operation = MemoryMutationType.valueOf(item.getString("operation"))
+            val operationId = item.getString("operationId").trim()
+            val memoryId = item.getString("memoryId").trim()
+            require(operationId.isNotBlank() && memoryId.isNotBlank())
+            MemoryOutboxEntry(operationId, memoryId, operation, item.optString("title"),
+                item.optString("detail"), item.getLong("createdAtMillis"))
+        }
+        MemoryOutboxDecodeResult(entries, true)
+    } catch (_: Exception) {
+        MemoryOutboxDecodeResult(emptyList(), false)
+    }
+}
+
+internal fun enqueueMemoryMutation(
+    current: List<MemoryOutboxEntry>,
+    item: MemoryItem,
+    operation: MemoryMutationType,
+    createdAtMillis: Long,
+    operationId: String = UUID.randomUUID().toString()
+): List<MemoryOutboxEntry> {
+    val next = MemoryOutboxEntry(operationId, item.id, operation, item.title, item.detail, createdAtMillis)
+    return current.filterNot { it.memoryId == item.id } + next
+}
+
+internal fun encodeMemoryOutbox(entries: List<MemoryOutboxEntry>): String {
+    val array = JSONArray()
+    entries.forEach { entry ->
+        array.put(JSONObject().put("operationId", entry.operationId).put("memoryId", entry.memoryId)
+            .put("operation", entry.operation.name).put("title", entry.title).put("detail", entry.detail)
+            .put("createdAtMillis", entry.createdAtMillis))
+    }
+    return array.toString()
+}
