@@ -17,8 +17,11 @@ internal interface TokenCipher {
 
 internal interface TokenVaultStore {
     fun encryptedToken(): String?
+    fun pendingEncryptedToken(): String?
     fun legacyToken(): String?
-    fun writeEncrypted(envelope: String): Boolean
+    fun writePendingEncrypted(envelope: String): Boolean
+    fun promotePendingEncrypted(): Boolean
+    fun discardPendingEncrypted(): Boolean
     fun removeLegacy(): Boolean
 }
 
@@ -30,11 +33,27 @@ internal class TokenVault(
         store.encryptedToken()?.let { return cipher.decrypt(it) }
         val legacy = store.legacyToken() ?: return null
         val envelope = cipher.encrypt(legacy)
-        check(store.writeEncrypted(envelope)) {
-            "Token güvenli alana yazılamadı; eski kayıt korundu."
-        }
         check(cipher.decrypt(envelope) == legacy) {
             "Şifreli token doğrulanamadı; eski kayıt korundu."
+        }
+        check(store.writePendingEncrypted(envelope)) {
+            "Token güvenli alana yazılamadı; eski kayıt korundu."
+        }
+        try {
+            val staged = store.pendingEncryptedToken()
+                ?: error("Geçici şifreli token bulunamadı; eski kayıt korundu.")
+            check(cipher.decrypt(staged) == legacy) {
+                "Geçici şifreli token doğrulanamadı; eski kayıt korundu."
+            }
+            check(store.promotePendingEncrypted()) {
+                "Şifreli token etkinleştirilemedi; eski kayıt korundu."
+            }
+            check(store.encryptedToken()?.let(cipher::decrypt) == legacy) {
+                "Etkin şifreli token doğrulanamadı; eski kayıt korundu."
+            }
+        } catch (error: Exception) {
+            store.discardPendingEncrypted()
+            throw error
         }
         check(store.removeLegacy()) {
             "Token şifrelendi ancak eski kayıt kaldırılamadı; eski kayıt korundu."
@@ -45,9 +64,18 @@ internal class TokenVault(
     fun save(token: String): Boolean {
         require(token.isNotBlank()) { "Bağlantı anahtarı boş olamaz." }
         val envelope = cipher.encrypt(token)
-        if (!store.writeEncrypted(envelope)) return false
-        check(cipher.decrypt(envelope) == token) { "Şifreli token doğrulanamadı." }
-        return store.removeLegacy()
+        if (cipher.decrypt(envelope) != token) return false
+        if (!store.writePendingEncrypted(envelope)) return false
+        return try {
+            val staged = store.pendingEncryptedToken() ?: return false
+            if (cipher.decrypt(staged) != token) return false
+            if (!store.promotePendingEncrypted()) return false
+            if (store.encryptedToken()?.let(cipher::decrypt) != token) return false
+            store.removeLegacy()
+        } finally {
+            // A failed staging/promotion must not leave an uncommitted secret behind.
+            store.discardPendingEncrypted()
+        }
     }
 }
 
@@ -57,11 +85,25 @@ internal class SharedPreferencesTokenVaultStore(
     override fun encryptedToken(): String? =
         preferences.getString(ENCRYPTED_TOKEN_KEY, null)
 
+    override fun pendingEncryptedToken(): String? =
+        preferences.getString(PENDING_ENCRYPTED_TOKEN_KEY, null)
+
     override fun legacyToken(): String? =
         preferences.getString(LEGACY_TOKEN_KEY, null)
 
-    override fun writeEncrypted(envelope: String): Boolean =
-        preferences.edit().putString(ENCRYPTED_TOKEN_KEY, envelope).commit()
+    override fun writePendingEncrypted(envelope: String): Boolean =
+        preferences.edit().putString(PENDING_ENCRYPTED_TOKEN_KEY, envelope).commit()
+
+    override fun promotePendingEncrypted(): Boolean {
+        val pending = pendingEncryptedToken() ?: return false
+        return preferences.edit()
+            .putString(ENCRYPTED_TOKEN_KEY, pending)
+            .remove(PENDING_ENCRYPTED_TOKEN_KEY)
+            .commit()
+    }
+
+    override fun discardPendingEncrypted(): Boolean =
+        preferences.edit().remove(PENDING_ENCRYPTED_TOKEN_KEY).commit()
 
     override fun removeLegacy(): Boolean =
         preferences.edit().remove(LEGACY_TOKEN_KEY).commit()
@@ -69,6 +111,7 @@ internal class SharedPreferencesTokenVaultStore(
     companion object {
         const val LEGACY_TOKEN_KEY = "client_token"
         const val ENCRYPTED_TOKEN_KEY = "client_token_keystore_v1"
+        const val PENDING_ENCRYPTED_TOKEN_KEY = "client_token_keystore_pending_v1"
     }
 }
 
