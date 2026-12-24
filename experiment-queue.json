@@ -1,48 +1,48 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-24T08:50:48.100Z",
-  "pending_count": 3,
-  "resolved_count": 1,
+  "updated_at": "2026-12-24T09:46:00.000Z",
+  "pending_count": 2,
+  "resolved_count": 2,
   "items": [
     {
       "id": "run-mutation-benchmark",
       "priority": "high",
-      "reason": "Mutation/deletion sonuçları bu döngüde sunulmadı; silme ve güncelleme güvenlik kapısı ölçülmedi.",
-      "requires": "Mutation senaryolarının gerçek evaluator çıktısı.",
+      "reason": "16 mutation senaryosunun gerçek sistem çıktıları henüz üretilmedi; silme ve güncelleme güvenlik kapısı ölçülmedi.",
+      "requires": "İzole sentetik test ortamından gerçek retrieved_memory_ids ve answer çıktıları; staging D1/Worker gerekiyorsa ayrı yetki ve test hesabı.",
       "status": "pending",
       "created_at": "2026-12-21T08:52:34.792Z",
-      "updated_at": "2026-12-24T08:50:48.100Z",
+      "updated_at": "2026-12-24T09:46:00.000Z",
       "resolved_at": null
     },
     {
       "id": "run-retrieval-benchmark",
       "priority": "high",
-      "reason": "Bu döngüye retrieval sonuç dosyası verilmedi; model sıralama kalitesi güncellenemedi.",
-      "requires": "Ücretsiz/izinli bir çalıştırma ortamında sabit revizyonlu embedding benchmark çıktısı.",
+      "reason": "100 sorguluk v3 veri kümesi için yeni sabit revizyonlu model sonuçları henüz yok.",
+      "requires": "Ücretsiz/izinli CPU veya ücretsiz Colab oturumunda Qwen3-Embedding-0.6B ve BGE-M3 sıralama çıktıları; model revizyonu ve donanım metaverisi.",
       "status": "pending",
       "created_at": "2026-12-21T08:52:34.792Z",
-      "updated_at": "2026-12-24T08:50:48.100Z",
+      "updated_at": "2026-12-24T09:46:00.000Z",
       "resolved_at": null
     },
     {
       "id": "validate-retrieval-dataset-v3",
       "priority": "high",
-      "reason": "v3 veri kümesi 100 sentetik retrieval sorgusuna çıkarıldı; kaynak validator/evaluator ve CI henüz çalıştırılmadı.",
-      "requires": "İzole dalda GitHub Actions doğrulaması; başarısızlık varsa yalnızca sentetik fixture düzeltmesi. Merge/production değişikliği yok.",
+      "reason": "v3 veri kümesi kaynak validator, evaluator regresyon testleri ve laboratuvar kontrol döngüsü testlerinden oluşan GitHub Actions çalışmasını başarıyla geçti (run 51475393405).",
+      "requires": "Tamamlandı; CI başarılı.",
       "status": "resolved",
       "created_at": "2026-12-24T00:40:00.000Z",
-      "updated_at": "2026-12-24T08:50:48.100Z",
-      "resolved_at": "2026-12-24T08:50:48.100Z"
+      "updated_at": "2026-12-24T09:46:00.000Z",
+      "resolved_at": "2026-12-24T09:46:00.000Z"
     },
     {
       "id": "grow-benchmark-dataset",
       "priority": "medium",
-      "reason": "Retrieval kümesi 67 sorgu; kategori bazında güvenilir genelleme için küçük.",
-      "requires": "Etiket sızıntısını önleyen, en az 100 sorguluk genişletilmiş sentetik küme.",
-      "status": "pending",
+      "reason": "Retrieval kümesi 100 sentetik sorguya çıkarıldı (R068–R100).",
+      "requires": "Tamamlandı; 48 sentetik hafıza olgusu ve 100 retrieval sorgusu mevcut.",
+      "status": "resolved",
       "created_at": "2026-12-21T08:52:34.792Z",
-      "updated_at": "2026-12-24T08:50:48.100Z",
-      "resolved_at": null
+      "updated_at": "2026-12-24T09:46:00.000Z",
+      "resolved_at": "2026-12-24T09:46:00.000Z"
     }
   ]
 }
