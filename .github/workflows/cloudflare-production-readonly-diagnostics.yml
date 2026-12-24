@@ -1,0 +1,156 @@
+name: Cloudflare production read-only diagnostics
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_read_only:
+        description: "I confirm read-only Cloudflare API checks. No writes, configuration changes, or deployments."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lala360-cloudflare-production-readonly
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_read_only == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_ACCOUNT_ID: "2e9b1d0bbade0956cb60ca90daca1c7c"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      EXPECTED_REPOSITORY: "volkanntekcann-creator/lala360"
+      EXPECTED_WORKER_NAME: "lala360"
+      EXPECTED_ROOT_DIRECTORY: "backend/cloudflare-worker"
+    steps:
+      - name: Checkout main configuration
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Verify required secret is present
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is missing. No Cloudflare API request was made."
+            exit 1
+          fi
+          echo "Cloudflare API token is present; its value will not be printed."
+
+      - name: Read Cloudflare Workers Builds configuration
+        id: inspect
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+
+          api="https://api.cloudflare.com/client/v4"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+
+          cf_get() {
+            local path="$1"
+            local output="$2"
+            curl --silent --show-error --output "$output" --write-out '%{http_code}' \
+              --header "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              --header "Content-Type: application/json" \
+              "$api$path"
+          }
+
+          scripts_file="$tmp/scripts.json"
+          status="$(cf_get "/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts" "$scripts_file")"
+          if [[ "$status" != "200" ]] || [[ "$(jq -r '.success // false' "$scripts_file")" != "true" ]]; then
+            echo "::error::Could not list Worker scripts (HTTP $status). Check token permissions: Workers Scripts Read."
+            jq -r '.errors[]?.message // empty' "$scripts_file" | sed 's/^/Cloudflare: /'
+            exit 1
+          fi
+
+          wrangler_name="$(sed -nE 's/^name[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' backend/cloudflare-worker/wrangler.toml | head -n1)"
+          if [[ -z "$wrangler_name" ]]; then
+            echo "::error::Could not read Worker name from backend/cloudflare-worker/wrangler.toml."
+            exit 1
+          fi
+
+          {
+            echo "## Cloudflare production read-only diagnostics"
+            echo
+            echo "| Item | Repository expectation | Cloudflare result |"
+            echo "|---|---|---|"
+            echo "| Wrangler Worker name | `$wrangler_name` | pending |"
+            echo "| Expected repository | `$EXPECTED_REPOSITORY` | pending |"
+            echo "| Expected root directory | `$EXPECTED_ROOT_DIRECTORY` | pending |"
+            echo
+            echo "### Worker and Build configuration"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          found_any=false
+          for candidate in "$wrangler_name" "volkan-os"; do
+            [[ -n "$candidate" ]] || continue
+            if [[ "$candidate" == "volkan-os" && "$candidate" == "$wrangler_name" ]]; then
+              continue
+            fi
+
+            worker_json="$(jq -c --arg name "$candidate" '[.result[]? | select(.id == $name)] | .[0] // empty' "$scripts_file")"
+            if [[ -z "$worker_json" ]]; then
+              echo "- Worker `$candidate`: not found in this account." >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+
+            found_any=true
+            script_tag="$(jq -r '.tag // empty' <<< "$worker_json")"
+            echo "- Worker `$candidate` exists; script tag: `$script_tag`." >> "$GITHUB_STEP_SUMMARY"
+
+            if [[ -z "$script_tag" ]]; then
+              echo "  - Build configuration: not queried (Cloudflare did not return a script tag)." >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+
+            config_file="$tmp/config-$candidate.json"
+            config_status="$(cf_get "/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers/$script_tag" "$config_file")"
+            if [[ "$config_status" != "200" ]] || [[ "$(jq -r '.success // false' "$config_file")" != "true" ]]; then
+              echo "  - Build configuration: unavailable (HTTP $config_status)." >> "$GITHUB_STEP_SUMMARY"
+              jq -r '.errors[]?.message // empty' "$config_file" | sed 's/^/  - Cloudflare: /' >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+
+            jq -r --arg expected_repo "$EXPECTED_REPOSITORY" --arg expected_root "$EXPECTED_ROOT_DIRECTORY" '
+              .result as $r |
+              "  - Git provider: " + ($r.git_repository.provider_type // "not configured"),
+              "  - Repository: " + (($r.git_repository.provider_account_name // "") + "/" + ($r.git_repository.repo_name // "not configured")),
+              "  - Production branch: " + ($r.git_repository.branch // "not configured"),
+              "  - Root directory: " + ($r.production_settings.root_directory // "/ (default)"),
+              "  - Build command: " + ($r.production_settings.build_command // "(empty)"),
+              "  - Deploy command: " + ($r.production_settings.deploy_command // "(empty)"),
+              "  - Repository match: " + (if (($r.git_repository.provider_account_name // "") + "/" + ($r.git_repository.repo_name // "")) == $expected_repo then "YES" else "NO" end),
+              "  - Root directory match: " + (if ((($r.production_settings.root_directory // "/") | ltrimstr("/")) == $expected_root) then "YES" else "NO" end)
+            ' "$config_file" >> "$GITHUB_STEP_SUMMARY"
+
+            builds_file="$tmp/builds-$candidate.json"
+            builds_status="$(cf_get "/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers/$script_tag/builds" "$builds_file")"
+            if [[ "$builds_status" == "200" ]] && [[ "$(jq -r '.success // false' "$builds_file")" == "true" ]]; then
+              echo "  - Recent builds (metadata only; logs and secrets are not printed):" >> "$GITHUB_STEP_SUMMARY"
+              jq -r '(.result // [])[:5][]? | "    - " + (.created_on // "date unknown") + " | " + (.status // "status unknown") + " | " + (.build_outcome // "outcome unknown") + " | branch " + (.build_trigger_metadata.branch // "unknown") + " | id " + (.build_uuid // "unknown")' "$builds_file" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "  - Recent build history: unavailable (HTTP $builds_status)." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+          if [[ "$found_any" != "true" ]]; then
+            echo "::error::Neither expected Worker name nor legacy service name was found. Check Workers Scripts Read access and account selection."
+            exit 1
+          fi
+
+          {
+            echo
+            echo "### Safety"
+            echo "- This workflow uses GET requests only."
+            echo "- No Worker, build configuration, secret, route, database, or deployment was changed."
+            echo "- API token values, build token UUIDs, environment variable values, and build logs are never printed."
+            echo "- If the Builds API returns 401/403, use a user-owned Cloudflare API token with Workers CI Read and Workers Scripts Read permissions."
+          } >> "$GITHUB_STEP_SUMMARY"
