@@ -404,3 +404,22 @@ Karşılaştırmada:
 5. D1 migration ve staging doğrulaması ancak kapsam, geri dönüş ve veri koruma planı hazırlandıktan ve kullanıcı açıkça onayladıktan sonra yapılır.
 
 Bu incelemede kod, migration, secret, D1, Vectorize, staging veya production değiştirilmemiştir. PR merge edilmemiştir.
+
+
+### 13.6. Cloudflare external check ve CI yorumlama sınırı
+
+25 Aralık incelemesinde PR #99 ve PR #102 commit'lerinde şu dış kontrol başarısız görünüyordu:
+- Check adı: `Workers Builds: volkan-os`
+- Sağlayıcı: Cloudflare Workers and Pages
+- PR #99 build ID: `93f772a5-1755-402f-8f1b-26a25ae68a9f`
+- PR #102 build ID: `075e16c9-29a6-4861-88e1-0f4565fd60bf`
+
+Aynı dış kontrolün Android token saklama değişikliği ve Worker test değişikliği gibi farklı kapsamlı iki PR'da başarısız olması, sorunun yalnızca PR kodundan kaynaklandığını söylemeyi engeller. Ancak Cloudflare build loglarının ayrıntıları bu incelemede okunamadı; kök neden doğrulanmış değildir. Worker adı, root directory veya Wrangler yapılandırması olası inceleme başlıklarıdır; kanıt olmadan kesin neden kabul edilmez.
+
+PR #102 için GitHub Actions tarafındaki `build` ve `Android, Worker and Memory Lab checks` başarılıydı; Cloudflare dış kontrolü başarısızdı. Bu iki sonuç birbirinden ayrı raporlanmalıdır. PR #99 için de Android/Worker test iş akışları başarılı görünürken aynı Cloudflare dış kontrolü başarısızdı.
+
+PR #13 üzerindeki başarılı eski CI çalışmaları, dalın 90 commit geride olması nedeniyle güncel main üzerinde geçerli test kanıtı sayılmaz.
+
+PR #103 dokümantasyon PR'ı için dosya yazımı doğrulandı. Güncelleme sonrası check-run sonucu henüz görünmüyordu; bu nedenle doküman CI durumu ayrıca izlenmelidir.
+
+**Karar:** Cloudflare dış kontrolü ayrı bir altyapı/configuration araştırması olarak ele alınır. PR #99 veya #102'deki kaynak değişikliğinin hataya sebep olduğu varsayılmaz; aynı şekilde dış kontrol başarısızlığı görmezden gelinmez. Cloudflare build logları veya tanılama çıktısı elde edilmeden kök neden ilan edilmez.
