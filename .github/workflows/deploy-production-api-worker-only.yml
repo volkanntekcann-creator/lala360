@@ -1,0 +1,111 @@
+name: Deploy production API Worker only
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production_api_only:
+        description: "I approve deploying only the lala360 production API Worker. No D1 migrations, Vectorize changes, token issuer deployment, or Android release."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lala360-production-api-worker-only
+  cancel-in-progress: false
+
+jobs:
+  deploy-production-api:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_production_api_only == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_ACCOUNT_ID: "2e9b1d0bbade0956cb60ca90daca1c7c"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate production-only configuration and tests
+        shell: bash
+        working-directory: backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          test -n "${CLOUDFLARE_API_TOKEN:-}" || { echo "::error::CLOUDFLARE_API_TOKEN is missing; refusing deployment."; exit 1; }
+          grep -Fq 'name = "lala360"' wrangler.toml
+          grep -Fq 'main = "src/index.js"' wrangler.toml
+          grep -Fq 'binding = "AI"' wrangler.toml
+          grep -Fq 'LALA_SESSION_ISSUER' wrangler.toml || { echo "::error::Production LALA_SESSION_ISSUER is missing."; exit 1; }
+          grep -Fq 'LALA_SESSION_AUDIENCE' wrangler.toml || { echo "::error::Production LALA_SESSION_AUDIENCE is missing."; exit 1; }
+          grep -Fq 'binding = "DB"' wrangler.toml || { echo "::error::Production D1 binding DB is missing; refusing to deploy a nonfunctional v1 API."; exit 1; }
+          grep -Fq 'database_name =' wrangler.toml || { echo "::error::Production D1 database_name is missing."; exit 1; }
+          grep -Fq 'database_id =' wrangler.toml || { echo "::error::Production D1 database_id is missing."; exit 1; }
+          if grep -Fq 'REPLACE_WITH_' wrangler.toml; then
+            echo "::error::Production config contains an unresolved placeholder."
+            exit 1
+          fi
+          npm test
+
+      - name: Verify required production secrets exist
+        shell: bash
+        working-directory: backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 secret list --name lala360 --config wrangler.toml --format json > /tmp/production-secrets.json
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const secrets = JSON.parse(fs.readFileSync("/tmp/production-secrets.json", "utf8"));
+            const required = ["LALA_SESSION_SECRET", "LALA_CLIENT_TOKEN"];
+            const missing = required.filter(name => !Array.isArray(secrets) || !secrets.some(item => item.name === name));
+            if (missing.length) {
+              console.error("::error::Missing required production Worker secrets: " + missing.join(", ") + ". Refusing deployment.");
+              process.exit(1);
+            }
+            console.log("Required production Worker secret names verified; secret values were not read or printed.");
+          '
+
+      - name: Verify production D1 has no pending migrations
+        shell: bash
+        working-directory: backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          database_name="$(sed -nE '/\[\[d1_databases\]\]/,/^\[/s/^database_name[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' wrangler.toml | head -n1)"
+          test -n "$database_name" || { echo "::error::Could not resolve production D1 database name."; exit 1; }
+          npx --yes wrangler@4 d1 migrations list "$database_name" --remote --config wrangler.toml | tee /tmp/production-migrations.txt
+          if grep -q 'Migrations to be applied:' /tmp/production-migrations.txt; then
+            echo "::error::Production D1 has pending migrations. This workflow never applies migrations; refusing deployment."
+            exit 1
+          fi
+
+      - name: Deploy production API Worker only
+        working-directory: backend/cloudflare-worker
+        run: npx --yes wrangler@4 deploy --config wrangler.toml
+
+      - name: Verify deployed production API and auth challenge
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="https://lala360.volkann-tekcann.workers.dev"
+          health_status="$(curl --connect-timeout 10 --max-time 20 --silent --show-error --output /tmp/production-health.json --write-out '%{http_code}' "$base_url/health")"
+          test "$health_status" = "200" || { echo "::error::Production health check failed: HTTP $health_status"; head -c 1000 /tmp/production-health.json || true; exit 1; }
+          challenge_status="$(curl --connect-timeout 10 --max-time 20 --silent --show-error --output /tmp/production-challenge.json --write-out '%{http_code}' --header 'Content-Type: application/json' --data '{}' "$base_url/v1/auth/challenge")"
+          test "$challenge_status" = "200" || { echo "::error::Production auth challenge failed: HTTP $challenge_status"; head -c 1000 /tmp/production-challenge.json || true; exit 1; }
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const body = JSON.parse(fs.readFileSync("/tmp/production-challenge.json", "utf8"));
+            const data = body?.data;
+            if (typeof data?.challenge_id !== "string" || typeof data?.nonce !== "string") process.exit(1);
+            console.log("Production health and auth challenge passed. Challenge values were not printed.");
+          '
+
+      - name: Confirm deployment scope
+        run: echo "Deployed only the lala360 production API Worker. No D1 migrations, Vectorize changes, token issuer deployment, or Android release were performed."
