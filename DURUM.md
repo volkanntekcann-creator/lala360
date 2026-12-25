@@ -242,3 +242,13 @@ Son güncelleme: 21 Aralık 2026 — Maintenance Watchdog kaynak dalı düzeltme
 - Eski kurulumlarda kuyruk anahtarı yoksa boş kuyruk varsayılır. Bozuk kuyruk JSON'u üzerine yazılmaz; işlem güvenli biçimde reddedilir.
 - Bu PR ağ üzerinden aktarım yapmaz. Google/JWT kimlik doğrulaması ve /v1 senkronizasyonu tamamlanana kadar kuyruk cihazda bekler. Staging, D1, Worker, secret ve production değiştirilmez.
 - Test ve CI/APK sonucu bekleniyor; PR henüz açılmadı veya birleştirilmedi.
+
+
+## 2026-12-25 — Android Keystore token saklama mainline uyarlaması
+
+- Eski PR #99 dalı doğrudan birleştirilmedi; değişiklikler güncel `main` üzerinden açılan `fix/keystore-token-vault-mainline` dalına seçici olarak taşındı.
+- Android bağlantı tokenı AES-256-GCM ile Android Keystore anahtarı kullanılarak saklanır. Eski düz metin token, şifreli kayıt yazılıp doğrulanmadan silinmez; başarısız geçişte eski kayıt korunur.
+- Ayarlar ekranı token kaydı başarısız olduğunda başarı mesajı göstermez. Gateway URL yalnız token güvenli kaydedildiğinde güncellenir.
+- Android versionCode 4'ten 5'e, versionName 0.3.1'den 0.3.2'ye yükseltildi; mevcut kurulum üzerine güncelleme uyumluluğu korunur.
+- Worker, D1, migration, secret, staging ve production değişikliği yoktur. Mevcut yerel sohbet ve hafıza kayıtlarına dokunulmadı.
+- CI/APK ve test sonuçları bu dal için henüz doğrulanmadı; PR açılmadan önce doğrulanacaktır.
