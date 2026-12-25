@@ -23,11 +23,24 @@ class TokenVaultTest {
         assertNull(store.encrypted)
     }
 
-    @Test fun failedLegacyCleanupKeepsEncryptedAndOriginalToken() {
+    @Test fun failedLegacyCleanupDoesNotFailCommittedTokenSave() {
         val store = FakeTokenStore(legacy = "old-secret", allowLegacyRemoval = false)
-        assertFalse(TokenVault(store, PrefixCipher()).save("new-secret"))
+        assertTrue(TokenVault(store, PrefixCipher()).save("new-secret"))
         assertEquals("old-secret", store.legacy)
         assertEquals("enc:new-secret", store.encrypted)
+    }
+
+    @Test fun loadingEncryptedTokenRetriesLegacyCleanup() {
+        val store = FakeTokenStore(
+            encrypted = "enc:current-secret",
+            legacy = "old-secret",
+            allowLegacyRemoval = false
+        )
+        assertEquals("current-secret", TokenVault(store, PrefixCipher()).load())
+        assertEquals("old-secret", store.legacy)
+        store.allowLegacyRemoval = true
+        assertEquals("current-secret", TokenVault(store, PrefixCipher()).load())
+        assertNull(store.legacy)
     }
 
     @Test fun readsEncryptedTokenWithoutTouchingLegacyValue() {
@@ -72,11 +85,11 @@ class TokenVaultTest {
         assertNull(store.pending)
     }
 
-    @Test fun failedSaveCleanupRetainsLegacyAndNewVerifiedEncryptedValue() {
+    @Test fun legacyCleanupFailureAfterMigrationDoesNotHideCommittedToken() {
         val store = FakeTokenStore(legacy = "old-secret", allowLegacyRemoval = false)
-        assertFalse(TokenVault(store, PrefixCipher()).save("new-secret"))
+        assertEquals("old-secret", TokenVault(store, PrefixCipher()).load())
         assertEquals("old-secret", store.legacy)
-        assertEquals("enc:new-secret", store.encrypted)
+        assertEquals("enc:old-secret", store.encrypted)
     }
 
     private class FakeTokenStore(
