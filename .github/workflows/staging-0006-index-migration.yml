@@ -1,0 +1,101 @@
+name: Staging 0006 memory updated index migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging_0006:
+        description: "Apply only migration 0006 to the dedicated Lala360 staging D1 database."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lala360-staging-0006-index-migration
+  cancel-in-progress: false
+
+jobs:
+  apply-0006:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_staging_0006 == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: "2e9b1d0bbade0956cb60ca90daca1c7c"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify credentials and exact staging target
+        shell: bash
+        working-directory: backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          test -n "${CLOUDFLARE_API_TOKEN:-}" || { echo "::error::CLOUDFLARE_API_TOKEN is missing"; exit 1; }
+          grep -Fqx 'name = "lala360-staging"' wrangler.staging.toml
+          grep -Fqx 'database_name = "lala360-memory-staging"' wrangler.staging.toml
+          grep -Fqx 'database_id = "26305032-dcaf-45d0-9039-fab9081d4d72"' wrangler.staging.toml
+          if grep -Fq 'name = "lala360"' wrangler.toml; then
+            echo "Production config exists separately; this job will not load or deploy it."
+          fi
+          npm test
+          npm run validate:staging:deploy
+
+      - name: Confirm exactly migration 0006 is pending
+        id: pending
+        shell: bash
+        working-directory: backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 d1 migrations list lala360-memory-staging --remote --config wrangler.staging.toml | tee /tmp/staging-migrations-before.txt
+          if grep -Fq 'No migrations to apply!' /tmp/staging-migrations-before.txt; then
+            echo "apply=false" >> "$GITHUB_OUTPUT"
+            echo "No pending migration; proceeding to read-only verification."
+            exit 0
+          fi
+          mapfile -t pending < <(grep -Eo '000[0-9]_[A-Za-z0-9_-]+\.sql' /tmp/staging-migrations-before.txt | sort -u)
+          if [ "${#pending[@]}" -ne 1 ] || [ "${pending[0]}" != "0006_add_memory_updated_index.sql" ]; then
+            echo "::error::Unexpected pending migration set. Refusing to apply anything."
+            printf 'Detected: %s\n' "${pending[@]:-none}"
+            exit 1
+          fi
+          echo "apply=true" >> "$GITHUB_OUTPUT"
+
+      - name: Apply only migration 0006 to staging D1
+        if: steps.pending.outputs.apply == 'true'
+        working-directory: backend/cloudflare-worker
+        run: npx --yes wrangler@4 d1 migrations apply lala360-memory-staging --remote --force --config wrangler.staging.toml
+
+      - name: Verify migration history and index query plan
+        shell: bash
+        working-directory: backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 d1 migrations list lala360-memory-staging --remote --config wrangler.staging.toml | tee /tmp/staging-migrations-after.txt
+          if ! grep -Fq 'No migrations to apply!' /tmp/staging-migrations-after.txt; then
+            echo "::error::Wrangler still reports pending migrations."
+            exit 1
+          fi
+          npx --yes wrangler@4 d1 execute lala360-memory-staging --remote --config wrangler.staging.toml --command "SELECT name, sql FROM sqlite_master WHERE type='index' AND name='idx_memories_user_updated';" | tee /tmp/staging-index-check.txt
+          grep -Fq 'idx_memories_user_updated' /tmp/staging-index-check.txt
+          npx --yes wrangler@4 d1 execute lala360-memory-staging --remote --config wrangler.staging.toml --command "EXPLAIN QUERY PLAN SELECT m.id, m.content, m.updated_at FROM memories m WHERE m.user_id = 'synthetic-user' AND NOT EXISTS (SELECT 1 FROM memory_deletions d WHERE d.user_id = m.user_id AND d.memory_id = m.id) ORDER BY m.updated_at DESC LIMIT 501;" | tee /tmp/staging-query-plan.txt
+          grep -Fq 'idx_memories_user_updated' /tmp/staging-query-plan.txt
+          if grep -Fq 'USE TEMP B-TREE FOR ORDER BY' /tmp/staging-query-plan.txt; then
+            echo "::error::The query plan still performs a temporary sort."
+            exit 1
+          fi
+          npx --yes wrangler@4 d1 execute lala360-memory-staging --remote --config wrangler.staging.toml --command "SELECT id, name, applied_at FROM d1_migrations WHERE name='0006_add_memory_updated_index.sql';" | tee /tmp/staging-migration-history.txt
+          grep -Fq '0006_add_memory_updated_index.sql' /tmp/staging-migration-history.txt
+
+      - name: Confirm scope
+        if: always()
+        run: echo "This workflow targets only D1 database lala360-memory-staging via wrangler.staging.toml. It does not deploy Workers, modify secrets, or access production D1."
