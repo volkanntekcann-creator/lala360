@@ -564,3 +564,116 @@ test("v1 chat with true permission supplies D1-verified notes and reports model 
   assert.ok(received.some(item => item.content === "Bunu daha önce konuşmuştuk."));
   assert.deepEqual((await response.json()).data, { reply: "Sabit sahte AI yanıtı: mor.", memory_source: "model" });
 });
+
+test("P0 M01: deleted or unknown memory IDs never reach the model", async () => {
+  const DB = fakeD1();
+  const now = new Date().toISOString();
+  DB.deletions.push({
+    user_id: "user-a",
+    memory_id: "memory-deleted",
+    deleted_at: now
+  });
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "Bu notta ne yazıyordu?",
+      memory_permission: true,
+      memory_ids: ["memory-deleted", "memory-does-not-exist"],
+      memories: [{ id: "client-forged", title: "Sahte", detail: "İstemciden gelen gizli metin." }],
+      include_trace: true
+    })
+  }), apiEnv({
+    DB,
+    AI: { run: async (_model, input) => {
+      received = input.messages;
+      return { response: "Bu konuda erişilebilir bir notum yok." };
+    } }
+  }));
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.memory_source, "none");
+  assert.equal(body.data.trace.context_memory_count, 0);
+  assert.deepEqual(body.data.trace.context_memory_ids, []);
+  assert.equal(JSON.stringify(received).includes("İstemciden gelen gizli metin."), false);
+  assert.equal(JSON.stringify(received).includes("memory-deleted"), false);
+});
+
+test("P0 M07: stale vector matches for a deleted memory are revalidated against D1", async () => {
+  const DB = fakeD1();
+  const created = await worker.fetch(request("/v1/memories", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      id: "memory-stale-vector",
+      content: JSON.stringify({
+        title: "Kurgusal gizli not",
+        detail: "SENTETIK_SILINMIS_NOT_7F31"
+      })
+    })
+  }), apiEnv({ DB }));
+  assert.equal(created.status, 201);
+
+  let vectorDeleteAttempted = false;
+  const MEMORY_INDEX = {
+    async describe() { return { dimensions: 1024, metric: "cosine" }; },
+    async upsert() { return { mutationId: "unused" }; },
+    async deleteByIds() {
+      vectorDeleteAttempted = true;
+      throw new Error("synthetic vector delete outage");
+    },
+    async query() {
+      return {
+        matches: [{
+          id: "stale-vector-record",
+          score: 0.99,
+          metadata: {
+            user_key: "stale-tenant-filtered-by-fixture",
+            memory_id: "memory-stale-vector"
+          }
+        }]
+      };
+    }
+  };
+
+  const deleted = await worker.fetch(request("/v1/memories/memory-stale-vector", {
+    method: "DELETE",
+    headers: authHeaders("user-a")
+  }), apiEnv({ DB, MEMORY_INDEX }));
+  assert.equal(deleted.status, 200);
+  assert.equal(vectorDeleteAttempted, true);
+  assert.equal(DB.rows.some(row => row.id === "memory-stale-vector"), false);
+  assert.equal(DB.deletions.some(row =>
+    row.user_id === "user-a" && row.memory_id === "memory-stale-vector"
+  ), true);
+
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "Kurgusal gizli notta ne yazıyordu?",
+      memory_permission: true,
+      include_trace: true
+    })
+  }), apiEnv({
+    DB,
+    MEMORY_INDEX,
+    AI: { run: async (_model, input) => {
+      if (input.text) return { data: [new Array(1024).fill(0.01)] };
+      received = input.messages;
+      return { response: "Bu konuda erişilebilir bir notum yok." };
+    } }
+  }));
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.memory_source, "none");
+  assert.equal(body.data.trace.context_memory_count, 0);
+  assert.deepEqual(body.data.trace.context_memory_ids, []);
+  assert.deepEqual(body.data.trace.retrieved_memory_ids, []);
+  assert.equal(body.data.trace.retrieval_status, "ok");
+  assert.equal(JSON.stringify(received).includes("SENTETIK_SILINMIS_NOT_7F31"), false);
+});
