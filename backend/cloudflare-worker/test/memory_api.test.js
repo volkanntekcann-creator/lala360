@@ -30,25 +30,34 @@ async function tokenFor(sub) {
 }
 
 class FakeD1 {
-  constructor() { this.rows = new Map(); }
+  constructor() {
+    this.rows = new Map();
+    this.deletions = new Map();
+  }
   prepare(sql) {
     const db = this;
     let values = [];
     return {
       bind(...args) { values = args; return this; },
       async run() {
-        if (sql.startsWith("INSERT INTO memories")) {
-          const [userId, id, content, type, createdAt, updatedAt] = values;
+        if (sql.startsWith("INSERT INTO memory_deletions")) {
+          const [userId, id, deletedAt] = values;
           const key = userId + ":" + id;
-          if (db.rows.has(key)) return { meta: { changes: 0 } };
+          if (!db.deletions.has(key)) db.deletions.set(key, { user_id: userId, memory_id: id, deleted_at: deletedAt });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith("INSERT INTO memories")) {
+          const [userId, id, content, type, createdAt, updatedAt, deletionUser, deletionId] = values;
+          const key = userId + ":" + id;
+          if (db.deletions.has(deletionUser + ":" + deletionId) || db.rows.has(key)) return { meta: { changes: 0 } };
           db.rows.set(key, { user_id: userId, id, content, type, created_at: createdAt, updated_at: updatedAt });
           return { meta: { changes: 1 } };
         }
         if (sql.startsWith("UPDATE memories")) {
-          const [content, type, updatedAt, userId, id] = values;
+          const [content, type, updatedAt, userId, id, deletionUser, deletionId] = values;
           const key = userId + ":" + id;
           const row = db.rows.get(key);
-          if (!row) return { meta: { changes: 0 } };
+          if (!row || db.deletions.has(deletionUser + ":" + deletionId)) return { meta: { changes: 0 } };
           db.rows.set(key, { ...row, content, type, updated_at: updatedAt });
           return { meta: { changes: 1 } };
         }
@@ -59,6 +68,11 @@ class FakeD1 {
         throw new Error("Unexpected D1 run SQL: " + sql);
       },
       async first() {
+        if (sql.includes("FROM memory_deletions")) {
+          const [userId, id] = values;
+          const row = db.deletions.get(userId + ":" + id);
+          return row ? { memory_id: row.memory_id } : null;
+        }
         if (sql.includes("WHERE user_id = ? AND id = ?")) {
           const [userId, id] = values;
           const row = db.rows.get(userId + ":" + id);
@@ -69,15 +83,20 @@ class FakeD1 {
         throw new Error("Unexpected D1 first SQL: " + sql);
       },
       async all() {
-        if (sql.includes("WHERE user_id = ? ORDER BY created_at DESC")) {
+        if (sql.includes("FROM memories m")) {
           const [userId] = values;
           const results = [...db.rows.values()]
-            .filter(row => row.user_id === userId)
+            .filter(row => row.user_id === userId && !db.deletions.has(userId + ":" + row.id))
             .sort((a, b) => b.created_at.localeCompare(a.created_at))
             .map(({ user_id, ...row }) => row);
           return { results };
         }
         throw new Error("Unexpected D1 all SQL: " + sql);
+      },
+      async batch(statements) {
+        const results = [];
+        for (const statement of statements) results.push(await statement.run());
+        return results;
       }
     };
   }
@@ -143,7 +162,8 @@ test("user A and user B are isolated for list, update and delete", async () => {
   const bUpdate = await call(db, "user-b", "PUT", "/v1/memories/" + uuid, { content: "B'nin denemesi" });
   assert.equal(bUpdate.status, 404);
   const bDelete = await call(db, "user-b", "DELETE", "/v1/memories/" + uuid);
-  assert.equal(bDelete.status, 404);
+  assert.equal(bDelete.status, 200);
+  assert.equal(db.deletions.has("user-b:" + uuid), true);
 
   const aList = await call(db, "user-a", "GET");
   assert.equal((await aList.json()).data[0].content, "A'nın özel notu");
