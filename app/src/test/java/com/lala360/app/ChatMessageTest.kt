@@ -85,4 +85,46 @@ class ChatMessageTest {
         assertEquals("Ece'nin favori rengi ne?", outgoingHistory.getJSONObject(0).getString("content"))
         assertEquals("Başka konuda da yardımcı olayım mı?", outgoingHistory.getJSONObject(1).getString("content"))
     }
+
+
+    @Test
+    fun deletingMemoryScrubsMatchingUserSecretsAndMemoryDerivedAssistantReplies() {
+        val history = listOf(
+            ChatMessage("Geçici doğrulama kelimem KAVUN-73.", true, MEMORY_SOURCE_NONE),
+            ChatMessage("Bunu bu sohbet içinde kullanabilirim.", false, MEMORY_SOURCE_NONE),
+            ChatMessage("KAVUN-73", false, MEMORY_SOURCE_MODEL),
+            ChatMessage("Bugün başka bir konuya geçelim.", false, MEMORY_SOURCE_NONE),
+            ChatMessage("Özel ifadem SESSİZ-ORMAN-27.", true, MEMORY_SOURCE_NONE),
+            ChatMessage("Anladım.", false, MEMORY_SOURCE_UNKNOWN)
+        )
+
+        val afterDelete = scrubChatHistoryForDeletedMemory(
+            history,
+            MemoryItem("Geçici doğrulama kelimesi", "Eski doğrulama kelimesi: KAVUN-73.")
+        )
+
+        assertEquals(
+            listOf("Bunu bu sohbet içinde kullanabilirim.", "Bugün başka bir konuya geçelim."),
+            afterDelete.map { it.text }
+        )
+    }
+
+    @Test
+    fun deletingMemoryRemovesExactDetailEvenWithoutDistinctiveCode() {
+        val history = listOf(
+            ChatMessage("Toplantı tarihi 14 Mayıs olarak kaydedilmişti.", true, MEMORY_SOURCE_NONE),
+            ChatMessage("Bunun dışında takvimi de düzenleyebilirim.", false, MEMORY_SOURCE_NONE)
+        )
+
+        val afterDelete = scrubChatHistoryForDeletedMemory(
+            history,
+            MemoryItem("Toplantı tarihi", "Toplantı tarihi 14 Mayıs olarak kaydedilmişti.")
+        )
+
+        assertEquals(
+            listOf("Bunun dışında takvimi de düzenleyebilirim."),
+            afterDelete.map { it.text }
+        )
+    }
+
 }
