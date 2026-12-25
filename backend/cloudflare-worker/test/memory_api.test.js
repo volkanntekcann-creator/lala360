@@ -93,12 +93,13 @@ class FakeD1 {
         }
         throw new Error("Unexpected D1 all SQL: " + sql);
       },
-      async batch(statements) {
-        const results = [];
-        for (const statement of statements) results.push(await statement.run());
-        return results;
-      }
     };
+  }
+
+  async batch(statements) {
+    const results = [];
+    for (const statement of statements) results.push(await statement.run());
+    return results;
   }
 }
 
