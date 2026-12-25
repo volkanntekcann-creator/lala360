@@ -1,0 +1,29 @@
+name: Memory Lab Worker Mutation Contract
+
+on:
+  push:
+    branches:
+      - lab/mutation-worker-contract
+    paths:
+      - "backend/cloudflare-worker/**"
+      - ".github/workflows/memory-lab-mutation-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  worker-contract:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/cloudflare-worker
+    steps:
+      - name: Checkout isolated test branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run Worker unit and mutation contract tests
+        run: npm test
