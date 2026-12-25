@@ -16,6 +16,17 @@ class TokenVaultTest {
         assertNull(store.pending)
     }
 
+    @Test fun migrationCleanupFailureDoesNotHideCommittedEncryptedToken() {
+        val store = FakeTokenStore(legacy = "old-secret", allowLegacyRemoval = false)
+        assertEquals("old-secret", TokenVault(store, PrefixCipher()).load())
+        assertEquals("enc:old-secret", store.encrypted)
+        assertEquals("old-secret", store.legacy)
+
+        store.allowLegacyRemoval = true
+        assertEquals("old-secret", TokenVault(store, PrefixCipher()).load())
+        assertNull(store.legacy)
+    }
+
     @Test fun failedStagingWritePreservesLegacyToken() {
         val store = FakeTokenStore(legacy = "old-secret", allowPendingWrite = false)
         assertFalse(TokenVault(store, PrefixCipher()).save("new-secret"))
