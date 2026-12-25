@@ -146,11 +146,19 @@ class MainActivity : ComponentActivity() {
                 onDelete = { item ->
                     val updatedMemories = memories - item
                     val scrubbedMessages = scrubChatHistoryForDeletedMemory(messages, item)
+                    val removedMessageCount = messages.size - scrubbedMessages.size
                     if (saveMemoryMutation(
                             store, updatedMemories, item, MemoryMutationType.DELETE, scrubbedMessages
                         )) {
                         memories = updatedMemories
                         messages = scrubbedMessages
+                        if (removedMessageCount > 0) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "$removedMessageCount ilgili sohbet mesajı gizlilik için temizlendi.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     } else {
                         Toast.makeText(this@MainActivity, "Not silinemedi; yerel kayıt korunuyor.", Toast.LENGTH_LONG).show()
                     }
