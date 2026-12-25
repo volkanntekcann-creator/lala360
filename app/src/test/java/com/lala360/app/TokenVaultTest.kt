@@ -43,10 +43,10 @@ class TokenVaultTest {
         assertNull(store.legacy)
     }
 
-    @Test fun readsEncryptedTokenWithoutTouchingLegacyValue() {
+    @Test fun readsEncryptedTokenAndCleansUpLegacyValue() {
         val store = FakeTokenStore(encrypted = "enc:current-secret", legacy = "old-secret")
         assertEquals("current-secret", TokenVault(store, PrefixCipher()).load())
-        assertEquals("old-secret", store.legacy)
+        assertNull(store.legacy)
     }
 
     @Test fun invalidEncryptedTokenDoesNotFallBackToPlaintextOrDeleteIt() {
