@@ -61,9 +61,9 @@ internal class TokenVault(
             store.discardPendingEncrypted()
             throw error
         }
-        check(store.removeLegacy()) {
-            "Token şifrelendi ancak eski kayıt kaldırılamadı; eski kayıt korundu."
-        }
+        // The verified encrypted token is already committed. Legacy cleanup is
+        // best-effort and retried on the next load; it must not hide a usable token.
+        store.removeLegacy()
         return legacy
     }
 
