@@ -58,7 +58,33 @@ def main() -> None:
         ("google:user-a", "memory-legacy-1", "hash", "model", "tenant", "2026-01-05"),
     )
     assert db.execute("SELECT COUNT(*) FROM memory_vector_sync").fetchone()[0] == 1
-    print("SQLite migration execution passed; legacy row preserved and composite identity verified.")
+
+    apply(db, "0006_add_memory_updated_index.sql")
+    index = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?",
+        ("idx_memories_user_updated",),
+    ).fetchone()
+    assert index and "user_id, updated_at DESC" in index[0], index
+
+    plan = db.execute(
+        """
+        EXPLAIN QUERY PLAN
+        SELECT m.id, m.content, m.updated_at
+        FROM memories m
+        WHERE m.user_id = ?
+          AND NOT EXISTS (
+            SELECT 1 FROM memory_deletions d
+            WHERE d.user_id = m.user_id AND d.memory_id = m.id
+          )
+        ORDER BY m.updated_at DESC
+        LIMIT 501
+        """,
+        ("google:user-a",),
+    ).fetchall()
+    plan_details = " ".join(row[3] for row in plan)
+    assert "idx_memories_user_updated" in plan_details, plan_details
+    assert "USE TEMP B-TREE FOR ORDER BY" not in plan_details, plan_details
+    print("SQLite migration execution passed; updated_at query uses the new index without a temporary sort.")
 
 if __name__ == "__main__":
     main()
