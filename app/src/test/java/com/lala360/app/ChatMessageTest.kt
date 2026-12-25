@@ -104,9 +104,29 @@ class ChatMessageTest {
         )
 
         assertEquals(
-            listOf("Bunu bu sohbet içinde kullanabilirim.", "Bugün başka bir konuya geçelim."),
+            listOf(
+                "Bunu bu sohbet içinde kullanabilirim.",
+                "Bugün başka bir konuya geçelim.",
+                "Özel ifadem SESSİZ-ORMAN-27."
+            ),
             afterDelete.map { it.text }
         )
+    }
+
+    @Test
+    fun deletionScrubsDistinctiveSyntheticMarkersAcrossMutationCases() {
+        val markers = listOf("KAVUN-73", "GİZLİ-ANKA-62", "MAVİ-KAPI-44", "SESSİZ-ORMAN-27")
+        markers.forEach { marker ->
+            val history = listOf(
+                ChatMessage("Silinecek değer: $marker", true, MEMORY_SOURCE_NONE),
+                ChatMessage("Güvenli, ilgisiz sohbet mesajı.", false, MEMORY_SOURCE_NONE)
+            )
+            val filtered = scrubChatHistoryForDeletedMemory(
+                history,
+                MemoryItem("Sentetik silme senaryosu", "Silinmiş değer: $marker")
+            )
+            assertEquals(listOf("Güvenli, ilgisiz sohbet mesajı."), filtered.map { it.text })
+        }
     }
 
     @Test
