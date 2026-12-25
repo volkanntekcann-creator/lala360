@@ -1,0 +1,100 @@
+name: Deploy staging API Worker only
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging_api_only:
+        description: "I approve deploying only the lala360-staging API Worker. No D1 migrations, token issuer, or production resources."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lala360-staging-api-worker-only
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging-api:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_staging_api_only == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_ACCOUNT_ID: "2e9b1d0bbade0956cb60ca90daca1c7c"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate staging-only configuration and tests
+        shell: bash
+        working-directory: backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          test -n "${CLOUDFLARE_API_TOKEN:-}" || { echo "::error::CLOUDFLARE_API_TOKEN is missing"; exit 1; }
+          npm test
+          npm run validate:staging:deploy
+          grep -Fq 'name = "lala360-staging"' wrangler.staging.toml
+          grep -Fq 'database_name = "lala360-memory-staging"' wrangler.staging.toml
+          grep -Fq 'database_id = "26305032-dcaf-45d0-9039-fab9081d4d72"' wrangler.staging.toml
+          if grep -Fq 'name = "lala360"' wrangler.staging.toml; then
+            echo "::error::Production Worker name found in staging config"
+            exit 1
+          fi
+
+      - name: Verify required staging session secret exists
+        shell: bash
+        working-directory: backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 secret list --name lala360-staging --config wrangler.staging.toml --format json > /tmp/staging-secrets.json
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const secrets = JSON.parse(fs.readFileSync("/tmp/staging-secrets.json", "utf8"));
+            if (!Array.isArray(secrets) || !secrets.some(item => item.name === "LALA_SESSION_SECRET")) {
+              console.error("::error::LALA_SESSION_SECRET is not configured on lala360-staging; refusing deployment.");
+              process.exit(1);
+            }
+            console.log("Required staging session secret is present; its value was not read or printed.");
+          '
+
+      - name: Verify staging D1 has no pending migrations
+        shell: bash
+        working-directory: backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 d1 migrations list lala360-memory-staging --remote --config wrangler.staging.toml | tee /tmp/staging-migrations.txt
+          if grep -q 'Migrations to be applied:' /tmp/staging-migrations.txt; then
+            echo "::error::Staging D1 has pending migrations; this workflow will not apply them."
+            exit 1
+          fi
+
+      - name: Deploy API Worker to staging only
+        working-directory: backend/cloudflare-worker
+        run: npx --yes wrangler@4 deploy --config wrangler.staging.toml
+
+      - name: Verify deployed staging API and auth challenge
+        shell: bash
+        run: |
+          set -euo pipefail
+          health_status="$(curl --silent --show-error --output /tmp/lala-health.json --write-out '%{http_code}' https://lala360-staging.volkann-tekcann.workers.dev/health)"
+          test "$health_status" = "200" || { echo "::error::Staging health check failed with HTTP $health_status"; exit 1; }
+          challenge_status="$(curl --silent --show-error --output /tmp/lala-challenge.json --write-out '%{http_code}' --header 'Content-Type: application/json' --data '{}' https://lala360-staging.volkann-tekcann.workers.dev/v1/auth/challenge)"
+          test "$challenge_status" = "200" || { echo "::error::Staging auth challenge failed with HTTP $challenge_status"; exit 1; }
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const body = JSON.parse(fs.readFileSync("/tmp/lala-challenge.json", "utf8"));
+            const data = body?.data;
+            if (typeof data?.challenge_id !== "string" || typeof data?.nonce !== "string") process.exit(1);
+            console.log("Staging API health and auth challenge passed. Challenge values were not printed.");
+          '
+
+      - name: Confirm deployment scope
+        run: echo "Deployed only lala360-staging API Worker. No D1 migrations, token issuer deployment, or production resources were changed."
