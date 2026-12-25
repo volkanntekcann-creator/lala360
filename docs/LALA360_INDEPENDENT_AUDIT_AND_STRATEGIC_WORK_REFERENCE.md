@@ -423,3 +423,17 @@ PR #13 üzerindeki başarılı eski CI çalışmaları, dalın 90 commit geride 
 PR #103 dokümantasyon PR'ı için dosya yazımı doğrulandı. Güncelleme sonrası check-run sonucu henüz görünmüyordu; bu nedenle doküman CI durumu ayrıca izlenmelidir.
 
 **Karar:** Cloudflare dış kontrolü ayrı bir altyapı/configuration araştırması olarak ele alınır. PR #99 veya #102'deki kaynak değişikliğinin hataya sebep olduğu varsayılmaz; aynı şekilde dış kontrol başarısızlığı görmezden gelinmez. Cloudflare build logları veya tanılama çıktısı elde edilmeden kök neden ilan edilmez.
+
+
+### 13.7. Güncel main'deki D1 migration envanteri
+
+Güncel main'de aşağıdaki migration dosyaları bulunmaktadır:
+- `0001_create_memories.sql` — kullanıcı kimliğine bağlı hafıza tablosu ve indeks.
+- `0002_create_auth_sessions.sql` — login challenge ve refresh token tabloları. Dosya yorumu, uygulamanın ayrı ve açık D1 migration onayından sonra yapılması gerektiğini belirtir.
+- `0003_upgrade_legacy_memories.sql` — eski hafıza tablosundan kullanıcı/id bileşik anahtarına geçiş ve kayıt koruma.
+- `0004_memory_deletions.sql` — kullanıcı + hafıza kimliği bileşik anahtarlı silme işaretleri.
+- `0005_create_memory_vector_sync.sql` — kullanıcı/hafıza bazlı vektör senkronizasyon durumu.
+
+Bu migration dosyalarının main'de bulunması, uzak staging veya production D1 veritabanına uygulandıklarını kanıtlamaz. Migration dosyası, CI içindeki SQLite uyumluluk testi ve gerçek Cloudflare D1 üzerinde uygulanmış migration üç ayrı kanıt düzeyidir.
+
+**Karar:** Bu incelemede migration çalıştırılmaz. Gerçek staging/production migration durumu yalnızca salt-okunur metadata veya doğrulanmış migration geçmişiyle belirlenir. Herhangi bir migration uygulaması için kullanıcıdan ayrıca açık onay alınır.
