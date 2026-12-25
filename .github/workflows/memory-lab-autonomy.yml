@@ -22,14 +22,14 @@ jobs:
       contents: read
     steps:
       - name: Check out the lab source from staging
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: staging
           path: lab-source
           persist-credentials: false
 
       - name: Restore persistent lab state
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: memory-lab-state
           path: state-store
@@ -71,7 +71,7 @@ jobs:
       contents: write
     steps:
       - name: Check out the state branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: memory-lab-state
           path: state-store
