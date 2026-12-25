@@ -156,8 +156,13 @@ jobs:
           node --input-type=module -e '
             import fs from "node:fs";
             const body = JSON.parse(fs.readFileSync("/tmp/lala-challenge.json", "utf8"));
-            const data = body?.data;
-            if (typeof data?.challenge_id !== "string" || typeof data?.nonce !== "string") process.exit(1);
+            // auth_api.js returns the challenge object directly (unlike v1.js data envelopes).
+            const data = body?.data ?? body;
+            if (typeof data?.challenge_id !== "string" || typeof data?.nonce !== "string") {
+              console.error("::error::Auth challenge returned HTTP 200 but its JSON shape was invalid.");
+              console.error("Response top-level keys: " + Object.keys(body ?? {}).join(", "));
+              process.exit(1);
+            }
             console.log("Staging API health and auth challenge passed. Challenge values were not printed.");
           '
 
