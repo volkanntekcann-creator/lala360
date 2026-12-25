@@ -256,4 +256,5 @@ Son güncelleme: 21 Aralık 2026 — Maintenance Watchdog kaynak dalı düzeltme
 - CI tetikleme dalı, Android workflow'unun mevcut `feature/**` push filtresine uygun olacak şekilde `feature/keystore-token-vault-mainline` olarak ayrıldı.
 - İlk CI run #725 (run ID `51828404611`) başarılı tamamlandı: Worker testleri, SQLite migration uyumluluk testi, Android unit testleri, Debug APK derlemesi, imza doğrulaması ve artifact yükleme adımları geçti.
 - Son kod incelemesinde şifreli token commit edildikten sonra legacy düz metin temizliği başarısızsa Ayarlar'ın işlemi hatalı biçimde başarısız gösterdiği düzeltildi. Şifreli token commit'i artık başarılı sayılır; eski kayıt silinemezse sonraki yüklemede temizlik yeniden denenir.
-- Bu düzeltme için iki regresyon testi eklendi. Yeni commit sonrası CI/APK doğrulaması yeniden bekleniyor.
+- Düzeltme sonrası CI run #729'da 25 Android testinden 24'ü geçti; tek başarısız test eski davranış beklentisini (legacy kaydı koruma) taşıyordu. Test beklentisi yeni temizleme politikasına göre güncellendi. Worker ve SQLite migration testleri başarılı; APK adımları Android test hatası nedeniyle atlandı.
+- Güncel test beklentisiyle CI/APK doğrulaması yeniden çalıştırılıyor.
