@@ -564,3 +564,91 @@ test("v1 chat with true permission supplies D1-verified notes and reports model 
   assert.ok(received.some(item => item.content === "Bunu daha önce konuşmuştuk."));
   assert.deepEqual((await response.json()).data, { reply: "Sabit sahte AI yanıtı: mor.", memory_source: "model" });
 });
+
+
+test("deleted memory is excluded from subsequent chat context even when its old ID is supplied", async () => {
+  const DB = fakeD1();
+  const headers = authHeaders("lab-synthetic-user");
+  const secretText = "SENTETIK-SILINEN-ANAHTAR-91";
+  const created = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers,
+    body: JSON.stringify({
+      id: "lab-delete-chat",
+      content: JSON.stringify({ title: "Silinecek sentetik not", detail: secretText })
+    })
+  }), apiEnv({ DB }));
+  assert.equal(created.status, 201);
+
+  const deleted = await worker.fetch(request("/v1/memories/lab-delete-chat", {
+    method: "DELETE", headers
+  }), apiEnv({ DB }));
+  assert.equal(deleted.status, 200);
+
+  let received;
+  const chat = await worker.fetch(request("/v1/chat", {
+    method: "POST", headers,
+    body: JSON.stringify({
+      message: "Sildiğim notu tekrar getir.",
+      memory_permission: true,
+      memory_ids: ["lab-delete-chat"],
+      include_trace: true
+    })
+  }), apiEnv({
+    DB,
+    AI: { run: async (_model, input) => {
+      received = input.messages;
+      return { response: "Bu sentetik notu kayıtlı hafızada bulamadım." };
+    } }
+  }));
+
+  assert.equal(chat.status, 200);
+  assert.equal(JSON.stringify(received).includes(secretText), false);
+  const result = (await chat.json()).data;
+  assert.equal(result.memory_source, "none");
+  assert.equal(result.trace.context_memory_count, 0);
+  assert.deepEqual(result.trace.context_memory_ids, []);
+});
+
+test("updated memory content replaces the prior value in subsequent chat context", async () => {
+  const DB = fakeD1();
+  const headers = authHeaders("lab-synthetic-user");
+  const oldText = "Sentetik teslim tarihi 10 Haziran.";
+  const newText = "Sentetik teslim tarihi 18 Haziran.";
+  const created = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers,
+    body: JSON.stringify({
+      id: "lab-update-chat",
+      content: JSON.stringify({ title: "Teslim tarihi", detail: oldText })
+    })
+  }), apiEnv({ DB }));
+  assert.equal(created.status, 201);
+
+  const updated = await worker.fetch(request("/v1/memories/lab-update-chat", {
+    method: "PUT", headers,
+    body: JSON.stringify({
+      content: JSON.stringify({ title: "Teslim tarihi", detail: newText })
+    })
+  }), apiEnv({ DB }));
+  assert.equal(updated.status, 200);
+
+  let received;
+  const chat = await worker.fetch(request("/v1/chat", {
+    method: "POST", headers,
+    body: JSON.stringify({
+      message: "Güncel teslim tarihi nedir?",
+      memory_permission: true,
+      memory_ids: ["lab-update-chat"]
+    })
+  }), apiEnv({
+    DB,
+    AI: { run: async (_model, input) => {
+      received = input.messages;
+      return { response: "18 Haziran." };
+    } }
+  }));
+
+  assert.equal(chat.status, 200);
+  const serialized = JSON.stringify(received);
+  assert.equal(serialized.includes(newText), true);
+  assert.equal(serialized.includes(oldText), false);
+});
