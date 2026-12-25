@@ -437,3 +437,50 @@ Güncel main'de aşağıdaki migration dosyaları bulunmaktadır:
 Bu migration dosyalarının main'de bulunması, uzak staging veya production D1 veritabanına uygulandıklarını kanıtlamaz. Migration dosyası, CI içindeki SQLite uyumluluk testi ve gerçek Cloudflare D1 üzerinde uygulanmış migration üç ayrı kanıt düzeyidir.
 
 **Karar:** Bu incelemede migration çalıştırılmaz. Gerçek staging/production migration durumu yalnızca salt-okunur metadata veya doğrulanmış migration geçmişiyle belirlenir. Herhangi bir migration uygulaması için kullanıcıdan ayrıca açık onay alınır.
+
+
+### 13.8. 25 Aralık 2026 — PR #103 CI sonucu ve Cloudflare kök neden araştırması
+
+PR #103 son commit'i `6e6cd50c8c25c14ed5afe28f804e6d2ef9a34ea0` için GitHub Actions Android CI tamamlandı ve başarılı oldu:
+- Run: `51807500513`
+- Job: `build`
+- Başarılı adımlar: Worker Node testleri, migration SQLite uyumluluk testi, Android unit testleri, debug APK build ve imza doğrulaması.
+- Run sonucu: `success`.
+
+Aynı commit için Cloudflare kontrolü başarısız oldu:
+- Check: `Workers Builds: volkan-os`
+- Build ID: `976ea241-3163-4ded-9a46-239252e5bccf`
+- Bot sonucu: `Failed / Not deployed`.
+
+Bu PR yalnızca bu stratejik Markdown dokümanını değiştirir; Worker kaynak koduna dokunmaz. Dolayısıyla aynı Cloudflare build hatasının dokümantasyon-only PR'da da görülmesi, PR #99 veya #102'deki uygulama/test değişikliklerinin tek başına kök neden olduğu varsayımını çürütür. Cloudflare Git integration/build configuration seviyesinde ortak bir sorun olma ihtimali artmıştır. Ancak build logları okunmadığı için kök neden hâlâ kesinleşmemiştir.
+
+### 13.9. Cloudflare Worker adı ve repo yapılandırması arasındaki doğrulanmış fark
+
+Güncel main'deki `backend/cloudflare-worker/wrangler.toml` dosyası:
+- `name = "lala360"`
+- `main = "src/index.js"`
+
+Buna karşılık Cloudflare botunun PR kontrolleri `volkan-os` adlı Cloudflare Worker/servisinde build başlatıldığını göstermektedir. Depodaki `.github/workflows/cloudflare-production-readonly-diagnostics.yml` da beklenen Worker adını `lala360`, geriye dönük incelenecek eski servis adını `volkan-os` ve beklenen root directory'yi `backend/cloudflare-worker` olarak tanımlar.
+
+Bu, repo konfigürasyonu ile Cloudflare Git integration hedefi arasında doğrulanmış bir isim farkıdır. Cloudflare dashboard'daki gerçek root directory, build command, deploy command ve production branch ayarları bu incelemede okunamadı. Bu nedenle isim farkının build hatasının kesin sebebi olduğu söylenemez.
+
+Depodaki read-only diagnostics workflow'u yalnızca GitHub Actions üzerinden manuel başlatılabilir (`workflow_dispatch`) ve `confirm_read_only=true` girdisi ister. Mevcut GitHub araç bağlantısı workflow_dispatch başlatma işlemini sunmadığından workflow bu oturumda tetiklenmedi. Cloudflare'a doğrudan bağlı bir yönetim aracı da mevcut değil.
+
+**Sonraki güvenli adım:** Kullanıcı veya yetkili bir GitHub arayüzü kullanıcısı, main dalında `Cloudflare production read-only diagnostics` workflow'unu `confirm_read_only=true` ile başlatmalıdır. Workflow yalnızca Cloudflare GET API çağrıları yapar; secret değerlerini yazdırmaz, Worker/build ayarı değiştirmez ve deploy yapmaz. Sonuçtaki Repository, Worker name, Root directory, Build command ve Deploy command alanları incelenmeden Cloudflare Git integration ayarları değiştirilmemelidir.
+
+### 13.10. PR #102 testlerinin doğrulanmış kapsamı ve sınırı
+
+PR #102'nin M01 testi:
+- Silinmiş/bilinmeyen memory ID'lerinin modele verilmemesini,
+- İstemciden sahte `memories` içeriği gönderildiğinde bunun model bağlamına alınmamasını,
+- `memory_source=none` ve sıfır context memory trace sonucunu doğrular.
+
+PR #102'nin M07 testi:
+- Sentetik bir D1 hafıza kaydı oluşturur.
+- Vectorize `deleteByIds` çağrısını hata verecek şekilde taklit eder.
+- Mock Vectorize sorgusunun, silinmiş hafızaya ait stale match döndürmesini sağlar.
+- D1 tombstone/ownership doğrulaması sonucunda içeriğin modele gitmediğini doğrular.
+
+M07 testinde mock Vectorize, gerçek servisin tenant filter davranışını simüle etmez; bilerek stale match döndürerek D1 son doğrulamasını sınar. Bu, D1 guard için yararlı ve daha saldırgan bir birim/entegrasyon testi senaryosudur. Ancak gerçek Vectorize tenant filter uygulamasını veya Cloudflare D1 + Vectorize üzerinde uçtan uca tutarlılığı kanıtlamaz. Bu ayrım test raporlarında açık kalmalıdır.
+
+**Güncel karar:** PR #102'nin test yaklaşımı P0 açısından yararlı bulunmuştur; yine de PR taslak durumundadır ve merge edilmemiştir. GitHub Actions testlerinin başarılı olması, Cloudflare build kontrolünün başarısızlığını ortadan kaldırmaz. PR #103'teki docs-only Cloudflare hatası nedeniyle önce ortak Cloudflare Builds yapılandırması teşhis edilmelidir. Hiçbir production deploy veya Cloudflare ayarı değişikliği yapılmamıştır.
