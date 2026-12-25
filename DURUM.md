@@ -1,5 +1,15 @@
 # LALA360 DURUM RAPORU
 
+## 2026-12-26 — Android Keystore PR #115 birleştirme
+
+- PR #115 squash yöntemiyle birleştirildi: https://github.com/volkanntekcann-creator/lala360/pull/115.
+- Birleştirme commit'i: `1bc8837b887e35f30624075b4ce46c37d4e8becc`.
+- Beş dosya değişti: `DURUM.md`, `app/build.gradle.kts`, `MainActivity.kt`, `TokenVault.kt`, `TokenVaultTest.kt`.
+- PR öncesi CI run #747 başarılıydı; Worker testleri, SQLite/D1 migration uyumluluk kontrolü, Android testleri, debug APK derlemesi, imza doğrulaması ve artifact yükleme tamamlandı. PR sonrası main dalında yeni Android CI run #754 (ID `51848998344`) başlatıldı; bu rapor hazırlanırken devam ediyordu.
+- Önceki PR kontrolündeki Cloudflare `Workers Builds: volkan-os` başarısızlığı açıklanmış değildir. PR #115 yalnız Android kaynaklarını değiştirdi; Worker/D1, migration, secret, staging ve production değişikliği yapılmadı. Cloudflare build loguna erişim sağlanamadığı için hata nedeni hâlâ açık risk.
+- Gerçek Android cihaz üzerinde Keystore davranışı ve release signing henüz doğrulanmadı. CI debug APK imza kontrolü release signing key kanıtı değildir.
+
+
 Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğrulama durumu
 
 ## Proje durumu
