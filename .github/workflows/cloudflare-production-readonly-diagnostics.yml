@@ -134,7 +134,7 @@ jobs:
             builds_file="$tmp/builds-$candidate.json"
             builds_status="$(cf_get "/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers/$script_tag/builds" "$builds_file")"
             if [[ "$builds_status" == "200" ]] && [[ "$(jq -r '.success // false' "$builds_file")" == "true" ]]; then
-              echo "  - Recent builds (metadata only; logs and secrets are not printed):" >> "$GITHUB_STEP_SUMMARY"
+              echo "  - Recent builds (metadata only; logs and secrets are not printed):" | tee -a "$GITHUB_STEP_SUMMARY"
               jq -r '(.result // [])[:5][]? | "    - " + (.created_on // "date unknown") + " | " + (.status // "status unknown") + " | " + (.build_outcome // "outcome unknown") + " | branch " + (.build_trigger_metadata.branch // "unknown")' "$builds_file" | tee -a "$GITHUB_STEP_SUMMARY"
             else
               echo "  - Recent build history: unavailable (HTTP $builds_status)." | tee -a "$GITHUB_STEP_SUMMARY"
