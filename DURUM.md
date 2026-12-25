@@ -147,8 +147,7 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - Gateway istemci token'ı artık Android Keystore'da tutulan AES-256/GCM anahtarıyla şifrelenerek SharedPreferences'a yazılır; anahtarın kendisi Android Keystore dışına çıkmaz.
 - Eski düz metin `client_token` değeri, ilk açılışta şifreli alana taşınır; şifreli yazma ve eski alanı silme tek `commit()` ile yapılır. Yazma başarısızsa eski değer korunur.
 - Şifreli kayıt çözülemezse eski düz metin değere geri dönülmez; kullanıcıdan bağlantı anahtarını yeniden girmesi istenir. Mevcut ağ adresi ve hafıza verileri değiştirilmez.
-- Token yedek JSON'una eklenmez. Bu çalışma yalnız cihazdaki mevcut gateway anahtarının saklanmasını sertleştirir; PR-E'deki kullanıcı oturumu/access-refresh token mimarisinin yerine geçmez.
-- Saf Kotlin TokenVault birim testleri; legacy migration, başarısız commit, şifreli okuma, kayıt ve fallback engelini kapsar.
+- Token yedek JSON'una eklenmez. Bu çalışma yalnız cihazdaki mevcut gateway anahtarının saklanmasını sertleştirir; PR-E'deki kullanıcı oturumu/access-refresh token mimarisinin yerine geçmez.- Saf Kotlin TokenVault birim testleri; legacy migration, başarısız commit, şifreli okuma, kayıt ve fallback engelini kapsar.
 - Gerçek Android Keystore cihaz testi ve cihazdaki eski token'ın gerçek migration testi henüz yapılmadı; CI derlemesi/birim testleri bunun yerine geçmez.
 
 
@@ -228,3 +227,14 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - PR #27 adayı: `0003_upgrade_legacy_memories.sql` tabloyu yeniden adlandırır, aynı kayıtları yeni kısıtlı şemaya kopyalar, eski tabloyu kopyalama sonrasında kaldırır ve kullanıcı/tarih indeksini yeniden kurar. `DELETE` veya `TRUNCATE` kullanılmaz. CI için migration güvenlik regresyon testleri eklendi.
 - Migration henüz Cloudflare'a uygulanmadı; PR açılmadan önce CI ve APK doğrulaması bekleniyor. `0001` ve `0002` migration'larının da staging'e sıralı uygulanması, migration geçmişi ve tablo şeması kontrol edildikten sonra yapılacak. Google OAuth Client ID ve legacy client token yapılandırması hâlâ eksik.
 - Sıradaki adım: PR #27 CI başarılı olursa tam değişen dosya listesi ve CI sonucu kullanıcıya sunulacak; kullanıcı onayı gelmeden merge yapılmayacak. Merge sonrası yalnız staging D1 migration'ları ve Worker hazırlığı devam edecek.
+
+## 2026-12-26 — PR-B3a: D1 kalıcı hafıza silme defteri
+
+- Çalışma dalı: `feature/b3-d1-memory-deletion-ledger`; hedef dal `feature/d1-persistent-memory`.
+- PR-B2'nin açık bıraktığı uzak silme eksikliği için hesap kapsamlı `memory_deletions` defteri eklendi. Defter yalnız `user_id`, `memory_id` ve `deleted_at` tutar; silinen notun metni saklanmaz.
+- `DELETE /v1/memories/:id` işlemi D1 batch içinde önce silme işaretini kaydeder, ardından içerik satırını siler. Tekrar DELETE idempotenttir.
+- GET ve PUT silinmiş kayıtları dışlar; POST aynı kullanıcı/UUID için silinmiş kaydı yeniden oluşturmaya çalışırsa HTTP 409 `MEMORY_DELETED` döner. Aynı UUID başka hesapta bağımsız kullanılabilir.
+- Migration `0004_memory_deletions.sql` eklendi. SQLite uyumluluk testi migration sırasını, idempotent silmeyi, yeniden oluşturma engelini ve hesap izolasyonunu kontrol eder. Worker testleri sentetik D1 taklidiyle çalışır.
+- Bu PR yalnız entegrasyon dalındaki kod ve migration hazırlığıdır. Gerçek staging/production D1 migration'ı uygulanmadı; Worker dağıtımı, secret veya canlı veri değişikliği yapılmadı.
+- CI run #768 (ID `51851787089`) bu dalın push'unda kuyruğa alındı; tamamlanma sonucu bekleniyor.
+- Sonraki küçük iş: Android outbox'a DELETE operasyonunu eklemek, oturumla `DELETE /v1/memories/:id` göndermek ve sunucu onayı gelene kadar tombstone'u cihazda korumak. Bu PR Android senkronizasyonunu henüz değiştirmez.
