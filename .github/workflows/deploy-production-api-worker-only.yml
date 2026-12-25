@@ -78,7 +78,7 @@ jobs:
         working-directory: backend/cloudflare-worker
         run: |
           set -euo pipefail
-          database_name="$(awk '/^\\[\\[d1_databases\\]\\]/{in_db=1; next} /^\\[/{in_db=0} in_db && /^database_name[[:space:]]*=/{gsub(/[" ]/, "", $3); print $3; exit}' wrangler.toml)"
+          database_name="$(awk 'index($0,"[[d1_databases]]")==1 {in_db=1; next} substr($0,1,1)=="[" {in_db=0} in_db && index($0,"database_name")==1 {gsub(/[" ]/, "", $3); print $3; exit}' wrangler.toml)"
           test -n "$database_name" || { echo "::error::Could not resolve production D1 database name."; exit 1; }
           npx --yes wrangler@4 d1 migrations list "$database_name" --remote --config wrangler.toml | tee /tmp/production-migrations.txt
           if grep -q 'Migrations to be applied:' /tmp/production-migrations.txt; then
