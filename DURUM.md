@@ -148,7 +148,8 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - Eski düz metin `client_token` değeri, ilk açılışta şifreli alana taşınır; şifreli yazma ve eski alanı silme tek `commit()` ile yapılır. Yazma başarısızsa eski değer korunur.
 - Şifreli kayıt çözülemezse eski düz metin değere geri dönülmez; kullanıcıdan bağlantı anahtarını yeniden girmesi istenir. Mevcut ağ adresi ve hafıza verileri değiştirilmez.
 - Token yedek JSON'una eklenmez. Bu çalışma yalnız cihazdaki mevcut gateway anahtarının saklanmasını sertleştirir; PR-E'deki kullanıcı oturumu/access-refresh token mimarisinin yerine geçmez.
-- Saf Kotlin TokenVault birim testleri; legacy migration, başarısız commit, şifreli okuma, kayıt ve fallback engelini kapsar.- Gerçek Android Keystore cihaz testi ve cihazdaki eski token'ın gerçek migration testi henüz yapılmadı; CI derlemesi/birim testleri bunun yerine geçmez.
+- Saf Kotlin TokenVault birim testleri; legacy migration, başarısız commit, şifreli okuma, kayıt ve fallback engelini kapsar.
+- Gerçek Android Keystore cihaz testi ve cihazdaki eski token'ın gerçek migration testi henüz yapılmadı; CI derlemesi/birim testleri bunun yerine geçmez.
 
 
 ## PR-E — Google kimlik doğrulama ve Lala360 oturumu (19 Aralık 2026)
