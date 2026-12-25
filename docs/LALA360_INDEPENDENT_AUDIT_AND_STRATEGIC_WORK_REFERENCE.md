@@ -338,3 +338,69 @@ Bu belge yaşayan referanstır. Yeni denetimler, PR'lar veya test sonuçları ge
 **Ana karar:** Lala360 sıfırdan yazılmayacaktır. Mevcut Android ve Cloudflare temeli korunacaktır. Öncelik, kullanıcı bazlı kimlik doğrulama, hafıza izni/silme güvenliği, Android–backend entegrasyonu ve bunları kanıtlayan testlerdir. Ticari genişleme ve yeni özellikler bu temelin üzerine kurulacaktır.
 
 **Bu belgeyi onaylayan kullanıcı, bu belgeyi çalışma referansı olarak kabul eder; bu onay PR merge, production deploy, D1/Vectorize değişikliği veya ürün kodu değişikliği onayı anlamına gelmez.**
+
+
+## 13. 25 Aralık 2026 — PR bağımlılıklarının derinleştirilmiş salt-okunur incelemesi
+
+Bu bölüm, belge PR'ı açıldıktan sonra yapılan dosya ve commit karşılaştırmasını kaydeder. Değerler 25 Aralık 2026 tarihli anlık görüntüdür.
+
+### 13.1. Main ile commit ilişkisi
+
+Main referansı: `39f1f7d3e0abbbe4e3b9f5d02742933a678951b3`.
+
+| PR | Main'e göre karşılaştırma | Değişiklik kapsamı | Sonuç |
+|---|---|---|---|
+| #99 | 10 ahead / 2 behind, diverged | 4 dosya | Güncel main'e göre yeniden tabanlama/uzlaştırma ve test gerekir. |
+| #102 | 1 ahead / 0 behind | 1 test dosyası | Küçük test PR'ı; içerik ve CI kapısı incelenmeli. |
+| #13 | 53 ahead / 90 behind, diverged | 19 dosya | Eski dal; doğrudan merge edilmemeli. |
+
+### 13.2. PR #99 — Keystore sınırı
+
+Güncel main'deki `MainActivity.kt` token'ı SharedPreferences üzerinden okuyor/yazıyor ve `Authorization: Bearer` başlığıyla eski sohbet isteğinde kullanıyor. PR #99, token saklama işlemini `TokenVault` üzerinden geçiriyor ve AES-256-GCM/Android Keystore tabanlı saklama ekliyor.
+
+PR #99'un değişiklik listesi:
+- `app/build.gradle.kts`
+- `app/src/main/java/com/lala360/app/MainActivity.kt`
+- `app/src/main/java/com/lala360/app/TokenVault.kt`
+- `app/src/test/java/com/lala360/app/TokenVaultTest.kt`
+
+PR #99, token'ı cihazda saklama güvenliğini iyileştirir; fakat ortak bearer token'ı kullanıcı bazlı kimlik doğrulamaya dönüştürmez. Ayrıca PR #13 ile `MainActivity.kt` ve `app/build.gradle.kts` dosyalarında çakışır. PR #99 güncel main'e göre 2 commit geridedir.
+
+**Karar:** PR #99 doğrudan merge edilmez. Önce güncel main üzerine güvenli biçimde taşınmalı; ardından legacy token migrasyonu, başarısız migration davranışı, token kaybı/hesap değişimi ve gerçek Android Keystore davranışı doğrulanmalıdır. Keystore işi, kullanıcı bazlı auth geçişinin yerine geçmez.
+
+### 13.3. PR #102 — P0 silme koruması testleri
+
+PR #102 yalnızca `backend/cloudflare-worker/test/v1-worker.test.js` dosyasını değiştirir ve iki test ekler:
+- M01: Silinmiş veya bilinmeyen memory ID'lerinin modele gönderilmemesi.
+- M07: Vectorize silme işlemi hata verse bile stale vector eşleşmesinin D1 doğrulamasından geçememesi.
+
+Testler sentetik içerik, fake D1 ve mock Vectorize nesnesi kullanır. Bu, Worker kodunun koruma mantığını test eder; gerçek Cloudflare D1 ve Vectorize servislerinde uçtan uca silme/indeks tutarlılığı kanıtı değildir.
+
+Güncel main'deki `v1.js` içinde D1 sorgularının silme işaretlerini dışladığı, silme sırasında tombstone yazıldığı ve retrieval sonuçlarının D1 üzerinden doğrulandığı görülmüştür. Main'deki mevcut testler ayrıca JWT doğrulaması, kullanıcı bazlı CRUD izolasyonu, izin durumları ve boş vektör sonucu fallback davranışını kapsar.
+
+PR #102'nin ilgili CI çalışmaları 24 Aralık tarihli Android CI #709 ve Maintenance Watchdog #118 olarak başarılı görünmektedir. Bu başarı yalnızca ilgili workflow adımlarına ilişkindir; gerçek D1/Vectorize E2E testi değildir.
+
+**Karar:** PR #102, test kapsamını güçlendiren dar bir değişiklik olarak en düşük entegrasyon riskine sahiptir. Yine de merge öncesinde güncel CI'nın yeniden çalışması, testlerin mevcut main koduna karşı geçmesi ve testin gerçek garanti sınırının dokümante edilmesi gerekir. Merge işlemi ayrıca onay gerektirir.
+
+### 13.4. PR #13 — Eski ve geniş kapsamlı D1 dalı
+
+PR #13, main'e göre 90 commit geridedir ve 53 commit öndedir. Değişiklik listesinde 19 dosya bulunur; Android istemci, Worker giriş dosyası, migration, token issuer, Wrangler yapılandırması, testler ve CI dosyaları birlikte değişmektedir.
+
+Karşılaştırmada:
+- PR #13'ün `MainActivity.kt` dosyası eski SharedPreferences token yaklaşımını taşır.
+- PR #13'ün Gradle sürüm bilgisi 0.3.0-test / versionCode 3 iken güncel main 0.3.1 / versionCode 4'tür.
+- PR #13, `backend/cloudflare-worker/src/index.js` içinde daha eski monolitik Worker uygulaması taşır; güncel main `v1.js` modülüne ayrılmış giriş yapısını kullanır.
+- PR #13, PR #99 ile Android dosyalarında doğrudan çakışır.
+- Geniş commit ayrışması, PR #13'ün güncel main'e basit bir rebase ile güvenle taşınabileceği varsayımını geçersiz kılar.
+
+**Karar:** PR #13 topluca merge edilmez. İçindeki D1/API/migration gereksinimleri güncel main ve onaylı `docs/D1_MEMORY_EXTRACTION_PLAN.md` ile karşılaştırılır. Gerekli parçalar küçük, bağımsız ve güncel mimariye dayalı PR'lar olarak yeniden hazırlanır. D1 migration, staging veya production işlemi için ayrıca açık kullanıcı onayı gerekir.
+
+### 13.5. Önerilen sıra
+
+1. PR #102'nin güncel main üzerinde test kapsamı ve CI sonucu son kez doğrulanır; merge kararı ayrı onaya bırakılır.
+2. PR #99'un Keystore değişiklikleri güncel main ile uzlaştırılır; ortak token riskini çözdüğü iddia edilmez.
+3. PR #13'ün D1 işlevleri mevcut main modüler Worker mimarisine göre ayrıştırılır; eski Android/Worker dosyaları topluca taşınmaz.
+4. Android kullanıcı bazlı auth entegrasyonu ayrı tasarım ve test kapısından geçirilir.
+5. D1 migration ve staging doğrulaması ancak kapsam, geri dönüş ve veri koruma planı hazırlandıktan ve kullanıcı açıkça onayladıktan sonra yapılır.
+
+Bu incelemede kod, migration, secret, D1, Vectorize, staging veya production değiştirilmemiştir. PR merge edilmemiştir.
