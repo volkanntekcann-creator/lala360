@@ -39,11 +39,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       # The benchmark suite is maintained on staging, not main.
       - name: Checkout Memory Lab source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: staging
           path: lab-source

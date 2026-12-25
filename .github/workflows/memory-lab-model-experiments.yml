@@ -30,7 +30,7 @@ jobs:
       contents: read
     steps:
       - name: Check out the current lab implementation
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: staging
           path: lab-source
@@ -114,7 +114,7 @@ jobs:
           merge-multiple: true
 
       - name: Check out the isolated lab state branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: memory-lab-state
           path: state-store
