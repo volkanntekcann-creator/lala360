@@ -90,7 +90,7 @@ internal fun scrubChatHistoryForDeletedMemory(
 ): List<ChatMessage> {
     val detail = deletedMemory.detail.trim()
     val markerPattern = Regex(
-        "(?<![\\\\p{L}\\\\p{N}])[\\\\p{Lu}\\\\p{N}][\\\\p{Lu}\\\\p{N}-]{5,}(?![\\\\p{L}\\\\p{N}])"
+        "(?<![A-Za-zÇĞİÖŞÜçğıöşü0-9])[A-ZÇĞİÖŞÜ0-9][A-ZÇĞİÖŞÜ0-9-]{5,}(?![A-Za-zÇĞİÖŞÜçğıöşü0-9])"
     )
     val markers = markerPattern.findAll(detail).map { it.value }.toSet()
     return history.filterNot { message ->
