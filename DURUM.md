@@ -236,5 +236,6 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - GET ve PUT silinmiş kayıtları dışlar; POST aynı kullanıcı/UUID için silinmiş kaydı yeniden oluşturmaya çalışırsa HTTP 409 `MEMORY_DELETED` döner. Aynı UUID başka hesapta bağımsız kullanılabilir.
 - Migration `0004_memory_deletions.sql` eklendi. SQLite uyumluluk testi migration sırasını, idempotent silmeyi, yeniden oluşturma engelini ve hesap izolasyonunu kontrol eder. Worker testleri sentetik D1 taklidiyle çalışır.
 - Bu PR yalnız entegrasyon dalındaki kod ve migration hazırlığıdır. Gerçek staging/production D1 migration'ı uygulanmadı; Worker dağıtımı, secret veya canlı veri değişikliği yapılmadı.
-- CI run #768 (ID `51851787089`) bu dalın push'unda kuyruğa alındı; tamamlanma sonucu bekleniyor.
+- CI run #772 (ID `51852047608`, commit `7b0182db798d86ba1a02e5b28ddfb3f317e83fea`) başarıyla tamamlandı: Worker testleri (45 test), SQLite migration/silme defteri kontrolleri, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi başarılı. APK artifact ID `17874416138` (`lala360-debug-apk`); SHA-256 `643da37318d14fb079fb598b48316a39affc7df69c2a2ac80cf4d548b5a16666`.
+- Bu CI yalnız entegrasyon kodunu doğrular; gerçek D1 migration'ı, staging/production Worker dağıtımı ve canlı veri değişikliği yapılmadı.
 - Sonraki küçük iş: Android outbox'a DELETE operasyonunu eklemek, oturumla `DELETE /v1/memories/:id` göndermek ve sunucu onayı gelene kadar tombstone'u cihazda korumak. Bu PR Android senkronizasyonunu henüz değiştirmez.
