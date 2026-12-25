@@ -75,3 +75,30 @@ internal fun buildChatRequestBody(
         .put("history", historyJson)
         .put("memories", memoriesJson)
 }
+
+
+/**
+ * Remove local transcript entries that could reintroduce a deleted memory.
+ * Assistant replies with non-clean provenance are removed because this
+ * single-field model cannot attribute them to one specific memory record.
+ * Exact note text and distinctive uppercase/digit-bearing markers are also
+ * removed from user messages. No remote history or database schema is used.
+ */
+internal fun scrubChatHistoryForDeletedMemory(
+    history: List<ChatMessage>,
+    deletedMemory: MemoryItem
+): List<ChatMessage> {
+    val detail = deletedMemory.detail.trim()
+    val markerPattern = Regex(
+        "(?<![A-Za-zÇĞİÖŞÜçğıöşü0-9])[A-ZÇĞİÖŞÜ0-9][A-ZÇĞİÖŞÜ0-9-]{5,}(?![A-Za-zÇĞİÖŞÜçğıöşü0-9])"
+    )
+    val markers = markerPattern.findAll(detail).map { it.value }.toSet()
+    return history.filterNot { message ->
+        val uncertainAssistant = !message.fromUser && message.memorySource != MEMORY_SOURCE_NONE
+        val containsExactDetail = detail.length >= 6 && message.text.contains(detail, ignoreCase = true)
+        val containsDistinctiveMarker = markers.any { marker ->
+            message.text.contains(marker, ignoreCase = true)
+        }
+        uncertainAssistant || containsExactDetail || containsDistinctiveMarker
+    }
+}

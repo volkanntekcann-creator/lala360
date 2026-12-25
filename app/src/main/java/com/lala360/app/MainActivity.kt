@@ -145,8 +145,20 @@ class MainActivity : ComponentActivity() {
                 },
                 onDelete = { item ->
                     val updatedMemories = memories - item
-                    if (saveMemoryMutation(store, updatedMemories, item, MemoryMutationType.DELETE)) {
+                    val scrubbedMessages = scrubChatHistoryForDeletedMemory(messages, item)
+                    val removedMessageCount = messages.size - scrubbedMessages.size
+                    if (saveMemoryMutation(
+                            store, updatedMemories, item, MemoryMutationType.DELETE, scrubbedMessages
+                        )) {
                         memories = updatedMemories
+                        messages = scrubbedMessages
+                        if (removedMessageCount > 0) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "$removedMessageCount ilgili sohbet mesajı gizlilik için temizlendi.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     } else {
                         Toast.makeText(this@MainActivity, "Not silinemedi; yerel kayıt korunuyor.", Toast.LENGTH_LONG).show()
                     }
@@ -223,20 +235,25 @@ private fun saveMemoryMutation(
     store: android.content.SharedPreferences,
     memories: List<MemoryItem>,
     item: MemoryItem,
-    operation: MemoryMutationType
+    operation: MemoryMutationType,
+    chatMessages: List<ChatMessage>? = null
 ): Boolean {
     if (!decodeMemories(store.getString(MEMORY, "[]")).isValid) return false
     val decodedOutbox = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
     if (!decodedOutbox.isValid) return false
+    if (operation == MemoryMutationType.DELETE && chatMessages == null) return false
     val updatedOutbox = enqueueMemoryMutation(
         decodedOutbox.entries, item, operation, System.currentTimeMillis()
     )
-    // Memory snapshot and pending operation are persisted atomically.
+    // The deleted memory, outbox tombstone, and scrubbed local chat are persisted atomically.
     // Network delivery waits for authenticated /v1 sync integration.
-    return store.edit()
+    val editor = store.edit()
         .putString(MEMORY, encodeMemories(memories))
         .putString(MEMORY_OUTBOX, encodeMemoryOutbox(updatedOutbox))
-        .commit()
+    if (operation == MemoryMutationType.DELETE) {
+        editor.putString(CHAT, encodeChatMessages(chatMessages.orEmpty()))
+    }
+    return editor.commit()
 }
 
 private fun localReply(input: String, memories: List<MemoryItem>): LalaReply {
