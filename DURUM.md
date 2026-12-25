@@ -280,3 +280,11 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - GitHub PR kontrol listesinde Cloudflare `Workers Builds: volkan-os` kontrolü başarısız görünüyor. Kontrolün verdiği özet yalnız build ID ve Worker adını içeriyor; Cloudflare Dashboard ayrıntısı bu oturumda bot engeline takıldığı için gerçek hata nedeni doğrulanamadı. Bu PR yalnız Android kaynaklarını değiştiriyor; Worker/D1 kaynak dosyası, migration, secret, staging veya production dağıtımı değiştirmiyor. Bu nedenle Cloudflare kontrolü açıklığa kavuşmadan merge önerilmez.
 - PR #115 açık, merge edilmedi. Gerçek fiziksel Android cihaz üzerinde Keystore saklama/geri yükleme testi henüz yapılmadı. CI'daki debug APK imza kontrolü release signing key kanıtı değildir.
 - Sıradaki adım: Cloudflare başarısız kontrolünün gerçek nedenini Dashboard üzerinden doğrulamak ve Android cihaz testi için güvenli doğrulama planını tamamlamak. Kullanıcı onayı olmadan PR merge, Worker/D1 değişikliği veya yayın yapılmayacaktır.
+
+
+## 2026-12-26 — Cloudflare teşhis çıktısı görünürlüğü
+
+- Salt-okunur Cloudflare teşhis workflow'unda yapılandırma ve son build durumları yalnızca GitHub Actions Summary alanına yazıldığı için connector üzerinden okunamıyordu.
+- Güvenli yapılandırma alanları ve son build durumları artık aynı zamanda job loglarına aktarılacak; script tag/build UUID gibi dahili kimlikler log çıktısından çıkarıldı. Secret, token değeri, ortam değişkeni ve build logları yazdırılmaz.
+- Worker/Build API çağrıları GET-only kalır. Worker, D1, secret, route, staging ve production üzerinde değişiklik yoktur.
+- Düzeltme dalı: `fix/cloudflare-diagnostics-visible-output`. PR açılmadan önce workflow statik kontrolü ve mevcut CI/APK kontrolleri doğrulanacaktır.

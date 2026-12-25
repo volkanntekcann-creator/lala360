@@ -98,24 +98,24 @@ jobs:
 
             worker_json="$(jq -c --arg name "$candidate" '[.result[]? | select(.id == $name)] | .[0] // empty' "$scripts_file")"
             if [[ -z "$worker_json" ]]; then
-              printf -- '- Worker %s: not found in this account.\n' "$candidate" >> "$GITHUB_STEP_SUMMARY"
+              printf -- '- Worker %s: not found in this account.\n' "$candidate" | tee -a "$GITHUB_STEP_SUMMARY"
               continue
             fi
 
             found_any=true
             script_tag="$(jq -r '.tag // empty' <<< "$worker_json")"
-            printf -- '- Worker %s exists; script tag: %s.\n' "$candidate" "$script_tag" >> "$GITHUB_STEP_SUMMARY"
+            printf -- '- Worker %s exists.\n' "$candidate" | tee -a "$GITHUB_STEP_SUMMARY"
 
             if [[ -z "$script_tag" ]]; then
-              echo "  - Build configuration: not queried (Cloudflare did not return a script tag)." >> "$GITHUB_STEP_SUMMARY"
+              echo "  - Build configuration: not queried (Cloudflare did not return a script tag)." | tee -a "$GITHUB_STEP_SUMMARY"
               continue
             fi
 
             config_file="$tmp/config-$candidate.json"
             config_status="$(cf_get "/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers/$script_tag" "$config_file")"
             if [[ "$config_status" != "200" ]] || [[ "$(jq -r '.success // false' "$config_file")" != "true" ]]; then
-              echo "  - Build configuration: unavailable (HTTP $config_status)." >> "$GITHUB_STEP_SUMMARY"
-              jq -r '.errors[]?.message // empty' "$config_file" | sed 's/^/  - Cloudflare: /' >> "$GITHUB_STEP_SUMMARY"
+              echo "  - Build configuration: unavailable (HTTP $config_status)." | tee -a "$GITHUB_STEP_SUMMARY"
+              jq -r '.errors[]?.message // empty' "$config_file" | sed 's/^/  - Cloudflare: /' | tee -a "$GITHUB_STEP_SUMMARY"
               continue
             fi
 
@@ -129,15 +129,15 @@ jobs:
               "  - Deploy command: " + ($r.production_settings.deploy_command // "(empty)"),
               "  - Repository match: " + (if (($r.git_repository.provider_account_name // "") + "/" + ($r.git_repository.repo_name // "")) == $expected_repo then "YES" else "NO" end),
               "  - Root directory match: " + (if ((($r.production_settings.root_directory // "/") | ltrimstr("/")) == $expected_root) then "YES" else "NO" end)
-            ' "$config_file" >> "$GITHUB_STEP_SUMMARY"
+            ' "$config_file" | tee -a "$GITHUB_STEP_SUMMARY"
 
             builds_file="$tmp/builds-$candidate.json"
             builds_status="$(cf_get "/accounts/${CLOUDFLARE_ACCOUNT_ID}/builds/workers/$script_tag/builds" "$builds_file")"
             if [[ "$builds_status" == "200" ]] && [[ "$(jq -r '.success // false' "$builds_file")" == "true" ]]; then
-              echo "  - Recent builds (metadata only; logs and secrets are not printed):" >> "$GITHUB_STEP_SUMMARY"
-              jq -r '(.result // [])[:5][]? | "    - " + (.created_on // "date unknown") + " | " + (.status // "status unknown") + " | " + (.build_outcome // "outcome unknown") + " | branch " + (.build_trigger_metadata.branch // "unknown") + " | id " + (.build_uuid // "unknown")' "$builds_file" >> "$GITHUB_STEP_SUMMARY"
+              echo "  - Recent builds (metadata only; logs and secrets are not printed):" | tee -a "$GITHUB_STEP_SUMMARY"
+              jq -r '(.result // [])[:5][]? | "    - " + (.created_on // "date unknown") + " | " + (.status // "status unknown") + " | " + (.build_outcome // "outcome unknown") + " | branch " + (.build_trigger_metadata.branch // "unknown")' "$builds_file" | tee -a "$GITHUB_STEP_SUMMARY"
             else
-              echo "  - Recent build history: unavailable (HTTP $builds_status)." >> "$GITHUB_STEP_SUMMARY"
+              echo "  - Recent build history: unavailable (HTTP $builds_status)." | tee -a "$GITHUB_STEP_SUMMARY"
             fi
           done
 
