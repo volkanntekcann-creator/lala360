@@ -1,6 +1,6 @@
 # LALA360 DURUM RAPORU
 
-Son güncelleme: 21 Aralık 2026 — Maintenance Watchdog kaynak dalı düzeltmesi hazırlanıyor
+Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğrulama durumu
 
 ## Proje durumu
 - Android uygulamasının mevcut çalışan sürümü korunacak; hiçbir görev mevcut uygulamayı silme, sıfırlama veya yeniden kurma gerektirmeyecek.
@@ -258,3 +258,15 @@ Son güncelleme: 21 Aralık 2026 — Maintenance Watchdog kaynak dalı düzeltme
 - Son kod incelemesinde şifreli token commit edildikten sonra legacy düz metin temizliği başarısızsa Ayarlar'ın işlemi hatalı biçimde başarısız gösterdiği düzeltildi. Şifreli token commit'i artık başarılı sayılır; eski kayıt silinemezse sonraki yüklemede temizlik yeniden denenir.
 - Düzeltme sonrası CI run #729'da 25 Android testinden 24'ü geçti; tek başarısız test eski davranış beklentisini (legacy kaydı koruma) taşıyordu. Test beklentisi yeni temizleme politikasına göre güncellendi. Worker ve SQLite migration testleri başarılı; APK adımları Android test hatası nedeniyle atlandı.
 - Güncel test beklentisiyle CI/APK doğrulaması yeniden çalıştırılıyor.
+
+
+## 2026-12-25 — Android Keystore token vault PR #115 doğrulaması
+
+- Seçici mainline uyarlaması `feature/keystore-token-vault-mainline` dalında tamamlandı; PR #115 açıldı: https://github.com/volkanntekcann-creator/lala360/pull/115.
+- PR kapsamı beş dosya: `DURUM.md`, `app/build.gradle.kts`, `MainActivity.kt`, yeni `TokenVault.kt`, yeni `TokenVaultTest.kt`.
+- Android Keystore destekli AES-256-GCM token saklama, legacy düz metin token geçişi ve başarısız temizliğin sonraki yüklemede yeniden denenmesi uygulanmıştır.
+- CI run #747 (run ID `51845361826`) başarılı: Cloudflare Worker testleri, SQLite/D1 migration uyumluluk kontrolü, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yükleme tamamlandı.
+- PR açıldıktan sonraki ek kontroller de başarılı: Android/Worker/Hafıza Laboratuvarı kontrolü run ID `51845829360`; ana Android build run ID `51845829338`. Hafıza Laboratuvarı Python/JavaScript, dataset ve evaluator regresyon testleri de geçti.
+- GitHub PR kontrol listesinde Cloudflare `Workers Builds: volkan-os` kontrolü başarısız görünüyor. Kontrolün verdiği özet yalnız build ID ve Worker adını içeriyor; Cloudflare Dashboard ayrıntısı bu oturumda bot engeline takıldığı için gerçek hata nedeni doğrulanamadı. Bu PR yalnız Android kaynaklarını değiştiriyor; Worker/D1 kaynak dosyası, migration, secret, staging veya production dağıtımı değiştirmiyor. Bu nedenle Cloudflare kontrolü açıklığa kavuşmadan merge önerilmez.
+- PR #115 açık, merge edilmedi. Gerçek fiziksel Android cihaz üzerinde Keystore saklama/geri yükleme testi henüz yapılmadı. CI'daki debug APK imza kontrolü release signing key kanıtı değildir.
+- Sıradaki adım: Cloudflare başarısız kontrolünün gerçek nedenini Dashboard üzerinden doğrulamak ve Android cihaz testi için güvenli doğrulama planını tamamlamak. Kullanıcı onayı olmadan PR merge, Worker/D1 değişikliği veya yayın yapılmayacaktır.
