@@ -125,19 +125,28 @@ jobs:
         run: |
           set -euo pipefail
           base_url="https://lala360-staging.volkann-tekcann.workers.dev"
-          health_status="$(curl --silent --show-error --dump-header /tmp/lala-health.headers --output /tmp/lala-health.json --write-out '%{http_code}' "$base_url/health")"
-          if [ "$health_status" != "200" ]; then
-            echo "::error::Staging health check failed with HTTP $health_status"
+          set +e
+          health_status="$(curl --connect-timeout 10 --max-time 20 --silent --show-error --dump-header /tmp/lala-health.headers --output /tmp/lala-health.json --write-out '%{http_code}' "$base_url/health" 2>/tmp/lala-health.curl-error)"
+          health_curl_exit=$?
+          set -e
+          if [ "$health_curl_exit" -ne 0 ] || [ "$health_status" != "200" ]; then
+            echo "::error::Staging health check failed (curl exit $health_curl_exit, HTTP ${health_status:-unavailable})"
+            echo "Curl diagnostic:"
+            cat /tmp/lala-health.curl-error || true
             echo "Health response headers:"
-            sed -n '1,20p' /tmp/lala-health.headers
+            sed -n '1,20p' /tmp/lala-health.headers 2>/dev/null || true
             echo "Health response body:"
-            head -c 2000 /tmp/lala-health.json || true
+            head -c 2000 /tmp/lala-health.json 2>/dev/null || true
             echo
             echo "Control request statuses (GET / and GET /chat):"
             for path in / /chat; do
-              status="$(curl --silent --show-error --output /tmp/lala-control.json --write-out '%{http_code}' "$base_url$path")"
-              printf '%s %s ' "$path" "$status"
-              head -c 500 /tmp/lala-control.json || true
+              set +e
+              status="$(curl --connect-timeout 10 --max-time 20 --silent --show-error --output /tmp/lala-control.json --write-out '%{http_code}' "$base_url$path" 2>/tmp/lala-control.curl-error)"
+              control_exit=$?
+              set -e
+              printf '%s curl_exit=%s http=%s ' "$path" "$control_exit" "${status:-unavailable}"
+              cat /tmp/lala-control.curl-error 2>/dev/null || true
+              head -c 500 /tmp/lala-control.json 2>/dev/null || true
               echo
             done
             exit 1
