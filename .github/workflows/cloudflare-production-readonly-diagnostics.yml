@@ -29,7 +29,7 @@ jobs:
       EXPECTED_ROOT_DIRECTORY: "backend/cloudflare-worker"
     steps:
       - name: Checkout main configuration
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: main
 
