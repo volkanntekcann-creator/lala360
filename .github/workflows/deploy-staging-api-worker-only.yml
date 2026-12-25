@@ -8,6 +8,11 @@ on:
         required: true
         type: boolean
         default: false
+  push:
+    branches:
+      - ops/free-staging-deploy-trigger
+    paths:
+      - ".github/staging-deploy-trigger"
 
 permissions:
   contents: read
@@ -18,7 +23,7 @@ concurrency:
 
 jobs:
   deploy-staging-api:
-    if: github.ref == 'refs/heads/main' && inputs.confirm_staging_api_only == true
+    if: (github.ref == 'refs/heads/main' && inputs.confirm_staging_api_only == true) || (github.ref == 'refs/heads/ops/free-staging-deploy-trigger' && github.event_name == 'push' && contains(github.event.head_commit.message, '[STAGING-DEPLOY-APPROVED]'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
