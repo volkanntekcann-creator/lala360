@@ -154,3 +154,7 @@ jobs:
             echo "- API token values, build token UUIDs, environment variable values, and build logs are never printed."
             echo "- If the Builds API returns 401/403, use a user-owned Cloudflare API token with Workers CI Read and Workers Scripts Read permissions."
           } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "::group::Cloudflare diagnostic summary (redacted metadata only)"
+          cat "$GITHUB_STEP_SUMMARY"
+          echo "::endgroup::"
