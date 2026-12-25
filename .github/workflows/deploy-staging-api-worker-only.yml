@@ -119,10 +119,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          health_status="$(curl --silent --show-error --output /tmp/lala-health.json --write-out '%{http_code}' https://lala360-staging.volkann-tekcann.workers.dev/health)"
-          test "$health_status" = "200" || { echo "::error::Staging health check failed with HTTP $health_status"; exit 1; }
-          challenge_status="$(curl --silent --show-error --output /tmp/lala-challenge.json --write-out '%{http_code}' --header 'Content-Type: application/json' --data '{}' https://lala360-staging.volkann-tekcann.workers.dev/v1/auth/challenge)"
-          test "$challenge_status" = "200" || { echo "::error::Staging auth challenge failed with HTTP $challenge_status"; exit 1; }
+          base_url="https://lala360-staging.volkann-tekcann.workers.dev"
+          health_status="$(curl --silent --show-error --dump-header /tmp/lala-health.headers --output /tmp/lala-health.json --write-out '%{http_code}' "$base_url/health")"
+          if [ "$health_status" != "200" ]; then
+            echo "::error::Staging health check failed with HTTP $health_status"
+            echo "Health response headers:"
+            sed -n '1,20p' /tmp/lala-health.headers
+            echo "Health response body:"
+            head -c 2000 /tmp/lala-health.json || true
+            echo
+            echo "Control request statuses (GET / and GET /chat):"
+            for path in / /chat; do
+              status="$(curl --silent --show-error --output /tmp/lala-control.json --write-out '%{http_code}' "$base_url$path")"
+              printf '%s %s ' "$path" "$status"
+              head -c 500 /tmp/lala-control.json || true
+              echo
+            done
+            exit 1
+          fi
+          challenge_status="$(curl --silent --show-error --output /tmp/lala-challenge.json --write-out '%{http_code}' --header 'Content-Type: application/json' --data '{}' "$base_url/v1/auth/challenge")"
+          test "$challenge_status" = "200" || { echo "::error::Staging auth challenge failed with HTTP $challenge_status"; head -c 1000 /tmp/lala-challenge.json || true; exit 1; }
           node --input-type=module -e '
             import fs from "node:fs";
             const body = JSON.parse(fs.readFileSync("/tmp/lala-challenge.json", "utf8"));
