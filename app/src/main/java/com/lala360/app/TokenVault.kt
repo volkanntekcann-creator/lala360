@@ -30,7 +30,13 @@ internal class TokenVault(
     private val cipher: TokenCipher
 ) {
     fun load(): String? {
-        store.encryptedToken()?.let { return cipher.decrypt(it) }
+        store.encryptedToken()?.let {
+            val token = cipher.decrypt(it)
+            // Encryption is already committed. Retry removal of any leftover
+            // plaintext legacy value without making the valid token unusable.
+            store.removeLegacy()
+            return token
+        }
         val legacy = store.legacyToken() ?: return null
         val envelope = cipher.encrypt(legacy)
         check(cipher.decrypt(envelope) == legacy) {
@@ -55,9 +61,9 @@ internal class TokenVault(
             store.discardPendingEncrypted()
             throw error
         }
-        check(store.removeLegacy()) {
-            "Token şifrelendi ancak eski kayıt kaldırılamadı; eski kayıt korundu."
-        }
+        // Promotion has committed a verified encrypted token. Legacy cleanup is
+        // best-effort and retried on the next load; it must not invalidate the token.
+        store.removeLegacy()
         return legacy
     }
 
@@ -73,7 +79,9 @@ internal class TokenVault(
             // atomically copies those bytes into the active key, so no fallible
             // post-promotion decrypt is allowed to turn a committed token into a false failure.
             if (!store.promotePendingEncrypted()) return false
+            // Promotion commits the verified token. Cleanup failure is retried on load.
             store.removeLegacy()
+            true
         } catch (_: Exception) {
             false
         } finally {
