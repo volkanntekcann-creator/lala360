@@ -65,6 +65,41 @@ jobs:
             console.log("Required staging session secret is present; its value was not read or printed.");
           '
 
+      - name: Ensure staging Vectorize index exists with the expected schema
+        shell: bash
+        working-directory: backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          index_name="lala360-memory-staging"
+          verify_index() {
+            node --input-type=module -e '
+              import fs from "node:fs";
+              const root = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+              const candidates = [];
+              const visit = value => {
+                if (!value || typeof value !== "object") return;
+                if (!Array.isArray(value) && ("dimensions" in value || "metric" in value)) candidates.push(value);
+                for (const child of Object.values(value)) visit(child);
+              };
+              visit(root);
+              const config = candidates.find(item => Number(item.dimensions) === 1024 && item.metric === "cosine");
+              if (!config) {
+                console.error("::error::Staging Vectorize index exists but its configuration could not be verified as 1024 dimensions / cosine. Refusing deployment.");
+                process.exit(1);
+              }
+              console.log("Staging Vectorize index verified: 1024 dimensions, cosine metric.");
+            ' "$1"
+          }
+
+          if npx --yes wrangler@4 vectorize get "$index_name" --json --config wrangler.staging.toml > /tmp/staging-vectorize-index.json 2>/tmp/staging-vectorize-get.err; then
+            verify_index /tmp/staging-vectorize-index.json
+          else
+            echo "Staging Vectorize index is absent; creating only the configured staging index."
+            npx --yes wrangler@4 vectorize create "$index_name" --dimensions=1024 --metric=cosine --config wrangler.staging.toml
+            npx --yes wrangler@4 vectorize get "$index_name" --json --config wrangler.staging.toml > /tmp/staging-vectorize-index.json
+            verify_index /tmp/staging-vectorize-index.json
+          fi
+
       - name: Verify staging D1 has no pending migrations
         shell: bash
         working-directory: backend/cloudflare-worker
