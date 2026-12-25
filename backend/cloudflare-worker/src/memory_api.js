@@ -123,7 +123,7 @@ export async function handleMemoryRequest(request, env, url) {
   try {
     if (path === "/v1/memories" && method === "GET") {
       const result = await env.DB.prepare(
-        "SELECT id, content, type, created_at, updated_at FROM memories WHERE user_id = ? ORDER BY created_at DESC"
+        "SELECT m.id, m.content, m.type, m.created_at, m.updated_at FROM memories m WHERE m.user_id = ? AND NOT EXISTS (SELECT 1 FROM memory_deletions d WHERE d.user_id = m.user_id AND d.memory_id = m.id) ORDER BY m.created_at DESC"
       ).bind(userId).all();
       return json({ data: result.results || [], request_id: requestId });
     }
@@ -135,8 +135,15 @@ export async function handleMemoryRequest(request, env, url) {
       if (memory instanceof Response) return memory;
       const now = new Date().toISOString();
       await env.DB.prepare(
-        "INSERT INTO memories (user_id, id, content, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, id) DO NOTHING"
-      ).bind(userId, memory.id, memory.content, memory.type, now, now).run();
+        "INSERT INTO memories (user_id, id, content, type, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM memory_deletions WHERE user_id = ? AND memory_id = ?) ON CONFLICT(user_id, id) DO NOTHING"
+      ).bind(userId, memory.id, memory.content, memory.type, now, now, userId, memory.id).run();
+
+      const deleted = await env.DB.prepare(
+        "SELECT memory_id FROM memory_deletions WHERE user_id = ? AND memory_id = ?"
+      ).bind(userId, memory.id).first();
+      if (deleted) {
+        return responseError(requestId, "MEMORY_DELETED", "Bu hafıza daha önce silinmiş; eski kimliğiyle yeniden oluşturulamaz.", 409);
+      }
 
       const existing = await env.DB.prepare(
         "SELECT id, content, type, created_at, updated_at FROM memories WHERE user_id = ? AND id = ?"
@@ -171,8 +178,8 @@ export async function handleMemoryRequest(request, env, url) {
         }
         const now = new Date().toISOString();
         const result = await env.DB.prepare(
-          "UPDATE memories SET content = ?, type = ?, updated_at = ? WHERE user_id = ? AND id = ?"
-        ).bind(parsed.body.content, type, now, userId, id).run();
+          "UPDATE memories SET content = ?, type = ?, updated_at = ? WHERE user_id = ? AND id = ? AND NOT EXISTS (SELECT 1 FROM memory_deletions WHERE user_id = ? AND memory_id = ?)"
+        ).bind(parsed.body.content, type, now, userId, id, userId, id).run();
         if (!result.meta || result.meta.changes === 0) {
           return responseError(requestId, "MEMORY_NOT_FOUND", "Hafıza kaydı bulunamadı.", 404);
         }
@@ -183,13 +190,15 @@ export async function handleMemoryRequest(request, env, url) {
       }
 
       if (method === "DELETE") {
-        const result = await env.DB.prepare(
-          "DELETE FROM memories WHERE user_id = ? AND id = ?"
-        ).bind(userId, id).run();
-        if (!result.meta || result.meta.changes === 0) {
-          return responseError(requestId, "MEMORY_NOT_FOUND", "Hafıza kaydı bulunamadı.", 404);
-        }
-        return json({ data: { id }, request_id: requestId });
+        await env.DB.batch([
+          env.DB.prepare(
+            "INSERT INTO memory_deletions (user_id, memory_id, deleted_at) VALUES (?, ?, ?) ON CONFLICT(user_id, memory_id) DO NOTHING"
+          ).bind(userId, id, new Date().toISOString()),
+          env.DB.prepare(
+            "DELETE FROM memories WHERE user_id = ? AND id = ?"
+          ).bind(userId, id)
+        ]);
+        return json({ data: { id, deleted: true }, request_id: requestId });
       }
     }
 
