@@ -252,3 +252,5 @@ Son güncelleme: 21 Aralık 2026 — Maintenance Watchdog kaynak dalı düzeltme
 - Android versionCode 4'ten 5'e, versionName 0.3.1'den 0.3.2'ye yükseltildi; mevcut kurulum üzerine güncelleme uyumluluğu korunur.
 - Worker, D1, migration, secret, staging ve production değişikliği yoktur. Mevcut yerel sohbet ve hafıza kayıtlarına dokunulmadı.
 - CI/APK ve test sonuçları bu dal için henüz doğrulanmadı; PR açılmadan önce doğrulanacaktır.
+
+- CI tetikleme dalı, Android workflow'unun mevcut `feature/**` push filtresine uygun olacak şekilde `feature/keystore-token-vault-mainline` olarak ayrıldı.
