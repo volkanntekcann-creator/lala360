@@ -46,4 +46,42 @@ class MemoryOutboxTest {
             second, MemoryMutationType.DELETE, 2L, "op-b")
         assertEquals(listOf("memory-a", "memory-b"), queue.map { it.memoryId })
     }
+
+    @Test fun deleteTombstoneRemainsUntilItsExactOperationIsAcknowledged() {
+        val memory = MemoryItem("Gizli", "Silinecek not", "memory-delete")
+        val pendingDelete = enqueueMemoryMutation(
+            emptyList(), memory, MemoryMutationType.DELETE, 200L, "delete-op"
+        )
+
+        assertEquals(pendingDelete, acknowledgeMemoryMutation(pendingDelete, ""))
+        assertEquals(pendingDelete, acknowledgeMemoryMutation(pendingDelete, "other-op"))
+        assertTrue(acknowledgeMemoryMutation(pendingDelete, "delete-op").isEmpty())
+    }
+
+    @Test fun lateAcknowledgementCannotRemoveNewerMutationForSameMemory() {
+        val memory = MemoryItem("Tercih", "Eski", "memory-1")
+        val older = enqueueMemoryMutation(
+            emptyList(), memory, MemoryMutationType.UPSERT, 100L, "old-op"
+        )
+        val newerDelete = enqueueMemoryMutation(
+            older, memory, MemoryMutationType.DELETE, 200L, "delete-op"
+        )
+
+        val afterLateAck = acknowledgeMemoryMutation(newerDelete, "old-op")
+        assertEquals(1, afterLateAck.size)
+        assertEquals("delete-op", afterLateAck.single().operationId)
+        assertEquals(MemoryMutationType.DELETE, afterLateAck.single().operation)
+    }
+
+    @Test fun acknowledgingOneMemoryKeepsOtherPendingOperations() {
+        val first = MemoryItem("A", "Bir", "memory-a")
+        val second = MemoryItem("B", "İki", "memory-b")
+        val queue = enqueueMemoryMutation(
+            enqueueMemoryMutation(emptyList(), first, MemoryMutationType.DELETE, 1L, "op-a"),
+            second, MemoryMutationType.UPSERT, 2L, "op-b"
+        )
+
+        val remaining = acknowledgeMemoryMutation(queue, "op-a")
+        assertEquals(listOf("op-b"), remaining.map { it.operationId })
+    }
 }

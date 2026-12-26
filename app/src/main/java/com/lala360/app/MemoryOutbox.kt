@@ -54,3 +54,16 @@ internal fun encodeMemoryOutbox(entries: List<MemoryOutboxEntry>): String {
     }
     return array.toString()
 }
+
+/**
+ * Removes an outbox entry only after the server confirms that exact operation.
+ * A late acknowledgement for an older operation must never discard a newer
+ * mutation (especially a DELETE tombstone) for the same memory.
+ */
+internal fun acknowledgeMemoryMutation(
+    current: List<MemoryOutboxEntry>,
+    acknowledgedOperationId: String
+): List<MemoryOutboxEntry> {
+    if (acknowledgedOperationId.isBlank()) return current
+    return current.filterNot { it.operationId == acknowledgedOperationId }
+}
