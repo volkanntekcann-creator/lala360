@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.json.JSONArray
 
 class AuthenticatedChatRequestTest {
     @Test
@@ -19,7 +18,8 @@ class AuthenticatedChatRequestTest {
 
         assertEquals("Yeni mesaj", body.getString("message"))
         assertFalse(body.getBoolean("memory_permission"))
-        assertEquals(0, body.getJSONArray("history").length())
+        assertEquals(1, body.getJSONArray("history").length())
+        assertEquals("user", body.getJSONArray("history").getJSONObject(0).getString("role"))
         assertFalse(body.has("memories"))
         assertFalse(body.has("memory_ids"))
     }
