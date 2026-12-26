@@ -60,14 +60,20 @@ internal class GoogleSessionClient(
     }
 
     suspend fun logout(refreshToken: String) {
-        if (refreshToken.isNotBlank()) {
-            post(
-                secureBaseUrl(),
-                "/v1/auth/logout",
-                JSONObject().put("refresh_token", refreshToken)
-            )
+        try {
+            if (refreshToken.isNotBlank()) {
+                post(
+                    secureBaseUrl(),
+                    "/v1/auth/logout",
+                    JSONObject().put("refresh_token", refreshToken)
+                )
+            }
+        } finally {
+            // Clear the provider state even when the network is unavailable.
+            runCatching {
+                CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+            }
         }
-        CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
     }
 
     private fun secureBaseUrl(): String {
