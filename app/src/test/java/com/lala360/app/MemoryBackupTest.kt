@@ -154,4 +154,19 @@ class MemoryBackupTest {
         val decoded = MemoryBackup.decode(MemoryBackup.encode(emptyList(), listOf(tombstone)))
         assertEquals(listOf(tombstone), decoded.pendingOutbox)
     }
+
+    @Test
+    fun importedDeleteTombstoneRemovesLocalMemoryAndReplacesPendingUpsert() {
+        val id = firstId
+        val localMemory = MemoryItem("Eski not", "Silinmiş olmalı", id)
+        val localUpsert = PendingMemory(id, "Eski not", "Silinmiş olmalı", 1L)
+        val incomingDelete = PendingMemory(id, "", "", 2L, MemoryOperation.DELETE)
+        val merged = MemoryBackup.merge(
+            listOf(localMemory),
+            listOf(localUpsert),
+            MemoryBackupData(emptyList(), listOf(incomingDelete))
+        )
+        assertTrue(merged.memories.isEmpty())
+        assertEquals(listOf(incomingDelete), merged.pendingOutbox)
+    }
 }
