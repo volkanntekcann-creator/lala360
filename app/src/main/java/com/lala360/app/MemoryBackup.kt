@@ -42,7 +42,7 @@ internal object MemoryBackup {
                 .put("id", item.id)
                 .put("title", item.title)
                 .put("detail", item.detail)
-                .put("queuedAtEpochMs", item.queuedAtEpochMs))
+                .put("queuedAtEpochMs", item.queuedAtEpochMs)\n                .put("operation", item.operation.name))
         }
         val encoded = JSONObject()
             .put("format", FORMAT)
@@ -85,16 +85,25 @@ internal object MemoryBackup {
         for (index in 0 until pendingArray.length()) {
             val item = pendingArray.getJSONObject(index)
             val id = validUuid(item.getString("id"))
-            val title = validField(item.getString("title"), "Bekleyen kayıt başlığı")
-            val detail = validField(item.getString("detail"), "Bekleyen kayıt ayrıntısı")
+            val operation = try {
+                MemoryOperation.valueOf(item.optString("operation", MemoryOperation.UPSERT.name))
+            } catch (_: Exception) {
+                throw IllegalArgumentException("Yedekteki bekleyen işlem türü geçersiz.")
+            }
+            val title = if (operation == MemoryOperation.DELETE) item.optString("title", "") else validField(item.getString("title"), "Bekleyen kayıt başlığı")
+            val detail = if (operation == MemoryOperation.DELETE) item.optString("detail", "") else validField(item.getString("detail"), "Bekleyen kayıt ayrıntısı")
             val queuedAt = item.getLong("queuedAtEpochMs")
             require(queuedAt >= 0) { "Bekleyen kayıt tarihi geçersiz." }
             require(pendingIds.add(id)) { "Yedekte yinelenen bekleyen kayıt kimliği var: $id" }
-            val memory = memoriesById[id]
-            require(memory != null && memory.title == title && memory.detail == detail) {
-                "Bekleyen kayıt, yedekteki hafıza notuyla eşleşmiyor: $id"
+            if (operation == MemoryOperation.DELETE) {
+                require(title.isEmpty() && detail.isEmpty()) { "Silme tombstone kaydı içerik taşıyamaz." }
+            } else {
+                val memory = memoriesById[id]
+                require(memory != null && memory.title == title && memory.detail == detail) {
+                    "Bekleyen kayıt, yedekteki hafıza notuyla eşleşmiyor: $id"
+                }
             }
-            pending += PendingMemory(id, title, detail, queuedAt)
+            pending += PendingMemory(id, title, detail, queuedAt, operation)
         }
         return MemoryBackupData(memories, pending)
     }
@@ -132,9 +141,10 @@ internal object MemoryBackup {
         incoming.pendingOutbox.forEach { item ->
             val memory = mergedById[item.id]
             when {
-                item.id in conflicts || memory == null ||
-                    memory.title != item.title || memory.detail != item.detail -> pendingSkipped++
                 item.id in pendingIds -> pendingSkipped++
+                item.operation == MemoryOperation.UPSERT &&
+                    (item.id in conflicts || memory == null ||
+                        memory.title != item.title || memory.detail != item.detail) -> pendingSkipped++
                 mergedPending.size >= MemoryOutbox.MAX_PENDING_RECORDS -> pendingOverflow++
                 else -> {
                     mergedPending += item
