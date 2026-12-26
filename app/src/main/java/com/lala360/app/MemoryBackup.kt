@@ -42,7 +42,8 @@ internal object MemoryBackup {
                 .put("id", item.id)
                 .put("title", item.title)
                 .put("detail", item.detail)
-                .put("queuedAtEpochMs", item.queuedAtEpochMs))
+                .put("queuedAtEpochMs", item.queuedAtEpochMs)
+                .put("operation", item.operation.name))
         }
         val encoded = JSONObject()
             .put("format", FORMAT)
@@ -85,16 +86,25 @@ internal object MemoryBackup {
         for (index in 0 until pendingArray.length()) {
             val item = pendingArray.getJSONObject(index)
             val id = validUuid(item.getString("id"))
-            val title = validField(item.getString("title"), "Bekleyen kayıt başlığı")
-            val detail = validField(item.getString("detail"), "Bekleyen kayıt ayrıntısı")
+            val operation = try {
+                MemoryOperation.valueOf(item.optString("operation", MemoryOperation.UPSERT.name))
+            } catch (_: Exception) {
+                throw IllegalArgumentException("Yedekteki bekleyen işlem türü geçersiz.")
+            }
+            val title = if (operation == MemoryOperation.DELETE) item.optString("title", "") else validField(item.getString("title"), "Bekleyen kayıt başlığı")
+            val detail = if (operation == MemoryOperation.DELETE) item.optString("detail", "") else validField(item.getString("detail"), "Bekleyen kayıt ayrıntısı")
             val queuedAt = item.getLong("queuedAtEpochMs")
             require(queuedAt >= 0) { "Bekleyen kayıt tarihi geçersiz." }
             require(pendingIds.add(id)) { "Yedekte yinelenen bekleyen kayıt kimliği var: $id" }
-            val memory = memoriesById[id]
-            require(memory != null && memory.title == title && memory.detail == detail) {
-                "Bekleyen kayıt, yedekteki hafıza notuyla eşleşmiyor: $id"
+            if (operation == MemoryOperation.DELETE) {
+                require(title.isEmpty() && detail.isEmpty()) { "Silme tombstone kaydı içerik taşıyamaz." }
+            } else {
+                val memory = memoriesById[id]
+                require(memory != null && memory.title == title && memory.detail == detail) {
+                    "Bekleyen kayıt, yedekteki hafıza notuyla eşleşmiyor: $id"
+                }
             }
-            pending += PendingMemory(id, title, detail, queuedAt)
+            pending += PendingMemory(id, title, detail, queuedAt, operation)
         }
         return MemoryBackupData(memories, pending)
     }
@@ -118,27 +128,37 @@ internal object MemoryBackup {
             }
         }
 
-        require(localMemories.size + additions.size <= MAX_MEMORY_RECORDS) {
+        val incomingDeleteIds = incoming.pendingOutbox
+            .filter { it.operation == MemoryOperation.DELETE }
+            .map { it.id }
+            .toSet()
+        val mergedMemories = (localMemories + additions).filterNot { it.id in incomingDeleteIds }
+        require(mergedMemories.size <= MAX_MEMORY_RECORDS) {
             "Geri yükleme 10.000 hafıza kaydı sınırını aşacağı için uygulanmadı."
         }
-        val mergedMemories = localMemories + additions
         val mergedById = mergedMemories.associateBy { it.id }
         val mergedPending = localPending.toMutableList()
-        val pendingIds = localPending.map { it.id }.toMutableSet()
         var pendingAdded = 0
         var pendingSkipped = 0
         var pendingOverflow = 0
 
         incoming.pendingOutbox.forEach { item ->
+            val existingIndex = mergedPending.indexOfFirst { it.id == item.id }
             val memory = mergedById[item.id]
             when {
-                item.id in conflicts || memory == null ||
-                    memory.title != item.title || memory.detail != item.detail -> pendingSkipped++
-                item.id in pendingIds -> pendingSkipped++
+                item.operation == MemoryOperation.DELETE && existingIndex >= 0 &&
+                    mergedPending[existingIndex].operation == MemoryOperation.DELETE -> pendingSkipped++
+                item.operation == MemoryOperation.DELETE && existingIndex >= 0 -> {
+                    mergedPending[existingIndex] = item
+                    pendingAdded++
+                }
+                item.operation == MemoryOperation.UPSERT && existingIndex >= 0 -> pendingSkipped++
+                item.operation == MemoryOperation.UPSERT &&
+                    (item.id in conflicts || memory == null ||
+                        memory.title != item.title || memory.detail != item.detail) -> pendingSkipped++
                 mergedPending.size >= MemoryOutbox.MAX_PENDING_RECORDS -> pendingOverflow++
                 else -> {
                     mergedPending += item
-                    pendingIds += item.id
                     pendingAdded++
                 }
             }

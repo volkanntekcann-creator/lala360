@@ -110,7 +110,6 @@ class MainActivity : ComponentActivity() {
                 if (gatewayUrl.isBlank() || isSyncingMemories) return
                 val syncMemories = memories
                 val syncPending = pendingMemories
-                val syncPendingIds = syncPending.map { it.id }.toSet()
                 isSyncingMemories = true
                 lifecycleScope.launch {
                     try {
@@ -123,12 +122,12 @@ class MainActivity : ComponentActivity() {
                         val result = withContext(Dispatchers.IO) {
                             engine.sync(gatewayUrl, activeSession, syncMemories, syncPending)
                         }
-                        val acknowledgedIds = syncPendingIds - result.pendingOutbox.map { it.id }.toSet()
+                        val acknowledgedOperations = syncPending.filterNot { it in result.pendingOutbox }
                         val mergedMemories = memories + result.memories.filter { remote ->
                             syncMemories.none { it.id.equals(remote.id, ignoreCase = true) } &&
                                 memories.none { it.id.equals(remote.id, ignoreCase = true) }
                         }
-                        val mergedPending = pendingMemories.filterNot { it.id in acknowledgedIds }
+                        val mergedPending = pendingMemories.filterNot { it in acknowledgedOperations }
                         val committed = withContext(Dispatchers.IO) {
                             store.edit()
                                 .putString(MEMORY, encodeMemories(mergedMemories))
@@ -139,10 +138,10 @@ class MainActivity : ComponentActivity() {
                         memories = mergedMemories
                         pendingMemories = mergedPending
                         session = result.session
-                        if (result.uploaded > 0 || result.downloaded > 0 || result.conflicts > 0) {
+                        if (result.uploaded > 0 || result.deleted > 0 || result.downloaded > 0 || result.conflicts > 0) {
                             Toast.makeText(
                                 this@MainActivity,
-                                "Hafıza eşitlendi: ${result.uploaded} gönderildi, ${result.downloaded} alındı, ${result.conflicts} çakışma.",
+                                "Hafıza eşitlendi: ${result.uploaded} gönderildi, ${result.deleted} silindi, ${result.downloaded} alındı, ${result.conflicts} çakışma.",
                                 Toast.LENGTH_LONG
                             ).show()
                         }
@@ -154,7 +153,7 @@ class MainActivity : ComponentActivity() {
                         ).show()
                     } finally {
                         isSyncingMemories = false
-                        if (session != null && pendingMemories.any { it.id !in syncPendingIds }) {
+                        if (session != null && pendingMemories.any { it !in syncPending }) {
                             startMemorySync()
                         }
                     }
@@ -268,15 +267,23 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onDelete = { item ->
-                    val updatedMemories = memories.filterNot { it.id == item.id }
-                    val updatedPending = pendingMemories.filterNot { it.id == item.id }
-                    val committed = store.edit()
-                        .putString(MEMORY, encodeMemories(updatedMemories))
-                        .putString(MEMORY_OUTBOX, MemoryOutbox.serialize(updatedPending))
-                        .commit()
-                    if (committed) {
-                        memories = updatedMemories
-                        pendingMemories = updatedPending
+                    val tombstone = PendingMemory(item.id, "", "", System.currentTimeMillis(), MemoryOperation.DELETE)
+                    val updatedPending = MemoryOutbox.enqueue(pendingMemories, tombstone)
+                    if (updatedPending.none { it == tombstone }) {
+                        Toast.makeText(this@MainActivity, "Silme kuyruğu dolu. Mevcut hafıza silinmedi; önce eşitleme tamamlanmalı.", Toast.LENGTH_LONG).show()
+                    } else {
+                        val updatedMemories = memories.filterNot { it.id == item.id }
+                        val committed = store.edit()
+                            .putString(MEMORY, encodeMemories(updatedMemories))
+                            .putString(MEMORY_OUTBOX, MemoryOutbox.serialize(updatedPending))
+                            .commit()
+                        if (committed) {
+                            memories = updatedMemories
+                            pendingMemories = updatedPending
+                            startMemorySync()
+                        } else {
+                            Toast.makeText(this@MainActivity, "Silme kaydedilemedi; hafıza korundu.", Toast.LENGTH_LONG).show()
+                        }
                     }
                 },
                 onClear = {
@@ -318,6 +325,7 @@ class MainActivity : ComponentActivity() {
                             if (!committed) throw IllegalStateException("Birleştirilmiş hafıza telefona kaydedilemedi.")
                             memories = merged.memories
                             pendingMemories = merged.pendingOutbox
+                            startMemorySync()
                             Toast.makeText(
                                 this@MainActivity,
                                 "Yedek aktarıldı: ${merged.memoriesAdded} yeni not, ${merged.memoriesSkippedAsDuplicates} tekrar, ${merged.conflictingMemoryIds.size} çakışma, ${merged.pendingAdded} bekleyen kayıt eklendi.",
