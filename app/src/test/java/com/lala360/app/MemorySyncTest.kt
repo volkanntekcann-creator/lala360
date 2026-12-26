@@ -194,15 +194,16 @@ class MemorySyncTest {
             MemoryHttpResponse(503, "{}")
         }
         val pending = PendingMemory(id1, "", "", 1L, MemoryOperation.DELETE)
+        val originalOutbox = listOf(pending)
         var failed = false
         try {
-            engine(transport).sync("https://example.test", session, emptyList(), listOf(pending))
+            engine(transport).sync("https://example.test", session, emptyList(), originalOutbox)
         } catch (_: IllegalStateException) {
             failed = true
         }
 
         assertTrue(failed)
-        assertEquals(listOf(pending), listOf(pending))
+        assertEquals(pending, originalOutbox.single())
         assertEquals(listOf("DELETE"), calls)
     }
 
