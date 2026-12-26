@@ -13,6 +13,10 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** Worker success responses wrap payloads in { data, request_id }; auth endpoints return direct JSON. */
+internal fun unwrapGatewayResponse(value: JSONObject): JSONObject =
+    value.optJSONObject("data") ?: value
+
 internal class GoogleSessionClient(
     private val context: Context,
     private val gatewayUrl: String,
@@ -131,7 +135,7 @@ internal class GoogleSessionClient(
                     val suffix = if (code.isBlank()) "" else ": " + code
                     throw IllegalStateException("Oturum işlemi başarısız (HTTP $status$suffix).")
                 }
-                parsed
+                unwrapGatewayResponse(parsed)
             } finally {
                 connection.disconnect()
             }
