@@ -14,6 +14,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Public staging OAuth client ID; not a secret. Production signing/config remains separate.
+    env:
+      LALA360_GOOGLE_WEB_CLIENT_ID: "148096020239-o7b4atfb4oeeiadqehdeslcgra5nbv43.apps.googleusercontent.com"
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -50,8 +53,7 @@ jobs:
           if [ ! -f "$HOME/.android/debug.keystore" ]; then
             keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
-          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA256:"
-
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -65,10 +67,10 @@ jobs:
         run: python3 backend/cloudflare-worker/test/migrations_sqlite_test.py
 
       - name: Run Android unit tests
-        run: gradle --no-daemon testDebugUnitTest
+        run: gradle --no-daemon -PLALA360_GOOGLE_WEB_CLIENT_ID="$LALA360_GOOGLE_WEB_CLIENT_ID" testDebugUnitTest
 
       - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon -PLALA360_GOOGLE_WEB_CLIENT_ID="$LALA360_GOOGLE_WEB_CLIENT_ID" assembleDebug
 
       - name: Verify APK signature
         run: $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
