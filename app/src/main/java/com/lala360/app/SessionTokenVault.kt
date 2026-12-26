@@ -56,6 +56,14 @@ internal class SessionTokenVault(
     }
 
     fun clear(): Boolean = store.clear()
+
+    companion object {
+        fun create(preferences: SharedPreferences): SessionTokenVault {
+            val store = SharedPreferencesSessionTokenStore(preferences)
+            val cipher = AndroidKeystoreTokenCipher(SharedPreferencesSessionTokenStore.KEYSTORE_ALIAS)
+            return SessionTokenVault(store, cipher)
+        }
+    }
 }
 
 internal class SharedPreferencesSessionTokenStore(
