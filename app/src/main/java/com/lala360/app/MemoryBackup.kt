@@ -42,7 +42,8 @@ internal object MemoryBackup {
                 .put("id", item.id)
                 .put("title", item.title)
                 .put("detail", item.detail)
-                .put("queuedAtEpochMs", item.queuedAtEpochMs)\n                .put("operation", item.operation.name))
+                .put("queuedAtEpochMs", item.queuedAtEpochMs)
+                .put("operation", item.operation.name))
         }
         val encoded = JSONObject()
             .put("format", FORMAT)
