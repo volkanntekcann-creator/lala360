@@ -110,7 +110,6 @@ class MainActivity : ComponentActivity() {
                 if (gatewayUrl.isBlank() || isSyncingMemories) return
                 val syncMemories = memories
                 val syncPending = pendingMemories
-                val syncPendingIds = syncPending.map { it.id }.toSet()
                 isSyncingMemories = true
                 lifecycleScope.launch {
                     try {
