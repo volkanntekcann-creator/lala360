@@ -70,6 +70,13 @@ class MainActivity : ComponentActivity() {
         }
         val store = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val tokenVault = TokenVault(SharedPreferencesTokenVaultStore(store), AndroidKeystoreTokenCipher())
+        val sessionVault = SessionTokenVault.create(store)
+        val initialSession = try {
+            sessionVault.load()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Google oturumu güvenli alandan okunamadı. Yeniden giriş yapman gerekecek.", Toast.LENGTH_LONG).show()
+            null
+        }
         val initialClientToken = try {
             tokenVault.load().orEmpty()
         } catch (error: Exception) {
@@ -93,10 +100,72 @@ class MainActivity : ComponentActivity() {
             }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
             var clientToken by remember { mutableStateOf(initialClientToken) }
+            var session by remember { mutableStateOf(initialSession) }
             var memoryTransferEnabled by remember { mutableStateOf(store.getBoolean(MEMORY_TRANSFER_ENABLED, false)) }
             var isSending by remember { mutableStateOf(false) }
+            var isSigningIn by remember { mutableStateOf(false) }
             LalaApp(
                 messages, memories, gatewayUrl, clientToken, memoryTransferEnabled, isSending,
+                session?.userId, isSigningIn,
+                onGoogleSignIn = {
+                    if (gatewayUrl.isBlank()) {
+                        Toast.makeText(this@MainActivity, "Önce HTTPS Worker adresini kaydet.", Toast.LENGTH_LONG).show()
+                    } else if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
+                        Toast.makeText(this@MainActivity, "Google girişi bu derlemede yapılandırılmamış.", Toast.LENGTH_LONG).show()
+                    } else if (!isSigningIn) {
+                        isSigningIn = true
+                        lifecycleScope.launch {
+                            try {
+                                val client = GoogleSessionClient(
+                                    this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID
+                                )
+                                val newSession = client.signIn()
+                                check(sessionVault.save(newSession)) {
+                                    "Google oturumu Android Keystore ile güvenli biçimde kaydedilemedi."
+                                }
+                                session = newSession
+                                Toast.makeText(this@MainActivity, "Google oturumu açıldı.", Toast.LENGTH_SHORT).show()
+                            } catch (error: Exception) {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Google girişi tamamlanamadı: " + (error.message ?: "Bilinmeyen hata"),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } finally {
+                                isSigningIn = false
+                            }
+                        }
+                    }
+                },
+                onGoogleSignOut = {
+                    val activeSession = session
+                    if (activeSession != null && !isSigningIn) {
+                        isSigningIn = true
+                        lifecycleScope.launch {
+                            var remoteRevoked = false
+                            try {
+                                GoogleSessionClient(
+                                    this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID
+                                ).logout(activeSession.refreshToken)
+                                remoteRevoked = true
+                            } catch (_: Exception) {
+                                // Local credentials are still cleared; remote revocation is reported below.
+                            }
+                            val localCleared = sessionVault.clear()
+                            if (localCleared) session = null
+                            Toast.makeText(
+                                this@MainActivity,
+                                when {
+                                    !localCleared -> "Oturum cihazdan temizlenemedi. Tekrar dene."
+                                    remoteRevoked -> "Google oturumu kapatıldı."
+                                    else -> "Bu cihazdan çıkış yapıldı; sunucu oturumu iptal edilemedi."
+                                },
+                                Toast.LENGTH_LONG
+                            ).show()
+                            isSigningIn = false
+                        }
+                    }
+                },
                 onSend = { text, fromVoice ->
                     val withUserMessage = messages + ChatMessage(text, true, MEMORY_SOURCE_NONE)
                     messages = withUserMessage
@@ -104,16 +173,33 @@ class MainActivity : ComponentActivity() {
                     isSending = true
                     lifecycleScope.launch {
                         val reply = try {
-                            if (gatewayUrl.isNotBlank() && clientToken.isNotBlank()) {
-                                withContext(Dispatchers.IO) {
+                            val activeSession = session
+                            when {
+                                activeSession != null -> {
+                                    check(gatewayUrl.isNotBlank()) { "Google oturumu için Worker adresi gerekli." }
+                                    val gateway = AuthenticatedChatGateway(
+                                        gatewayUrl,
+                                        GoogleSessionClient(
+                                            this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID
+                                        ),
+                                        sessionVault
+                                    )
+                                    val result = gateway.send(
+                                        activeSession, text, withUserMessage.dropLast(1), memoryTransferEnabled
+                                    )
+                                    session = result.session
+                                    result.reply
+                                }
+                                gatewayUrl.isNotBlank() && clientToken.isNotBlank() -> withContext(Dispatchers.IO) {
                                     requestLalaGateway(
                                         gatewayUrl, clientToken, text, withUserMessage.dropLast(1),
                                         memories, memoryTransferEnabled
                                     )
                                 }
-                            } else {
-                                val localMemories = if (memoryTransferEnabled) memories else emptyList()
-                                localReply(text, localMemories)
+                                else -> {
+                                    val localMemories = if (memoryTransferEnabled) memories else emptyList()
+                                    localReply(text, localMemories)
+                                }
                             }
                         } catch (e: Exception) {
                             LalaReply(
@@ -311,6 +397,10 @@ private fun LalaApp(
     clientToken: String,
     memoryTransferEnabled: Boolean,
     isSending: Boolean,
+    sessionUserId: String?,
+    isSigningIn: Boolean,
+    onGoogleSignIn: () -> Unit,
+    onGoogleSignOut: () -> Unit,
     onSend: (String, Boolean) -> Unit,
     onSpeak: (String) -> Unit,
     onSaveSettings: (String, String) -> Boolean,
@@ -420,12 +510,14 @@ private fun LalaApp(
             Surface(Modifier.fillMaxSize().padding(padding)) {
                 when (tab) {
                     Tab.Chat -> ChatScreen(
-                        messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(),
+                        messages, onSend, onClear,
+                        gatewayUrl.isNotBlank() && (sessionUserId != null || clientToken.isNotBlank()),
                         memoryTransferEnabled, isSending, onSpeak
                     )
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(
-                        gatewayUrl, clientToken, memoryTransferEnabled, onSaveSettings, onMemoryTransferChanged
+                        gatewayUrl, clientToken, memoryTransferEnabled, onSaveSettings, onMemoryTransferChanged,
+                        sessionUserId, isSigningIn, onGoogleSignIn, onGoogleSignOut
                     )
                 }
             }
@@ -736,7 +828,11 @@ private fun GatewaySettingsScreen(
     currentToken: String,
     memoryTransferEnabled: Boolean,
     onSave: (String, String) -> Boolean,
-    onMemoryTransferChanged: (Boolean) -> Unit
+    onMemoryTransferChanged: (Boolean) -> Unit,
+    sessionUserId: String?,
+    isSigningIn: Boolean,
+    onGoogleSignIn: () -> Unit,
+    onGoogleSignOut: () -> Unit
 ) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
@@ -753,15 +849,59 @@ private fun GatewaySettingsScreen(
                 Text("Bağlantı ve gizlilik ayarlarını buradan yönetebilirsin.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
         }
+        Text("Google hesabı", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (sessionUserId != null) {
+                    Text("Google oturumu açık", fontWeight = FontWeight.SemiBold)
+                    Text("Bu cihaz, kullanıcıya özel Lala360 oturumu ile bağlı.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(
+                        onClick = onGoogleSignOut,
+                        enabled = !isSigningIn,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isSigningIn) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Text("Google hesabından çıkış yap")
+                    }
+                } else {
+                    Text(
+                        if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank())
+                            "Google girişi henüz bu uygulama derlemesinde etkinleştirilmedi."
+                        else "Google hesabınla güvenli oturum açabilirsin.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = onGoogleSignIn,
+                        enabled = !isSigningIn && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() && url.trim().startsWith("https://"),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isSigningIn) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Text("Google ile giriş yap")
+                    }
+                }
+            }
+        }
         Text("Hafıza gizliliği", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Hafıza notlarının AI yanıtlarında kullanılması", fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (memoryTransferEnabled) "Açık: Notlar, yanıt üretimi için sunucuya gönderilebilir."
-                            else "Kapalı: Lala kayıtlı notlarını AI yanıtları için otomatik kullanmaz.",
+                            if (sessionUserId != null) "Sohbet geçmişinin AI yanıtlarında kullanılması"
+                            else "Hafıza notlarının AI yanıtlarında kullanılması",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            when {
+                                sessionUserId != null && memoryTransferEnabled ->
+                                    "Açık: Temiz sohbet geçmişi sunucuya gönderilebilir. Telefonda tuttuğun yerel hafıza notları bu akışta aktarılmaz."
+                                sessionUserId != null ->
+                                    "Kapalı: Sohbet geçmişi ve yerel hafıza notları sunucuya gönderilmez."
+                                memoryTransferEnabled ->
+                                    "Açık: Eski test bağlantısında notlar ve izin verilen sohbet geçmişi sunucuya gönderilebilir."
+                                else -> "Kapalı: Lala kayıtlı notlarını AI yanıtları için otomatik kullanmaz."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
