@@ -62,13 +62,13 @@ class MemoryOutboxTest {
     fun acknowledgementRemovesOnlyTheAcknowledgedRecord() {
         val first = PendingMemory("one", "Bir", "1", 10L)
         val second = PendingMemory("two", "İki", "2", 20L)
-        assertEquals(listOf(second), MemoryOutbox.acknowledge(listOf(first, second), "one"))
+        assertEquals(listOf(second), MemoryOutbox.acknowledge(listOf(first, second), first))
     }
 
     @Test
     fun unknownAcknowledgementDoesNotDiscardPendingRecords() {
         val pending = listOf(PendingMemory("one", "Başlık", "Ayrıntı", 10L))
-        assertEquals(pending, MemoryOutbox.acknowledge(pending, "missing"))
+        assertEquals(pending, MemoryOutbox.acknowledge(pending, PendingMemory("missing", "Başlık", "Ayrıntı", 20L)))
     }
 
     @Test
@@ -105,5 +105,46 @@ class MemoryOutboxTest {
         assertEquals("", draft.title)
         assertEquals("", draft.detail)
         assertTrue(!draft.showError)
+    }
+
+    @Test
+    fun legacyV1RowsRestoreAsUpserts() {
+        val encoder = java.util.Base64.getUrlEncoder().withoutPadding()
+        fun field(value: String) = encoder.encodeToString(value.toByteArray(Charsets.UTF_8))
+        val legacy = "LALA_OUTBOX_V1\n${field("legacy-id")}|${field("Başlık")}|${field("Ayrıntı")}|123"
+        assertEquals(
+            listOf(PendingMemory("legacy-id", "Başlık", "Ayrıntı", 123L, MemoryOperation.UPSERT)),
+            MemoryOutbox.deserialize(legacy)
+        )
+    }
+
+    @Test
+    fun deleteOperationRoundTripsInV2Format() {
+        val operations = listOf(
+            PendingMemory("upsert", "Başlık", "Ayrıntı", 1L),
+            PendingMemory("deleted", "", "", 2L, MemoryOperation.DELETE)
+        )
+        assertEquals(operations, MemoryOutbox.deserialize(MemoryOutbox.serialize(operations)))
+    }
+
+    @Test
+    fun newerDeleteReplacesPendingUpsertForSameUuid() {
+        val upsert = PendingMemory("same", "Not", "Metin", 1L)
+        val delete = PendingMemory("same", "", "", 2L, MemoryOperation.DELETE)
+        assertEquals(listOf(delete), MemoryOutbox.enqueue(listOf(upsert), delete))
+    }
+
+    @Test
+    fun acknowledgementOfOldSnapshotDoesNotRemoveNewerOperation() {
+        val old = PendingMemory("same", "Not", "Metin", 1L)
+        val newer = PendingMemory("same", "", "", 2L, MemoryOperation.DELETE)
+        assertEquals(listOf(newer), MemoryOutbox.acknowledge(listOf(newer), old))
+    }
+
+    @Test
+    fun delayedUpsertCannotReplaceExistingDeleteTombstone() {
+        val delete = PendingMemory("same", "", "", 2L, MemoryOperation.DELETE)
+        val delayedUpsert = PendingMemory("same", "Eski", "Geri yüklenmemeli", 1L, MemoryOperation.UPSERT)
+        assertEquals(listOf(delete), MemoryOutbox.enqueue(listOf(delete), delayedUpsert))
     }
 }

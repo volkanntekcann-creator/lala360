@@ -240,3 +240,15 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - CI run #772 (ID `51852047608`, commit `7b0182db798d86ba1a02e5b28ddfb3f317e83fea`) başarıyla tamamlandı: Worker testleri (45 test), SQLite migration/silme defteri kontrolleri, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi başarılı. APK artifact ID `17874416138` (`lala360-debug-apk`); SHA-256 `643da37318d14fb079fb598b48316a39affc7df69c2a2ac80cf4d548b5a16666`.
 - Bu CI yalnız entegrasyon kodunu doğrular; gerçek D1 migration'ı, staging/production Worker dağıtımı ve canlı veri değişikliği yapılmadı.
 - Sonraki küçük iş: Android outbox'a DELETE operasyonunu eklemek, oturumla `DELETE /v1/memories/:id` göndermek ve sunucu onayı gelene kadar tombstone'u cihazda korumak. Bu PR Android senkronizasyonunu henüz değiştirmez.
+
+## 2026-12-26 — PR-B3b: Android kalıcı silme outbox'ı
+
+- Çalışma dalı: `feature/b3b-android-delete-outbox` → hedef `feature/d1-persistent-memory`.
+- Android outbox işlemleri `UPSERT` ve `DELETE` olarak türlendirildi. Eski `LALA_OUTBOX_V1` satırları geriye dönük olarak `UPSERT` kabul edilir; yeni kayıtlar V2 biçiminde yazılır.
+- Yerel silme, içeriksiz tombstone'u aynı SharedPreferences commit'i içinde hafızanın kaldırılmasıyla birlikte kuyruğa alır. Kuyruk doluysa yerel silme reddedilir; sunucudaki eski kaydın sahipsiz kalmasına izin verilmez.
+- Senkronizasyon, Lala360 access token ile `DELETE /v1/memories/{id}` çağırır. Yalnızca 2xx yanıtı tombstone'u onaylar; 401'de mevcut güvenli session refresh akışı kullanılır, diğer hatalarda işlem başarısız olur ve kuyruk cihazda kalır.
+- GET birleştirmesi, aynı eşitleme paketindeki DELETE UUID'lerini filtreler; gecikmiş sunucu listesi silinen notu geri getiremez. Ana ekrandaki onaylama, yalnızca sunucudan dönen aynı outbox işlem snapshot'ını kaldırır; aynı UUID için daha sonra eklenmiş yeni işlem korunur.
+- JSON yedekleme DELETE tombstone'larını içerik taşımadan saklar. Eski yedeklerde operation alanı bulunmadığında kayıtlar UPSERT olarak yorumlanır.
+- Sentetik testler: V1 uyumluluğu, V2 round-trip, aynı UUID'de DELETE'in UPSERT'i geçersiz kılması, snapshot yarış koşulu, DELETE auth/401 retry, başarısız silmede tombstone koruma, gecikmiş GET ile resurrection engeli ve yedek uyumluluğu.
+- Bu PR yalnız Android kodu/testi ve durum belgesidir. D1 migration, Worker dağıtımı, Cloudflare secret veya canlı veri değişikliği yapılmaz.
+- CI/APK doğrulaması PR öncesinde çalıştırılacak; merge için ayrı kullanıcı onayı beklenecektir.

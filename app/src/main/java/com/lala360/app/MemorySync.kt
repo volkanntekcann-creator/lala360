@@ -40,6 +40,7 @@ internal data class MemorySyncResult(
     val pendingOutbox: List<PendingMemory>,
     val session: LalaSession,
     val uploaded: Int,
+    val deleted: Int,
     val conflicts: Int,
     val downloaded: Int
 )
@@ -73,23 +74,37 @@ internal class MemorySyncEngine(
 
         val remaining = pendingOutbox.toMutableList()
         var uploaded = 0
+        var deleted = 0
         var conflicts = 0
         for (item in pendingOutbox) {
-            val content = JSONObject().put("title", item.title).put("detail", item.detail).toString()
-            val body = JSONObject().put("id", item.id).put("content", content).put("type", "manual").toString()
-            val response = request("POST", "/v1/memories", body)
-            when (response.status) {
-                in 200..299 -> {
-                    val returnedId = JSONObject(response.body).optJSONObject("data")?.optString("id")
-                    if (returnedId.equals(item.id, ignoreCase = true)) {
-                        remaining.removeAll { it.id == item.id }
-                        uploaded++
-                    } else {
-                        throw IllegalStateException("Sunucu hafıza kaydını doğrulayamadı; yerel kuyruk korundu.")
+            when (item.operation) {
+                MemoryOperation.UPSERT -> {
+                    val content = JSONObject().put("title", item.title).put("detail", item.detail).toString()
+                    val body = JSONObject().put("id", item.id).put("content", content).put("type", "manual").toString()
+                    val response = request("POST", "/v1/memories", body)
+                    when (response.status) {
+                        in 200..299 -> {
+                            val returnedId = JSONObject(response.body).optJSONObject("data")?.optString("id")
+                            if (returnedId.equals(item.id, ignoreCase = true)) {
+                                remaining.remove(item)
+                                uploaded++
+                            } else {
+                                throw IllegalStateException("Sunucu hafıza kaydını doğrulayamadı; yerel kuyruk korundu.")
+                            }
+                        }
+                        409 -> conflicts++
+                        else -> throw IllegalStateException("Hafıza yükleme isteği HTTP ${response.status} hatası verdi.")
                     }
                 }
-                409 -> conflicts++
-                else -> throw IllegalStateException("Hafıza yükleme isteği HTTP ${response.status} hatası verdi.")
+                MemoryOperation.DELETE -> {
+                    val response = request("DELETE", "/v1/memories/${item.id}")
+                    if (response.status in 200..299) {
+                        remaining.remove(item)
+                        deleted++
+                    } else {
+                        throw IllegalStateException("Hafıza silme isteği HTTP ${response.status} hatası verdi; silme kuyruğu korundu.")
+                    }
+                }
             }
         }
 
@@ -99,12 +114,13 @@ internal class MemorySyncEngine(
         }
         val rows = JSONObject(listResponse.body).optJSONArray("data") ?: JSONArray()
         val merged = localMemories.toMutableList()
+        val deletedIds = pendingOutbox.filter { it.operation == MemoryOperation.DELETE }.map { it.id }.toSet()
         var downloaded = 0
         for (index in 0 until rows.length()) {
             val row = rows.optJSONObject(index) ?: continue
             val id = row.optString("id")
             val content = row.optString("content")
-            if (id.isBlank() || content.isBlank()) continue
+            if (id.isBlank() || content.isBlank() || deletedIds.any { it.equals(id, ignoreCase = true) }) continue
             val decoded = try {
                 val value = JSONObject(content)
                 MemoryItem(value.optString("title").ifBlank { "Senkronize hafıza" }, value.optString("detail").ifBlank { content }, id)
@@ -120,6 +136,6 @@ internal class MemorySyncEngine(
             }
         }
         require(merged.size <= MemoryBackup.MAX_MEMORY_RECORDS) { "Senkronize hafıza 10.000 kayıt sınırını aşıyor; yerel kayıtlar korunuyor." }
-        return MemorySyncResult(merged, remaining, activeSession, uploaded, conflicts, downloaded)
+        return MemorySyncResult(merged, remaining, activeSession, uploaded, deleted, conflicts, downloaded)
     }
 }
