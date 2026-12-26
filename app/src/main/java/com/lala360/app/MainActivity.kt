@@ -883,7 +883,10 @@ private fun GatewaySettingsScreen(
                     )
                     Button(
                         onClick = onGoogleSignIn,
-                        enabled = !isSigningIn && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() && url.trim().startsWith("https://"),
+                        enabled = !isSigningIn &&
+                            BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() &&
+                            currentUrl.trim().startsWith("https://") &&
+                            url.trim().trimEnd('/') == currentUrl.trim().trimEnd('/'),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (isSigningIn) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
