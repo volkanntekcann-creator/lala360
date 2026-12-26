@@ -217,14 +217,24 @@ class MainActivity : ComponentActivity() {
                     speechOutput?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lala-reply")
                 },
                 onSaveSettings = { url, token ->
+                    val normalizedUrl = url.trim().trimEnd('/')
                     val normalizedToken = token.trim()
-                    val saved = try { tokenVault.save(normalizedToken) } catch (_: Exception) { false }
-                    if (saved) {
-                        gatewayUrl = url.trim().trimEnd('/')
-                        clientToken = normalizedToken
+                    val saved = if (!normalizedUrl.startsWith("https://")) {
+                        false
+                    } else if (normalizedToken.isBlank()) {
+                        gatewayUrl = normalizedUrl
                         store.edit().putString(GATEWAY_URL, gatewayUrl).apply()
+                        true
                     } else {
-                        Toast.makeText(this@MainActivity, "Bağlantı anahtarı güvenli biçimde kaydedilemedi; mevcut kayıt korundu.", Toast.LENGTH_LONG).show()
+                        val tokenSaved = try { tokenVault.save(normalizedToken) } catch (_: Exception) { false }
+                        if (tokenSaved) {
+                            gatewayUrl = normalizedUrl
+                            clientToken = normalizedToken
+                            store.edit().putString(GATEWAY_URL, gatewayUrl).apply()
+                        } else {
+                            Toast.makeText(this@MainActivity, "Bağlantı anahtarı güvenli biçimde kaydedilemedi; mevcut kayıt korundu.", Toast.LENGTH_LONG).show()
+                        }
+                        tokenSaved
                     }
                     saved
                 },
@@ -916,12 +926,14 @@ private fun GatewaySettingsScreen(
             }
         }
         Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve özel test erişim anahtarını gir. OpenAI API anahtarı buraya girilmez; yalnızca sunucuda saklanır.")
+        Text("Google oturumu için HTTPS Worker adresi yeterlidir. Eski test bağlantısını kullanacaksan özel test erişim anahtarı da girebilirsin; bu anahtar APK içinde tamamen gizli değildir.")
         OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
         OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
-        Button(onClick = { saved = onSave(url, token) }, enabled = url.trim().startsWith("https://") && token.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
-        if (saved) Text("✓ Bağlantı ayarları kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-        else Text("Sunucu adresini ve özel bağlantı anahtarını girip kaydet.", style = MaterialTheme.typography.bodySmall)
-        Text("Güvenlik notu: Bu özel test anahtarı APK içinde tamamen gizli değildir. Uygulamayı başkalarıyla paylaşmadan önce kullanıcı bazlı kimlik doğrulama ve kota sistemi kurulmalıdır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        Button(onClick = { saved = onSave(url, token) }, enabled = url.trim().startsWith("https://"), modifier = Modifier.fillMaxWidth()) { Text("Bağlantı ayarlarını kaydet") }
+        if (saved) Text("✓ Worker adresi kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+        else Text("HTTPS Worker adresini kaydet. Eski test anahtarı isteğe bağlıdır.", style = MaterialTheme.typography.bodySmall)
+        if (token.isNotBlank()) {
+            Text("Güvenlik notu: Eski özel test anahtarı APK içinde tamamen gizli değildir; Google oturumu bunun yerine kullanıcı bazlı erişim kullanır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        }
     }
 }
