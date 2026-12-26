@@ -62,13 +62,13 @@ class MemoryOutboxTest {
     fun acknowledgementRemovesOnlyTheAcknowledgedRecord() {
         val first = PendingMemory("one", "Bir", "1", 10L)
         val second = PendingMemory("two", "İki", "2", 20L)
-        assertEquals(listOf(second), MemoryOutbox.acknowledge(listOf(first, second), "one"))
+        assertEquals(listOf(second), MemoryOutbox.acknowledge(listOf(first, second), first))
     }
 
     @Test
     fun unknownAcknowledgementDoesNotDiscardPendingRecords() {
         val pending = listOf(PendingMemory("one", "Başlık", "Ayrıntı", 10L))
-        assertEquals(pending, MemoryOutbox.acknowledge(pending, "missing"))
+        assertEquals(pending, MemoryOutbox.acknowledge(pending, PendingMemory("missing", "Başlık", "Ayrıntı", 20L)))
     }
 
     @Test
