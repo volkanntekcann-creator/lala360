@@ -7,7 +7,7 @@ import org.junit.Test
 
 class AuthenticatedChatRequestTest {
     @Test
-    fun optOutSendsNoHistoryOrLocalMemoryPayload() {
+    fun optOutKeepsOnlyCleanHistoryAndSendsNoLocalMemoryPayload() {
         val history = listOf(
             ChatMessage("Kullanıcı mesajı", true, MEMORY_SOURCE_NONE),
             ChatMessage("Hafızadan türetilmiş yanıt", false, MEMORY_SOURCE_MODEL),
@@ -18,8 +18,10 @@ class AuthenticatedChatRequestTest {
 
         assertEquals("Yeni mesaj", body.getString("message"))
         assertFalse(body.getBoolean("memory_permission"))
-        assertEquals(1, body.getJSONArray("history").length())
+        assertEquals(2, body.getJSONArray("history").length())
         assertEquals("user", body.getJSONArray("history").getJSONObject(0).getString("role"))
+        assertEquals("assistant", body.getJSONArray("history").getJSONObject(1).getString("role"))
+        assertEquals("Temiz yanıt", body.getJSONArray("history").getJSONObject(1).getString("content"))
         assertFalse(body.has("memories"))
         assertFalse(body.has("memory_ids"))
     }
