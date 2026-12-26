@@ -1,4 +1,4 @@
-name: Apply staging auth migration 0002 only
+name: Diagnose staging auth migration state (read only)
 
 on:
   push:
@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  apply-staging-auth-migration:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[APPROVED-STAGING-AUTH-MIGRATION-0002]')
+  inspect-staging-auth-schema:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[STAGING-AUTH-SCHEMA-READONLY-DIAGNOSTIC]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -31,7 +31,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Validate staging-only target and migration file
+      - name: Validate exact staging target
         shell: bash
         working-directory: backend/cloudflare-worker
         run: |
@@ -40,58 +40,21 @@ jobs:
           grep -Fxq 'name = "lala360-staging"' wrangler.staging.toml
           grep -Fxq 'database_name = "lala360-memory-staging"' wrangler.staging.toml
           grep -Fxq 'database_id = "26305032-dcaf-45d0-9039-fab9081d4d72"' wrangler.staging.toml
-          grep -Fxq 'name = "AUTH_CHALLENGE_LIMITER"' wrangler.staging.toml
           if grep -Fq 'name = "lala360"' wrangler.staging.toml; then
-            echo "::error::Production Worker name found in staging config; refusing migration."
+            echo "::error::Production target detected; refusing."
             exit 1
           fi
-          test -f migrations/0002_create_auth_sessions.sql
-          grep -Fq 'CREATE TABLE IF NOT EXISTS auth_login_challenges' migrations/0002_create_auth_sessions.sql
-          grep -Fq 'CREATE TABLE IF NOT EXISTS auth_refresh_tokens' migrations/0002_create_auth_sessions.sql
 
-      - name: Inspect remote staging migration queue
+      - name: Read remote staging schema and migration ledger
         shell: bash
         working-directory: backend/cloudflare-worker
         run: |
           set -euo pipefail
-          npx --yes wrangler@4 d1 migrations list lala360-memory-staging --remote --config wrangler.staging.toml 2>&1 | tee /tmp/staging-migrations-before.txt
-          if grep -q 'Migrations to be applied:' /tmp/staging-migrations-before.txt; then
-            pending="$(sed -n '/Migrations to be applied:/,/Migrations already applied:/p' /tmp/staging-migrations-before.txt | grep -Eo '[0-9]{4}_[A-Za-z0-9_-]+\.sql' | sort -u || true)"
-            if [ "$pending" != "0002_create_auth_sessions.sql" ]; then
-              echo "::error::Pending migrations are not exactly 0002_create_auth_sessions.sql. No migration was applied."
-              printf '%s\n' "$pending"
-              exit 1
-            fi
-            echo "Exactly migration 0002 is pending; proceeding with the explicitly approved staging-only change."
+          npx --yes wrangler@4 d1 execute lala360-memory-staging --remote --config wrangler.staging.toml --command "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('d1_migrations','auth_login_challenges','auth_refresh_tokens') ORDER BY name;" | tee /tmp/staging-auth-tables.txt
+          if grep -Fq 'd1_migrations' /tmp/staging-auth-tables.txt; then
+            echo "Migration ledger table exists. Reading migration names only:"
+            npx --yes wrangler@4 d1 execute lala360-memory-staging --remote --config wrangler.staging.toml --command "SELECT name FROM d1_migrations ORDER BY name;" | tee /tmp/staging-auth-ledger.txt
           else
-            if ! grep -Fq '0002_create_auth_sessions.sql' /tmp/staging-migrations-before.txt; then
-              echo "::error::Migration 0002 is neither pending nor recorded as applied. No migration was applied."
-              exit 1
-            fi
-            echo "Migration 0002 is already recorded; no schema change is needed."
+            echo "Migration ledger table was not returned by the schema query."
           fi
-
-      - name: Apply only the approved migration when pending
-        if: success()
-        shell: bash
-        working-directory: backend/cloudflare-worker
-        run: |
-          set -euo pipefail
-          if grep -q 'Migrations to be applied:' /tmp/staging-migrations-before.txt; then
-            npx --yes wrangler@4 d1 migrations apply lala360-memory-staging --remote --config wrangler.staging.toml
-          else
-            echo "No-op: migration 0002 was already applied."
-          fi
-
-      - name: Verify migration state after operation
-        shell: bash
-        working-directory: backend/cloudflare-worker
-        run: |
-          set -euo pipefail
-          npx --yes wrangler@4 d1 migrations list lala360-memory-staging --remote --config wrangler.staging.toml 2>&1 | tee /tmp/staging-migrations-after.txt
-          if grep -q 'Migrations to be applied:' /tmp/staging-migrations-after.txt; then
-            echo "::error::Staging D1 still reports pending migrations."
-            exit 1
-          fi
-          grep -Fq '0002_create_auth_sessions.sql' /tmp/staging-migrations-after.txt
-          echo "Verified: staging D1 records migration 0002 as applied and has no pending migrations."
+          echo "Read-only diagnostic complete. No SQL writes or migration commands were run."
