@@ -139,7 +139,7 @@ class MainActivity : ComponentActivity() {
                         memories = mergedMemories
                         pendingMemories = mergedPending
                         session = result.session
-                        if (result.uploaded > 0 || result.downloaded > 0 || result.conflicts > 0) {
+                        if (result.uploaded > 0 || result.deleted > 0 || result.downloaded > 0 || result.conflicts > 0) {
                             Toast.makeText(
                                 this@MainActivity,
                                 "Hafıza eşitlendi: ${result.uploaded} gönderildi, ${result.deleted} silindi, ${result.downloaded} alındı, ${result.conflicts} çakışma.",
@@ -154,7 +154,7 @@ class MainActivity : ComponentActivity() {
                         ).show()
                     } finally {
                         isSyncingMemories = false
-                        if (session != null && pendingMemories.any { it.id !in syncPendingIds }) {
+                        if (session != null && pendingMemories.any { it !in syncPending }) {
                             startMemorySync()
                         }
                     }
