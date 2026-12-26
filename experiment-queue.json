@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-25T08:59:26.028Z",
+  "updated_at": "2026-12-26T08:39:12.982Z",
   "pending_count": 3,
   "resolved_count": 1,
   "items": [
@@ -11,7 +11,7 @@
       "requires": "Mutation senaryolarının gerçek evaluator çıktısı.",
       "status": "pending",
       "created_at": "2026-12-21T08:52:34.792Z",
-      "updated_at": "2026-12-25T08:59:26.028Z",
+      "updated_at": "2026-12-26T08:39:12.982Z",
       "resolved_at": null
     },
     {
@@ -21,7 +21,7 @@
       "requires": "Ücretsiz/izinli bir çalıştırma ortamında sabit revizyonlu embedding benchmark çıktısı.",
       "status": "pending",
       "created_at": "2026-12-21T08:52:34.792Z",
-      "updated_at": "2026-12-25T08:59:26.028Z",
+      "updated_at": "2026-12-26T08:39:12.982Z",
       "resolved_at": null
     },
     {
@@ -41,7 +41,7 @@
       "requires": "Etiket sızıntısını önleyen, en az 100 sorguluk genişletilmiş sentetik küme.",
       "status": "pending",
       "created_at": "2026-12-21T08:52:34.792Z",
-      "updated_at": "2026-12-25T08:59:26.028Z",
+      "updated_at": "2026-12-26T08:39:12.982Z",
       "resolved_at": null
     }
   ]
