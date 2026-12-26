@@ -34,7 +34,11 @@ internal object MemoryOutbox {
     /** A newer operation for the same UUID supersedes its older queued operation. */
     fun enqueue(current: List<PendingMemory>, item: PendingMemory): List<PendingMemory> {
         val existingIndex = current.indexOfFirst { it.id == item.id }
-        if (existingIndex >= 0) return current.toMutableList().also { it[existingIndex] = item }
+        if (existingIndex >= 0) {
+            val existing = current[existingIndex]
+            if (existing.operation == MemoryOperation.DELETE || item.operation == existing.operation) return current
+            return current.toMutableList().also { it[existingIndex] = item }
+        }
         if (current.size >= MAX_PENDING_RECORDS) return current
         return current + item
     }
