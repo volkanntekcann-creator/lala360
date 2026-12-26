@@ -325,6 +325,7 @@ class MainActivity : ComponentActivity() {
                             if (!committed) throw IllegalStateException("Birleştirilmiş hafıza telefona kaydedilemedi.")
                             memories = merged.memories
                             pendingMemories = merged.pendingOutbox
+                            startMemorySync()
                             Toast.makeText(
                                 this@MainActivity,
                                 "Yedek aktarıldı: ${merged.memoriesAdded} yeni not, ${merged.memoriesSkippedAsDuplicates} tekrar, ${merged.conflictingMemoryIds.size} çakışma, ${merged.pendingAdded} bekleyen kayıt eklendi.",
