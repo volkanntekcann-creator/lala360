@@ -139,4 +139,19 @@ class MemoryBackupTest {
 
     private fun uuidFor(value: Int): String =
         "00000000-0000-0000-0000-" + value.toString().padStart(12, '0')
+
+    @Test
+    fun legacyBackupPendingRowsDefaultToUpsert() {
+        val raw = """{"format":"lala360-memory-backup","schemaVersion":1,"exportedAtEpochMs":1,"memories":[{"id":"00000000-0000-0000-0000-000000000001","title":"Başlık","detail":"Ayrıntı"}],"pendingOutbox":[{"id":"00000000-0000-0000-0000-000000000001","title":"Başlık","detail":"Ayrıntı","queuedAtEpochMs":2}]}"""
+        val decoded = MemoryBackup.decode(raw)
+        assertEquals(MemoryOperation.UPSERT, decoded.pendingOutbox.single().operation)
+    }
+
+    @Test
+    fun deleteTombstoneSurvivesBackupWithoutDeletedContent() {
+        val id = "00000000-0000-0000-0000-000000000002"
+        val tombstone = PendingMemory(id, "", "", 5L, MemoryOperation.DELETE)
+        val decoded = MemoryBackup.decode(MemoryBackup.encode(emptyList(), listOf(tombstone)))
+        assertEquals(listOf(tombstone), decoded.pendingOutbox)
+    }
 }
