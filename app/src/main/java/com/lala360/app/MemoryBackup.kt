@@ -128,28 +128,37 @@ internal object MemoryBackup {
             }
         }
 
-        require(localMemories.size + additions.size <= MAX_MEMORY_RECORDS) {
+        val incomingDeleteIds = incoming.pendingOutbox
+            .filter { it.operation == MemoryOperation.DELETE }
+            .map { it.id }
+            .toSet()
+        val mergedMemories = (localMemories + additions).filterNot { it.id in incomingDeleteIds }
+        require(mergedMemories.size <= MAX_MEMORY_RECORDS) {
             "Geri yükleme 10.000 hafıza kaydı sınırını aşacağı için uygulanmadı."
         }
-        val mergedMemories = localMemories + additions
         val mergedById = mergedMemories.associateBy { it.id }
         val mergedPending = localPending.toMutableList()
-        val pendingIds = localPending.map { it.id }.toMutableSet()
         var pendingAdded = 0
         var pendingSkipped = 0
         var pendingOverflow = 0
 
         incoming.pendingOutbox.forEach { item ->
+            val existingIndex = mergedPending.indexOfFirst { it.id == item.id }
             val memory = mergedById[item.id]
             when {
-                item.id in pendingIds -> pendingSkipped++
+                item.operation == MemoryOperation.DELETE && existingIndex >= 0 &&
+                    mergedPending[existingIndex].operation == MemoryOperation.DELETE -> pendingSkipped++
+                item.operation == MemoryOperation.DELETE && existingIndex >= 0 -> {
+                    mergedPending[existingIndex] = item
+                    pendingAdded++
+                }
+                item.operation == MemoryOperation.UPSERT && existingIndex >= 0 -> pendingSkipped++
                 item.operation == MemoryOperation.UPSERT &&
                     (item.id in conflicts || memory == null ||
                         memory.title != item.title || memory.detail != item.detail) -> pendingSkipped++
                 mergedPending.size >= MemoryOutbox.MAX_PENDING_RECORDS -> pendingOverflow++
                 else -> {
                     mergedPending += item
-                    pendingIds += item.id
                     pendingAdded++
                 }
             }
