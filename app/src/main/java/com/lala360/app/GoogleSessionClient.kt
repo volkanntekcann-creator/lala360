@@ -1,6 +1,7 @@
 package com.lala360.app
 
 import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -59,12 +60,14 @@ internal class GoogleSessionClient(
     }
 
     suspend fun logout(refreshToken: String) {
-        if (refreshToken.isBlank()) return
-        post(
-            secureBaseUrl(),
-            "/v1/auth/logout",
-            JSONObject().put("refresh_token", refreshToken)
-        )
+        if (refreshToken.isNotBlank()) {
+            post(
+                secureBaseUrl(),
+                "/v1/auth/logout",
+                JSONObject().put("refresh_token", refreshToken)
+            )
+        }
+        CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
     }
 
     private fun secureBaseUrl(): String {
