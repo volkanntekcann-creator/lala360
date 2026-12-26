@@ -140,4 +140,11 @@ class MemoryOutboxTest {
         val newer = PendingMemory("same", "", "", 2L, MemoryOperation.DELETE)
         assertEquals(listOf(newer), MemoryOutbox.acknowledge(listOf(newer), old))
     }
+
+    @Test
+    fun delayedUpsertCannotReplaceExistingDeleteTombstone() {
+        val delete = PendingMemory("same", "", "", 2L, MemoryOperation.DELETE)
+        val delayedUpsert = PendingMemory("same", "Eski", "Geri yüklenmemeli", 1L, MemoryOperation.UPSERT)
+        assertEquals(listOf(delete), MemoryOutbox.enqueue(listOf(delete), delayedUpsert))
+    }
 }
