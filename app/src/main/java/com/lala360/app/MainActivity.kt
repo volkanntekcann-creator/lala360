@@ -837,7 +837,7 @@ private fun GatewaySettingsScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Hafızalarımı bu hesapla eşitle")
-                Text("Kapalıyken notlar yalnızca telefonda kalır. Açık izin, hafıza notlarının bu Lala360 hesabına aktarılmasına izin verir.", style = MaterialTheme.typography.bodySmall)
+                Text("Kapalıyken kalıcı hesap senkronizasyonu durur. Sohbet yanıtlarında hafıza kullanımı ayrı bir izin kapsamıdır.", style = MaterialTheme.typography.bodySmall)
             }
             Switch(
                 checked = memorySyncConsentEnabled,
