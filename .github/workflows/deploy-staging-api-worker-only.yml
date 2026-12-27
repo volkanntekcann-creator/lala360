@@ -49,6 +49,7 @@ jobs:
           grep -Fq 'name = "lala360-staging"' wrangler.staging.toml
           grep -Fq 'database_name = "lala360-memory-staging"' wrangler.staging.toml
           grep -Fq 'database_id = "26305032-dcaf-45d0-9039-fab9081d4d72"' wrangler.staging.toml
+          grep -Fq 'GOOGLE_ANDROID_CLIENT_ID = "148096020239-mikotmva7bvm34ci19h9uen1u8l16bk3.apps.googleusercontent.com"' wrangler.staging.toml
           if grep -Fq 'name = "lala360"' wrangler.staging.toml; then
             echo "::error::Production Worker name found in staging config"
             exit 1
@@ -151,13 +152,25 @@ jobs:
             done
             exit 1
           fi
-          challenge_status="$(curl --silent --show-error --output /tmp/lala-challenge.json --write-out '%{http_code}' --header 'Content-Type: application/json' --data '{}' "$base_url/v1/auth/challenge")"
-          test "$challenge_status" = "200" || { echo "::error::Staging auth challenge failed with HTTP $challenge_status"; head -c 1000 /tmp/lala-challenge.json || true; exit 1; }
+
+          set +e
+          challenge_status="$(curl --connect-timeout 10 --max-time 20 --silent --show-error --output /tmp/lala-challenge.json --write-out '%{http_code}' --header 'Content-Type: application/json' --data '{}' "$base_url/v1/auth/challenge" 2>/tmp/lala-challenge.curl-error)"
+          challenge_curl_exit=$?
+          set -e
+          if [ "$challenge_curl_exit" -ne 0 ] || [ "$challenge_status" != "200" ]; then
+            echo "::error::Staging auth challenge request failed (curl exit $challenge_curl_exit, HTTP ${challenge_status:-unavailable})"
+            cat /tmp/lala-challenge.curl-error 2>/dev/null || true
+            head -c 1000 /tmp/lala-challenge.json 2>/dev/null || true
+            exit 1
+          fi
           node --input-type=module -e '
             import fs from "node:fs";
             const body = JSON.parse(fs.readFileSync("/tmp/lala-challenge.json", "utf8"));
-            const data = body?.data;
-            if (typeof data?.challenge_id !== "string" || typeof data?.nonce !== "string") process.exit(1);
+            if (typeof body?.challenge_id !== "string" || typeof body?.nonce !== "string") {
+              console.error("::error::Challenge response shape invalid. Top-level keys:", Object.keys(body ?? {}).join(","));
+              console.error("Challenge error code:", body?.error?.code ?? "none");
+              process.exit(1);
+            }
             console.log("Staging API health and auth challenge passed. Challenge values were not printed.");
           '
 
