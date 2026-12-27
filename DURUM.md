@@ -262,3 +262,12 @@ Son güncelleme: 26 Aralık 2026 — PR #123 squash-merge edildi; Android kalıc
 - PR #123 ile Android outbox `UPSERT`/`DELETE` işlemlerini, geriye uyumlu V1/V2 serileştirmeyi, authenticated DELETE senkronizasyonunu, tombstone korumasını ve backup/restore uyumluluğunu kapsar.
 - D1 migration uygulanmadı; staging/production Worker dağıtımı, secret değişikliği veya telefondaki kurulu uygulamaya müdahale yapılmadı.
 - Sonraki teknik iş: kalıcı hafıza akışında staging öncesi bütünleşik doğrulama ve kalan güvenlik/yarış koşulu kontrollerini ele almak. Staging migration ve dağıtım ayrı onay kapısında kalır.
+
+## 2026-12-27 — PR #131 adayı: tombstone yeniden canlanma ve hesap izolasyonu regresyonları
+
+- PR #130 CI run #854 (run ID `52033853623`) başarıyla tamamlandı: Worker testleri, SQLite migration/silme defteri kontrolleri, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti. PR #130 açık; merge edilmedi.
+- Yeni test dalı: `test/memory-tombstone-resurrection-guards` → `feature/d1-persistent-memory`.
+- Worker testlerine iki sentetik regresyon senaryosu eklendi: silinen kaydın GET/PUT/POST retry üzerinden geri gelmemesi ve bir hesaptaki tombstone'un aynı UUID'yi başka hesapta engellememesi.
+- Tekrarlanan DELETE'in idempotent kaldığı ve ilk tombstone zamanını değiştirmediği de ilk senaryoda doğrulanıyor.
+- Bu değişiklik yalnız test ve durum belgesidir; Worker üretim kodu, D1 şeması/migration'ı, canlı D1, secret, deployment ve cihazdaki uygulama değiştirilmedi.
+- CI henüz çalıştırılmadı; PR açıldıktan sonra Worker/SQLite/Android/APK kontrolleri doğrulanacak.
