@@ -263,11 +263,11 @@ Son güncelleme: 26 Aralık 2026 — PR #123 squash-merge edildi; Android kalıc
 - D1 migration uygulanmadı; staging/production Worker dağıtımı, secret değişikliği veya telefondaki kurulu uygulamaya müdahale yapılmadı.
 - Sonraki teknik iş: kalıcı hafıza akışında staging öncesi bütünleşik doğrulama ve kalan güvenlik/yarış koşulu kontrollerini ele almak. Staging migration ve dağıtım ayrı onay kapısında kalır.
 
-## 2026-12-27 — PR #132 adayı: Worker oturum iddiaları fail-closed regresyonları
+## 2026-12-27 — PR #134: Worker oturum iddiaları fail-closed regresyonları
 
-- PR #131 CI run #858 (run ID `52034269417`) başarıyla tamamlandı: Worker testleri, SQLite migration/silme defteri kontrolleri, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti. PR #131 açık; merge edilmedi.
-- Yeni dal: `test/session-claims-fail-closed` → `feature/d1-persistent-memory`.
-- Worker oturum doğrulamasına test-only regresyonlar eklendi: süresi dolmuş token, yanlış issuer, yanlış audience, gelecekte etkinleşecek nbf ve izin verilenden uzun token ömrü reddediliyor.
-- Session secret yapılandırması eksik olduğunda API'nin 503 `AUTH_NOT_CONFIGURED` döndürdüğü ve DB'ye erişmediği de test ediliyor.
-- Değişiklik yalnız Worker test dosyası ve bu durum belgesidir; auth üretim kodu, D1 şeması/migration'ı, canlı D1, secret, deployment ve Android uygulaması değiştirilmedi.
-- CI henüz çalıştırılmadı; PR açıldıktan sonra Worker/SQLite/Android/APK kontrolleri doğrulanacak.
+- PR #134: https://github.com/volkanntekcann-creator/lala360/pull/134 — kullanıcı onayıyla squash-merge edildi.
+- Merge commit: `61ccf6f760dbca2bff95eff2a8a2b030d81e6f31`.
+- Çalışma dalı: `test/session-claims-fail-closed` → `feature/d1-persistent-memory`.
+- Yalnız test dosyası ve bu durum belgesi değişti. Test-only regresyonlar; süresi dolmuş token, yanlış issuer, yanlış audience, gelecekte etkinleşecek `nbf`, izin verilenden uzun token ömrü ve eksik session secret yapılandırmasını kapsar. Eksik yapılandırmada API'nin 503 `AUTH_NOT_CONFIGURED` döndürdüğü ve DB erişimi yapmadığı doğrulanır.
+- GitHub Actions CI run #52034560303 başarılı tamamlandı: Worker testleri, SQLite migration/silme defteri kontrolleri, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti.
+- PR #134 üretim auth kodunu, D1 şemasını veya migration dosyalarını, canlı D1 verisini, secret'ları, deployment'ı ya da Android uygulama kaynak kodunu değiştirmedi. Canlı staging/production doğrulaması ve cihaz testi bu PR kapsamında yapılmadı.
