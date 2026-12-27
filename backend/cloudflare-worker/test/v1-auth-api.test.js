@@ -212,14 +212,28 @@ test("Google Android ID token rejects an unconfigured or mismatched authorized p
 
 
 
-test("Google ID token accepts multiple audiences only with matching Android authorized party", async () => {
+test("Google ID token accepts a single-value audience array with configured Android authorized party", async () => {
   const db = new FakeD1();
   const { loginResponse } = await signIn(db, {
-    aud: [clientId, "another-registered-audience.apps.googleusercontent.com"],
+    aud: [clientId],
     azp: androidClientId
   });
   assert.equal(loginResponse.status, 200);
   assert.equal(db.tokens.size, 1);
+});
+
+test("Google ID token rejects untrusted additional audiences even with matching Android authorized party", async () => {
+  const db = new FakeD1();
+  const challenge = await (await post(db, "/v1/auth/challenge", {})).json();
+  const response = await post(db, "/v1/auth/google", {
+    challenge_id: challenge.challenge_id,
+    id_token: await googleToken(challenge.nonce, {
+      aud: [clientId, "another-registered-audience.apps.googleusercontent.com"],
+      azp: androidClientId
+    })
+  });
+  assert.equal(response.status, 401);
+  assert.equal(db.tokens.size, 0);
 });
 
 test("Google ID token rejects multiple audiences when authorized party is absent", async () => {
