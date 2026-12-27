@@ -184,9 +184,16 @@ async function handleMemories(request, env, url, userId, requestId) {
         const deleted = await env.DB.prepare(
           "SELECT memory_id FROM memory_deletions WHERE user_id = ? AND memory_id = ?"
         ).bind(userId, requestedId).first();
-        return deleted
-          ? fail("MEMORY_DELETED", "Bu hafıza daha önce silinmiş; eski kimliğiyle yeniden oluşturulamaz.", 409, requestId)
-          : fail("MEMORY_ALREADY_EXISTS", "Bu hafıza kimliği zaten kullanılıyor.", 409, requestId);
+        if (deleted) {
+          return fail("MEMORY_DELETED", "Bu hafıza daha önce silinmiş; eski kimliğiyle yeniden oluşturulamaz.", 409, requestId);
+        }
+        // A retry after a lost 201 response is idempotent only when the existing
+        // same-account record has exactly the same content and type.
+        const existing = await selectOne(requestedId);
+        if (existing && existing.content === content && existing.type === type) {
+          return json(existing, 200, requestId);
+        }
+        return fail("MEMORY_ALREADY_EXISTS", "Bu hafıza kimliği zaten kullanılıyor.", 409, requestId);
       }
       return json(await selectOne(requestedId), 201, requestId);
     }
