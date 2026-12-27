@@ -76,6 +76,7 @@ jobs:
           arch: x86_64
           target: google_apis
           emulator-boot-timeout: 900
+          disable-animations: false
           script: |
             gradle --no-daemon connectedDebugAndroidTest
             mkdir -p app/build/visual-test-screenshots
