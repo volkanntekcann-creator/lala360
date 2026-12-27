@@ -191,7 +191,7 @@ jobs:
               fi
 
               if wrangler d1 migrations list "$d1_name" --remote > "$tmp/d1-migrations.txt" 2>"$tmp/d1-migrations.err"; then
-                migration_lines="$(grep -cve '^[[:space:]]* "$tmp/d1-migrations.txt" || true)"
+                migration_lines="$(grep -cve '^[[:space:]]*$' "$tmp/d1-migrations.txt" || true)"
                 echo "- Remote migration history: read successfully ($migration_lines non-empty output lines; migration names only)." >> "$GITHUB_STEP_SUMMARY"
               else
                 echo "- Remote migration history: unavailable (Wrangler read failed; no migration applied)." >> "$GITHUB_STEP_SUMMARY"
@@ -244,7 +244,7 @@ jobs:
           if wrangler deployments list --name "$EXPECTED_WORKER_NAME" --json > "$tmp/deployments.json" 2>"$tmp/deployments.err"; then
             deployment_count="$(jq -r 'if type == "array" then length else ((.result // .deployments // []) | length) end' "$tmp/deployments.json")"
             echo "- Production deployment history: read successfully ($deployment_count deployment record(s))." >> "$GITHUB_STEP_SUMMARY"
-            jq -r 'if type == "array" then .[:5][]? else ((.result // .deployments // [])[:5][]?) end | "- \" + (.created_on // .created_at // "date unavailable") + " | " + (.source // .trigger // "source unavailable")' "$tmp/deployments.json" >> "$GITHUB_STEP_SUMMARY" || true
+            jq -r 'if type == "array" then .[:5][]? else ((.result // .deployments // [])[:5][]?) end | "- " + (.created_on // .created_at // "date unavailable") + " | " + (.source // .trigger // "source unavailable")' "$tmp/deployments.json" >> "$GITHUB_STEP_SUMMARY" || true
           else
             echo "- Production deployment history: unavailable (Wrangler read failed)." >> "$GITHUB_STEP_SUMMARY"
           fi
