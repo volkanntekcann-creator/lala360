@@ -1,6 +1,9 @@
 name: Cloudflare staging read-only diagnostics
 
 on:
+  push:
+    branches:
+      - diagnostics/staging-worker-settings-readonly
   workflow_dispatch:
     inputs:
       confirm_read_only:
@@ -18,8 +21,8 @@ concurrency:
 
 jobs:
   diagnose:
-    # Dispatch the workflow from the default branch (main), but inspect only staging resources.
-    if: github.ref == 'refs/heads/main' && inputs.confirm_read_only == true
+    # Push trigger is limited to this diagnostic branch; manual runs inspect staging from main.
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/diagnostics/staging-worker-settings-readonly') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm_read_only == true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -51,6 +54,50 @@ jobs:
         continue-on-error: true
         working-directory: backend/cloudflare-worker
         run: npx --yes wrangler@4 whoami --account "$CLOUDFLARE_ACCOUNT_ID"
+
+      - name: Read live staging Worker settings and bindings
+        id: worker_settings
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --output /tmp/lala360-worker-settings.json --write-out '%{http_code}' \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/lala360-staging/settings" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Accept: application/json")"
+          echo "Cloudflare Worker settings API HTTP status: $status"
+          HTTP_STATUS="$status" node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const status = Number(process.env.HTTP_STATUS);
+          let payload;
+          try { payload = JSON.parse(fs.readFileSync("/tmp/lala360-worker-settings.json", "utf8")); }
+          catch { console.log("Worker settings response was not valid JSON."); process.exit(0); }
+          if (status !== 200 || payload.success !== true) {
+            console.log("Live Worker settings could not be read.");
+            for (const error of (payload.errors || [])) {
+              console.log(`Cloudflare API error ${error.code ?? "unknown"}: ${String(error.message || "unspecified").slice(0, 180)}`);
+            }
+            process.exit(0);
+          }
+          const result = payload.result || {};
+          const bindings = Array.isArray(result.bindings) ? result.bindings : [];
+          const limiter = bindings.find(binding => binding.name === "AUTH_CHALLENGE_LIMITER");
+          console.log(`Worker script settings: readable`);
+          console.log(`AUTH_CHALLENGE_LIMITER: ${limiter ? "present" : "MISSING"}`);
+          if (limiter) {
+            console.log(`Limiter type: ${limiter.type || "not reported"}`);
+            console.log(`Limiter namespace_id: ${limiter.namespace_id ?? "not reported"}`);
+            console.log(`Limiter simple.limit: ${limiter.simple?.limit ?? "not reported"}`);
+            console.log(`Limiter simple.period: ${limiter.simple?.period ?? "not reported"}`);
+          }
+          const readText = name => bindings.find(binding => binding.name === name && binding.type === "plain_text")?.text;
+          const issuer = readText("LALA_SESSION_ISSUER");
+          const audience = readText("LALA_SESSION_AUDIENCE");
+          const googleClient = readText("GOOGLE_WEB_CLIENT_ID");
+          console.log(`LALA_SESSION_ISSUER matches expected: ${issuer === "lala360"}`);
+          console.log(`LALA_SESSION_AUDIENCE matches expected: ${audience === "lala360-api"}`);
+          console.log(`GOOGLE_WEB_CLIENT_ID configured: ${typeof googleClient === "string" && googleClient.endsWith(".apps.googleusercontent.com")}`);
+          console.log("No secret values were requested or printed.");
+          NODE
 
       - name: Inspect the dedicated staging D1 database
         id: d1_inspection
@@ -89,6 +136,7 @@ jobs:
             echo "| Check | Result |"
             echo "|---|---|"
             echo "| Cloudflare authentication/account | ${{ steps.cloudflare_auth.outcome || 'not run' }} |"
+            echo "| Live staging Worker settings/bindings | ${{ steps.worker_settings.outcome || 'not run' }} |"
             echo "| Staging D1 and migrations | ${{ steps.d1_inspection.outcome || 'not run' }} |"
             echo "| Vectorize index and metadata filter | ${{ steps.vectorize_inspection.outcome || 'not run' }} |"
             echo "| API Worker secret names | ${{ steps.api_secret_names.outcome || 'not run' }} |"
@@ -97,7 +145,7 @@ jobs:
             echo "Read-only only: no resource creation, migration writes, secret changes, or deployments."
             echo "Secret values are never requested or printed."
           } >> "$GITHUB_STEP_SUMMARY"
-          if [[ "${{ steps.cloudflare_auth.outcome }}" != "success" || "${{ steps.d1_inspection.outcome }}" != "success" || "${{ steps.vectorize_inspection.outcome }}" != "success" || "${{ steps.api_secret_names.outcome }}" != "success" || "${{ steps.issuer_secret_names.outcome }}" != "success" ]]; then
+          if [[ "${{ steps.cloudflare_auth.outcome }}" != "success" || "${{ steps.worker_settings.outcome }}" != "success" || "${{ steps.d1_inspection.outcome }}" != "success" || "${{ steps.vectorize_inspection.outcome }}" != "success" || "${{ steps.api_secret_names.outcome }}" != "success" || "${{ steps.issuer_secret_names.outcome }}" != "success" ]]; then
             echo "::error::One or more Cloudflare read-only diagnostics failed. Review the individual step logs."
             exit 1
           fi
