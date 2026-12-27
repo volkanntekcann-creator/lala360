@@ -5,7 +5,69 @@ ROOT = Path(__file__).resolve().parents[1]
 MIGRATIONS = ROOT / "migrations"
 
 
+def verify_legacy_upgrade_preserves_existing_rows() -> None:
+    db = sqlite3.connect(":memory:")
+    db.executescript("""
+        CREATE TABLE memories (
+            user_id TEXT NOT NULL,
+            id TEXT PRIMARY KEY,
+            content TEXT NOT NULL,
+            type TEXT NOT NULL DEFAULT 'manual',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_memories_user_created
+            ON memories (user_id, created_at DESC);
+    """)
+    legacy_rows = [
+        ("user-a", "550e8400-e29b-41d4-a716-446655440000", "Birinci not", "manual",
+         "2026-12-20T10:00:00Z", "2026-12-20T10:05:00Z"),
+        ("user-b", "650e8400-e29b-41d4-a716-446655440000", "İkinci not 🔒", "preference",
+         "2026-12-21T11:00:00Z", "2026-12-21T11:05:00Z"),
+    ]
+    db.executemany(
+        "INSERT INTO memories (user_id, id, content, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        legacy_rows,
+    )
+
+    migration = (MIGRATIONS / "0003_upgrade_legacy_memories.sql").read_text(encoding="utf-8")
+    db.executescript(migration)
+
+    migrated_rows = db.execute(
+        "SELECT user_id, id, content, type, created_at, updated_at FROM memories ORDER BY user_id"
+    ).fetchall()
+    assert migrated_rows == legacy_rows, "migration must preserve every legacy field and row"
+    assert db.execute(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'memories_legacy_v1'"
+    ).fetchone()[0] == 0, "legacy table must be removed only after its rows are copied"
+
+    primary_key = {
+        row[1]: row[5]
+        for row in db.execute("PRAGMA table_info(memories)")
+        if row[5]
+    }
+    assert primary_key == {"user_id": 1, "id": 2}, "new primary key must be (user_id, id)"
+
+    # The composite key must now allow the same UUID in two separate accounts.
+    shared_id = "750e8400-e29b-41d4-a716-446655440000"
+    db.execute(
+        "INSERT INTO memories (user_id, id, content, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        ("user-a", shared_id, "A", "manual", "now", "now"),
+    )
+    db.execute(
+        "INSERT INTO memories (user_id, id, content, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        ("user-b", shared_id, "B", "manual", "now", "now"),
+    )
+    assert db.execute(
+        "SELECT COUNT(*) FROM memories WHERE id = ?", (shared_id,)
+    ).fetchone()[0] == 2, "account-scoped UUID reuse must work after migration"
+
+    db.close()
+
+
 def main() -> None:
+    verify_legacy_upgrade_preserves_existing_rows()
+
     db = sqlite3.connect(":memory:")
     for name in (
         "0001_create_memories.sql",
