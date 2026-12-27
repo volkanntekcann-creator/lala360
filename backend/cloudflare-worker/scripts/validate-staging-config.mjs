@@ -61,7 +61,7 @@ if (productionApi.includes("[[vectorize]]") || valueOf(productionApi, "MEMORY_IN
 // The Google sign-in challenge endpoint intentionally fails closed without this
 // binding. Keep the static preflight aligned with auth_api.js and the deployed config.
 requireValue(sectionValue(api, "[[ratelimits]]", "name"), "AUTH_CHALLENGE_LIMITER", "Google auth challenge rate-limit binding");
-requireValue(sectionValue(api, "[[ratelimits]]", "namespace_id"), 360012027, "Staging auth challenge rate-limit namespace");
+requireValue(sectionValue(api, "[[ratelimits]]", "namespace_id"), "360012027", "Staging auth challenge rate-limit namespace");
 requireValue(sectionValue(api, "[ratelimits.simple]", "limit"), 10, "Staging auth challenge rate limit");
 requireValue(sectionValue(api, "[ratelimits.simple]", "period"), 60, "Staging auth challenge rate-limit period");
 requireValue(valueOf(api, "LALA_SESSION_ISSUER"), "lala360", "Staging session issuer");
