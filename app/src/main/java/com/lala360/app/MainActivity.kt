@@ -853,6 +853,7 @@ private fun GatewaySettingsScreen(
     onMemoryTransferChanged: (Boolean) -> Unit,
     sessionUserId: String?,
     isSigningIn: Boolean,
+    signInError: String?,
     onGoogleSignIn: () -> Unit,
     onGoogleSignOut: () -> Unit
 ) {
