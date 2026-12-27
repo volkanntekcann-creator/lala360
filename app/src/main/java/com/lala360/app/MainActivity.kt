@@ -914,8 +914,8 @@ private fun GatewaySettingsScreen(
         }
         signInError?.let { error ->
             val context = LocalContext.current
-            val httpStatus = Regex("""HTTP\\s+(\\d{3})""").find(error)?.groupValues?.get(1)
-            val serverCode = Regex("""HTTP\\s+\\d{3}:\\s*([A-Z][A-Z0-9_]+)""").find(error)?.groupValues?.get(1)
+            val httpStatus = Regex("""HTTP\s+(\d{3})""").find(error)?.groupValues?.get(1)
+            val serverCode = Regex("""HTTP\s+\d{3}:\s*([A-Z][A-Z0-9_]+)""").find(error)?.groupValues?.get(1)
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
             ) {
