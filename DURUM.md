@@ -1,6 +1,6 @@
 # LALA360 DURUM RAPORU
 
-Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-D geliştirme dalında
+Son güncelleme: 26 Aralık 2026 — PR #123 squash-merge edildi; Android kalıcı silme outbox'ı entegrasyon dalında
 
 ## Proje durumu
 - Android uygulamasının mevcut çalışan sürümü korunacak; hiçbir görev mevcut uygulamayı silme, sıfırlama veya yeniden kurma gerektirmeyecek.
@@ -252,3 +252,13 @@ Son güncelleme: 19 Aralık 2026 — PR #19, #20 ve #21 squash-merge edildi; PR-
 - Sentetik testler: V1 uyumluluğu, V2 round-trip, aynı UUID'de DELETE'in UPSERT'i geçersiz kılması, snapshot yarış koşulu, DELETE auth/401 retry, başarısız silmede tombstone koruma, gecikmiş GET ile resurrection engeli ve yedek uyumluluğu.
 - Bu PR yalnız Android kodu/testi ve durum belgesidir. D1 migration, Worker dağıtımı, Cloudflare secret veya canlı veri değişikliği yapılmaz.
 - CI/APK doğrulaması PR öncesinde çalıştırılacak; merge için ayrı kullanıcı onayı beklenecektir.
+
+
+## PR #123 merge doğrulaması — 26 Aralık 2026
+
+- PR #123 (`feat(memory): add Android delete outbox`) kullanıcı onayıyla `feature/d1-persistent-memory` dalına squash-merge edildi. Merge commit: `4e9bfc45005fbe9073872e842006d043f5ea6adc`.
+- PR öncesi GitHub Actions Android CI başarılı: Worker testleri, SQLite D1 migration/silme defteri kontrolleri, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti.
+- Cloudflare check'i ayrı `volkan-os` Worker'ı için başarısız oldu ve `Not deployed` olarak raporlandı; Lala360 Worker dağıtımı yapılmadı. Branch protection endpoint'i entegrasyon erişimi nedeniyle okunamadı; GitHub merge API PR'ı kabul etti.
+- PR #123 ile Android outbox `UPSERT`/`DELETE` işlemlerini, geriye uyumlu V1/V2 serileştirmeyi, authenticated DELETE senkronizasyonunu, tombstone korumasını ve backup/restore uyumluluğunu kapsar.
+- D1 migration uygulanmadı; staging/production Worker dağıtımı, secret değişikliği veya telefondaki kurulu uygulamaya müdahale yapılmadı.
+- Sonraki teknik iş: kalıcı hafıza akışında staging öncesi bütünleşik doğrulama ve kalan güvenlik/yarış koşulu kontrollerini ele almak. Staging migration ve dağıtım ayrı onay kapısında kalır.
