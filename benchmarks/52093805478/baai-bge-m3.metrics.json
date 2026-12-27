@@ -1,0 +1,585 @@
+{
+  "dataset_version": 2,
+  "case_count": 67,
+  "k": 5,
+  "macro": {
+    "recall_at_k": 1,
+    "mrr": 0.9677,
+    "ndcg_at_k": 0.976
+  },
+  "by_category": {
+    "direct": {
+      "count": 1,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    },
+    "entity-disambiguation": {
+      "count": 7,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    },
+    "entity-relation": {
+      "count": 2,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    },
+    "environment": {
+      "count": 1,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    },
+    "indirect": {
+      "count": 2,
+      "recall_at_k": 1,
+      "mrr": 0.75,
+      "ndcg_at_k": 0.8155
+    },
+    "multi-entity": {
+      "count": 2,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    },
+    "multi-fact": {
+      "count": 4,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    },
+    "negation": {
+      "count": 8,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    },
+    "numeric": {
+      "count": 2,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    },
+    "paraphrase": {
+      "count": 5,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    },
+    "person-date": {
+      "count": 1,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    },
+    "preference": {
+      "count": 3,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    },
+    "project-context": {
+      "count": 1,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    },
+    "semantic": {
+      "count": 4,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    },
+    "temporal": {
+      "count": 17,
+      "recall_at_k": 1,
+      "mrr": 0.902,
+      "ndcg_at_k": 0.9272
+    },
+    "uncertainty": {
+      "count": 1,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    },
+    "updated-fact": {
+      "count": 6,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1
+    }
+  },
+  "cases": [
+    {
+      "id": "R001",
+      "category": "paraphrase",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R002",
+      "category": "person-date",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R003",
+      "category": "paraphrase",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R004",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R005",
+      "category": "direct",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R006",
+      "category": "entity-relation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R007",
+      "category": "negation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R008",
+      "category": "paraphrase",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R009",
+      "category": "updated-fact",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R010",
+      "category": "negation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R011",
+      "category": "multi-entity",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R012",
+      "category": "semantic",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R013",
+      "category": "numeric",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R014",
+      "category": "multi-fact",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R015",
+      "category": "paraphrase",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R016",
+      "category": "project-context",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R017",
+      "category": "multi-fact",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R018",
+      "category": "paraphrase",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R019",
+      "category": "entity-disambiguation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R020",
+      "category": "entity-disambiguation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R021",
+      "category": "negation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R022",
+      "category": "environment",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R023",
+      "category": "entity-relation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R024",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R025",
+      "category": "updated-fact",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R026",
+      "category": "numeric",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R027",
+      "category": "negation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R028",
+      "category": "multi-entity",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R029",
+      "category": "preference",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R030",
+      "category": "negation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R031",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 0.5,
+      "ndcgAtK": 0.6309297535714575
+    },
+    {
+      "id": "R032",
+      "category": "preference",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R033",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R034",
+      "category": "negation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R035",
+      "category": "semantic",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R036",
+      "category": "uncertainty",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R037",
+      "category": "preference",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R038",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R039",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 0.3333333333333333,
+      "ndcgAtK": 0.5
+    },
+    {
+      "id": "R040",
+      "category": "updated-fact",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R041",
+      "category": "entity-disambiguation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R042",
+      "category": "entity-disambiguation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R043",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R044",
+      "category": "semantic",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R045",
+      "category": "multi-fact",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R046",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R047",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R048",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R049",
+      "category": "updated-fact",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R050",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R051",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 0.5,
+      "ndcgAtK": 0.6309297535714575
+    },
+    {
+      "id": "R052",
+      "category": "entity-disambiguation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R053",
+      "category": "indirect",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R054",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R055",
+      "category": "entity-disambiguation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R056",
+      "category": "entity-disambiguation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R057",
+      "category": "negation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R058",
+      "category": "multi-fact",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R059",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R060",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R061",
+      "category": "updated-fact",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R062",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R063",
+      "category": "semantic",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R064",
+      "category": "negation",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R065",
+      "category": "indirect",
+      "recallAtK": 1,
+      "reciprocalRank": 0.5,
+      "ndcgAtK": 0.6309297535714575
+    },
+    {
+      "id": "R066",
+      "category": "temporal",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    },
+    {
+      "id": "R067",
+      "category": "updated-fact",
+      "recallAtK": 1,
+      "reciprocalRank": 1,
+      "ndcgAtK": 1
+    }
+  ]
+}

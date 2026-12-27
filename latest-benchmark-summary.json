@@ -1,0 +1,37 @@
+{
+  "run_id": 52093805478,
+  "run_number": 1,
+  "workflow_commit": "d206e4a63c42f536f8cc6a4a145462f5961a9a5d",
+  "dataset_version": 2,
+  "case_count": 67,
+  "selection_rule": "highest nDCG@5, then MRR, then Recall@5",
+  "winner": {
+    "model": "Qwen/Qwen3-Embedding-0.6B",
+    "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "macro": {
+      "recall_at_k": 1,
+      "mrr": 0.9694,
+      "ndcg_at_k": 0.9768
+    }
+  },
+  "candidates": [
+    {
+      "model": "Qwen/Qwen3-Embedding-0.6B",
+      "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+      "macro": {
+        "recall_at_k": 1,
+        "mrr": 0.9694,
+        "ndcg_at_k": 0.9768
+      }
+    },
+    {
+      "model": "BAAI/bge-m3",
+      "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+      "macro": {
+        "recall_at_k": 1,
+        "mrr": 0.9677,
+        "ndcg_at_k": 0.976
+      }
+    }
+  ]
+}

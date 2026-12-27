@@ -1,0 +1,38 @@
+{
+  "model": "Qwen/Qwen3-Embedding-0.6B",
+  "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+  "dataset_version": 2,
+  "retrieval_cases": 67,
+  "memory_facts": 48,
+  "top_k": 10,
+  "batch_size": 4,
+  "latency_repeats_per_query": 5,
+  "warmup_repeats_per_query": 2,
+  "device": "cpu",
+  "gpu_name": null,
+  "torch_version": "2.16.0+cu132",
+  "sentence_transformers_version": "6.3.0",
+  "embedding_dimension": 1024,
+  "model_load_seconds": 13.0522,
+  "document_encoding_seconds": 1.8437,
+  "document_embeddings_per_second": 26.04,
+  "query_latency_ms": {
+    "sample_count": 335,
+    "mean": 73.14,
+    "p50": 71.6,
+    "p95": 82.16,
+    "max": 111.68
+  },
+  "process_rss_mb": {
+    "before_model_load": 1045.2,
+    "after_model_load": 1630.33,
+    "after_document_encoding": 2335.67,
+    "peak_sampled": 2414.71,
+    "peak_incremental_over_start": 1369.51,
+    "sampling_interval_ms": 50,
+    "note": "Process RSS includes Python, libraries, model and tensors; it is not model-only memory."
+  },
+  "peak_cuda_memory_mb": null,
+  "trust_remote_code": false,
+  "note": "Inference timings exclude model download and evaluator runtime. GPU timings synchronize CUDA. Repeated latency is per-query encode_query; RSS is sampled process memory. Not production claims."
+}

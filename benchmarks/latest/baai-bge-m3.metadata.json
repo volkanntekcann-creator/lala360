@@ -1,0 +1,38 @@
+{
+  "model": "BAAI/bge-m3",
+  "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+  "dataset_version": 2,
+  "retrieval_cases": 67,
+  "memory_facts": 48,
+  "top_k": 10,
+  "batch_size": 4,
+  "latency_repeats_per_query": 5,
+  "warmup_repeats_per_query": 2,
+  "device": "cpu",
+  "gpu_name": null,
+  "torch_version": "2.16.0+cu132",
+  "sentence_transformers_version": "6.3.0",
+  "embedding_dimension": 1024,
+  "model_load_seconds": 22.1316,
+  "document_encoding_seconds": 2.6734,
+  "document_embeddings_per_second": 17.95,
+  "query_latency_ms": {
+    "sample_count": 335,
+    "mean": 127.84,
+    "p50": 125.25,
+    "p95": 145.29,
+    "max": 178.38
+  },
+  "process_rss_mb": {
+    "before_model_load": 1046.14,
+    "after_model_load": 1520.58,
+    "after_document_encoding": 3073.17,
+    "peak_sampled": 3204.63,
+    "peak_incremental_over_start": 2158.48,
+    "sampling_interval_ms": 50,
+    "note": "Process RSS includes Python, libraries, model and tensors; it is not model-only memory."
+  },
+  "peak_cuda_memory_mb": null,
+  "trust_remote_code": false,
+  "note": "Inference timings exclude model download and evaluator runtime. GPU timings synchronize CUDA. Repeated latency is per-query encode_query; RSS is sampled process memory. Not production claims."
+}
