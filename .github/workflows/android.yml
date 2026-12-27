@@ -72,12 +72,16 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 30
+          api-level: 33
           arch: x86_64
           target: google_apis
           emulator-boot-timeout: 900
           disable-animations: false
           script: |
+            adb devices -l
+            adb wait-for-device
+            adb shell getprop ro.build.version.sdk
+            test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "33"
             gradle --no-daemon connectedDebugAndroidTest
             mkdir -p app/build/visual-test-screenshots
             adb pull /sdcard/Android/data/com.lala360.app/files/lala-visual-tests app/build/visual-test-screenshots
