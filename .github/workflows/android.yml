@@ -84,7 +84,7 @@ jobs:
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "33"
             gradle --no-daemon connectedDebugAndroidTest
             mkdir -p app/build/visual-test-screenshots
-            adb pull /sdcard/Android/data/com.lala360.app/files/lala-visual-tests app/build/visual-test-screenshots
+            adb pull /sdcard/Android/data/com.lala360.app.test/files/lala-visual-tests app/build/visual-test-screenshots
 
       - name: Upload Lala motion screenshots
         if: always()
