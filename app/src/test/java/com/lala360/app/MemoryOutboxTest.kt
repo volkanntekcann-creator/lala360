@@ -32,6 +32,42 @@ class MemoryOutboxTest {
         assertEquals("memory-2", deleted.single().memoryId)
     }
 
+    @Test fun deleteTombstoneDoesNotPersistDeletedContent() {
+        val memory = MemoryItem("Gizli başlık", "Özel ayrıntı", "memory-private")
+        val deleted = enqueueMemoryMutation(
+            emptyList(), memory, MemoryMutationType.DELETE, 200L, "delete-private"
+        )
+        val serialized = encodeMemoryOutbox(deleted)
+        assertFalse(serialized.contains("Gizli başlık"))
+        assertFalse(serialized.contains("Özel ayrıntı"))
+        val restored = decodeMemoryOutbox(serialized)
+        assertTrue(restored.isValid)
+        assertEquals("", restored.entries.single().title)
+        assertEquals("", restored.entries.single().detail)
+    }
+
+    @Test fun delayedUpsertCannotReplaceDeleteTombstone() {
+        val memory = MemoryItem("Not", "Eski içerik", "memory-terminal")
+        val deleted = enqueueMemoryMutation(
+            emptyList(), memory, MemoryMutationType.DELETE, 200L, "delete-terminal"
+        )
+        val delayedUpsert = enqueueMemoryMutation(
+            deleted, memory.copy(detail = "Geri gelmemeli"),
+            MemoryMutationType.UPSERT, 100L, "stale-upsert"
+        )
+        assertEquals(deleted, delayedUpsert)
+        assertEquals(MemoryMutationType.DELETE, delayedUpsert.single().operation)
+        assertEquals("delete-terminal", delayedUpsert.single().operationId)
+    }
+
+    @Test fun legacyDeleteQueueContentIsScrubbedWhenDecoded() {
+        val legacy = """[{"operationId":"delete-old","memoryId":"memory-old","operation":"DELETE","title":"Eski özel başlık","detail":"Eski özel ayrıntı","createdAtMillis":10}]"""
+        val decoded = decodeMemoryOutbox(legacy)
+        assertTrue(decoded.isValid)
+        assertEquals("", decoded.entries.single().title)
+        assertEquals("", decoded.entries.single().detail)
+    }
+
     @Test fun malformedQueueIsRejected() {
         val decoded = decodeMemoryOutbox("{invalid")
         assertFalse(decoded.isValid)
@@ -45,5 +81,43 @@ class MemoryOutboxTest {
             enqueueMemoryMutation(emptyList(), first, MemoryMutationType.UPSERT, 1L, "op-a"),
             second, MemoryMutationType.DELETE, 2L, "op-b")
         assertEquals(listOf("memory-a", "memory-b"), queue.map { it.memoryId })
+    }
+
+    @Test fun deleteTombstoneRemainsUntilItsExactOperationIsAcknowledged() {
+        val memory = MemoryItem("Gizli", "Silinecek not", "memory-delete")
+        val pendingDelete = enqueueMemoryMutation(
+            emptyList(), memory, MemoryMutationType.DELETE, 200L, "delete-op"
+        )
+
+        assertEquals(pendingDelete, acknowledgeMemoryMutation(pendingDelete, ""))
+        assertEquals(pendingDelete, acknowledgeMemoryMutation(pendingDelete, "other-op"))
+        assertTrue(acknowledgeMemoryMutation(pendingDelete, "delete-op").isEmpty())
+    }
+
+    @Test fun lateAcknowledgementCannotRemoveNewerMutationForSameMemory() {
+        val memory = MemoryItem("Tercih", "Eski", "memory-1")
+        val older = enqueueMemoryMutation(
+            emptyList(), memory, MemoryMutationType.UPSERT, 100L, "old-op"
+        )
+        val newerDelete = enqueueMemoryMutation(
+            older, memory, MemoryMutationType.DELETE, 200L, "delete-op"
+        )
+
+        val afterLateAck = acknowledgeMemoryMutation(newerDelete, "old-op")
+        assertEquals(1, afterLateAck.size)
+        assertEquals("delete-op", afterLateAck.single().operationId)
+        assertEquals(MemoryMutationType.DELETE, afterLateAck.single().operation)
+    }
+
+    @Test fun acknowledgingOneMemoryKeepsOtherPendingOperations() {
+        val first = MemoryItem("A", "Bir", "memory-a")
+        val second = MemoryItem("B", "İki", "memory-b")
+        val queue = enqueueMemoryMutation(
+            enqueueMemoryMutation(emptyList(), first, MemoryMutationType.DELETE, 1L, "op-a"),
+            second, MemoryMutationType.UPSERT, 2L, "op-b"
+        )
+
+        val remaining = acknowledgeMemoryMutation(queue, "op-a")
+        assertEquals(listOf("op-b"), remaining.map { it.operationId })
     }
 }

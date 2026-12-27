@@ -60,6 +60,19 @@ jobs:
           npx --yes wrangler@4 d1 info lala360-memory-staging --config wrangler.staging.toml --json
           npx --yes wrangler@4 d1 migrations list lala360-memory-staging --remote --config wrangler.staging.toml
 
+      - name: Count staging memory and vector-sync rows (aggregate only)
+        id: memory_counts
+        continue-on-error: true
+        working-directory: backend/cloudflare-worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          sql="SELECT 'memory_rows' AS metric, COUNT(*) AS value FROM memories
+          UNION ALL SELECT 'users_with_memories' AS metric, COUNT(DISTINCT user_id) AS value FROM memories
+          UNION ALL SELECT 'tombstone_rows' AS metric, COUNT(*) AS value FROM memory_deletions
+          UNION ALL SELECT 'vector_sync_rows' AS metric, COUNT(*) AS value FROM memory_vector_sync;"
+          npx --yes wrangler@4 d1 execute lala360-memory-staging --remote --json --config wrangler.staging.toml --command "$sql"
+
       - name: Inspect staging Vectorize index and metadata filter
         id: vectorize_inspection
         continue-on-error: true

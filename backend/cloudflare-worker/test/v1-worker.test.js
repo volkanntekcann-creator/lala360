@@ -367,6 +367,35 @@ test("chat provider failures do not leak provider details", async () => {
   assert.equal(typeof body.error.request_id, "string");
 });
 
+test("memory create retry is idempotent only for the same account content and type", async () => {
+  const DB = fakeD1();
+  const headers = authHeaders("user-a");
+  const payload = {
+    id: "memory-retry-safe",
+    content: JSON.stringify({ title: "Tercih", detail: "Şekersiz kahve" }),
+    type: "manual"
+  };
+  const first = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers, body: JSON.stringify(payload)
+  }), apiEnv({ DB }));
+  assert.equal(first.status, 201);
+
+  const retry = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers, body: JSON.stringify(payload)
+  }), apiEnv({ DB }));
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).data.id, "memory-retry-safe");
+  assert.equal(DB.rows.length, 1);
+
+  const conflictingRetry = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers,
+    body: JSON.stringify({ ...payload, content: JSON.stringify({ title: "Tercih", detail: "Şekerli kahve" }) })
+  }), apiEnv({ DB }));
+  assert.equal(conflictingRetry.status, 409);
+  await assertErrorContract(conflictingRetry, "MEMORY_ALREADY_EXISTS");
+  assert.equal(DB.rows[0].content, payload.content);
+});
+
 test("D1 memory CRUD is scoped to the verified JWT subject", async () => {
   const DB = fakeD1();
   const headers = authHeaders("volkan-user");

@@ -25,8 +25,10 @@ internal fun decodeMemoryOutbox(serialized: String?): MemoryOutboxDecodeResult {
             val operationId = item.getString("operationId").trim()
             val memoryId = item.getString("memoryId").trim()
             require(operationId.isNotBlank() && memoryId.isNotBlank())
-            MemoryOutboxEntry(operationId, memoryId, operation, item.optString("title"),
-                item.optString("detail"), item.getLong("createdAtMillis"))
+            MemoryOutboxEntry(operationId, memoryId, operation,
+                if (operation == MemoryMutationType.DELETE) "" else item.optString("title"),
+                if (operation == MemoryMutationType.DELETE) "" else item.optString("detail"),
+                item.getLong("createdAtMillis"))
         }
         MemoryOutboxDecodeResult(entries, true)
     } catch (_: Exception) {
@@ -41,7 +43,15 @@ internal fun enqueueMemoryMutation(
     createdAtMillis: Long,
     operationId: String = UUID.randomUUID().toString()
 ): List<MemoryOutboxEntry> {
-    val next = MemoryOutboxEntry(operationId, item.id, operation, item.title, item.detail, createdAtMillis)
+    val existing = current.firstOrNull { it.memoryId == item.id }
+    // A DELETE tombstone is terminal: stale or delayed UPSERTs cannot resurrect it.
+    if (existing?.operation == MemoryMutationType.DELETE) return current
+    val next = MemoryOutboxEntry(
+        operationId, item.id, operation,
+        if (operation == MemoryMutationType.DELETE) "" else item.title,
+        if (operation == MemoryMutationType.DELETE) "" else item.detail,
+        createdAtMillis
+    )
     return current.filterNot { it.memoryId == item.id } + next
 }
 
@@ -53,4 +63,17 @@ internal fun encodeMemoryOutbox(entries: List<MemoryOutboxEntry>): String {
             .put("createdAtMillis", entry.createdAtMillis))
     }
     return array.toString()
+}
+
+/**
+ * Removes an outbox entry only after the server confirms that exact operation.
+ * A late acknowledgement for an older operation must never discard a newer
+ * mutation (especially a DELETE tombstone) for the same memory.
+ */
+internal fun acknowledgeMemoryMutation(
+    current: List<MemoryOutboxEntry>,
+    acknowledgedOperationId: String
+): List<MemoryOutboxEntry> {
+    if (acknowledgedOperationId.isBlank()) return current
+    return current.filterNot { it.operationId == acknowledgedOperationId }
 }
