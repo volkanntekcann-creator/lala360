@@ -73,8 +73,10 @@ export async function verifyGoogleIdToken(idToken, expectedClientId, expectedNon
   );
   const now = Math.floor(Date.now() / 1000);
   const issuerValid = claims.iss === "https://accounts.google.com" || claims.iss === "accounts.google.com";
+  // This Worker trusts only the configured Web client as the token audience.
+  // Reject additional audiences rather than silently trusting an unconfigured client.
   const audienceValid = Array.isArray(claims.aud)
-    ? claims.aud.includes(expectedClientId)
+    ? claims.aud.length === 1 && claims.aud[0] === expectedClientId
     : claims.aud === expectedClientId;
   // Android Credential Manager uses the Web OAuth client as aud (server client)
   // and may identify the Android OAuth client as azp (authorized presenter).
