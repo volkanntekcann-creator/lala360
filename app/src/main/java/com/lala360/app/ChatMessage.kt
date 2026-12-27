@@ -77,6 +77,26 @@ internal fun buildChatRequestBody(
 }
 
 
+/** Authenticated v1 chat deliberately sends no local note contents. Local memories
+ * remain on-device until the separately approved memory-sync workflow exists. */
+internal fun buildV1ChatRequestBody(
+    message: String,
+    history: List<ChatMessage>,
+    memoryTransferEnabled: Boolean
+): JSONObject {
+    val historyJson = JSONArray()
+    filterHistoryForMemoryPermission(history, memoryTransferEnabled).takeLast(12).forEach { item ->
+        historyJson.put(JSONObject()
+            .put("role", if (item.fromUser) "user" else "assistant")
+            .put("content", item.text.take(4000)))
+    }
+    return JSONObject()
+        .put("message", message.trim())
+        .put("memory_permission", memoryTransferEnabled)
+        .put("history", historyJson)
+}
+
+
 /**
  * Remove local transcript entries that could reintroduce a deleted memory.
  * Assistant replies with non-clean provenance are removed because this

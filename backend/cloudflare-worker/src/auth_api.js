@@ -49,7 +49,7 @@ async function getGoogleJwks() {
   return jwksCache;
 }
 
-export async function verifyGoogleIdToken(idToken, expectedClientId, expectedNonce) {
+export async function verifyGoogleIdToken(idToken, expectedClientId, expectedNonce, env = {}) {
   if (typeof idToken !== "string" || idToken.length > 12000) throw new Error("Invalid identity token");
   const parts = idToken.split(".");
   if (parts.length !== 3) throw new Error("Invalid identity token");
@@ -73,11 +73,18 @@ export async function verifyGoogleIdToken(idToken, expectedClientId, expectedNon
   );
   const now = Math.floor(Date.now() / 1000);
   const issuerValid = claims.iss === "https://accounts.google.com" || claims.iss === "accounts.google.com";
+  // Credential Manager issues Android ID tokens with the Web client as aud
+  // and the calling Android OAuth client as azp. Trust only the configured
+  // Android client (or the Web client for non-native flows).
+  const expectedAndroidClientId = env.GOOGLE_ANDROID_CLIENT_ID;
+  const authorizedPartyValid = claims.azp === undefined ||
+    claims.azp === expectedClientId ||
+    (typeof expectedAndroidClientId === "string" && claims.azp === expectedAndroidClientId);
   const audienceValid = Array.isArray(claims.aud)
-    ? claims.aud.includes(expectedClientId) && (claims.aud.length === 1 || claims.azp === expectedClientId)
+    ? claims.aud.includes(expectedClientId) && (claims.aud.length === 1 || authorizedPartyValid)
     : claims.aud === expectedClientId;
   if (!valid || !issuerValid || !audienceValid ||
-      (claims.azp !== undefined && claims.azp !== expectedClientId) ||
+      !authorizedPartyValid ||
       typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 255 ||
       typeof claims.exp !== "number" || claims.exp <= now ||
       typeof claims.iat !== "number" || claims.iat > now + 60 ||
@@ -183,7 +190,7 @@ export async function handleAuthRequest(request, env, url) {
       }
       let identity;
       try {
-        identity = await verifyGoogleIdToken(body.id_token, env.GOOGLE_WEB_CLIENT_ID, challenge.nonce);
+        identity = await verifyGoogleIdToken(body.id_token, env.GOOGLE_WEB_CLIENT_ID, challenge.nonce, env);
       } catch (error) {
         if (error instanceof GoogleKeyUnavailable) return json({ error: { code: "GOOGLE_KEYS_UNAVAILABLE" } }, 503);
         return json({ error: { code: "GOOGLE_TOKEN_INVALID" } }, 401);

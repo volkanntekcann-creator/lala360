@@ -9,9 +9,11 @@ const encoder = new TextEncoder();
 const b64url = (bytes) => Buffer.from(bytes).toString("base64url");
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const clientId = "lala360-test-web-client.apps.googleusercontent.com";
+const androidClientId = "lala360-test-android-client.apps.googleusercontent.com";
 const sessionSecret = "local-ci-session-secret-at-least-32-bytes";
 const env = {
   GOOGLE_WEB_CLIENT_ID: clientId,
+  GOOGLE_ANDROID_CLIENT_ID: androidClientId,
   LALA_SESSION_SECRET: sessionSecret,
   LALA_SESSION_ISSUER: "lala360",
   LALA_SESSION_AUDIENCE: "lala360-api",
@@ -35,7 +37,7 @@ async function googleToken(nonce, overrides = {}) {
   const now = Math.floor(Date.now() / 1000);
   const header = encode({ alg: "RS256", typ: "JWT", kid: "test-google-key" });
   const claims = {
-    iss: "https://accounts.google.com", aud: clientId, sub: "google-user-123",
+    iss: "https://accounts.google.com", aud: clientId, azp: androidClientId, sub: "google-user-123",
     iat: now, exp: now + 300, nonce, ...overrides
   };
   const payload = encode(claims);
@@ -179,6 +181,23 @@ test("Google login challenge is single-use", async () => {
   });
   assert.equal(replay.status, 401);
   assert.equal((await replay.json()).error.code, "CHALLENGE_INVALID");
+});
+
+test("Google ID token accepts Android azp with the configured Web audience", async () => {
+  const db = new FakeD1();
+  const { loginResponse } = await signIn(db);
+  assert.equal(loginResponse.status, 200);
+});
+
+test("Google ID token rejects an untrusted authorized party", async () => {
+  const db = new FakeD1();
+  const challenge = await (await post(db, "/v1/auth/challenge", {})).json();
+  const response = await post(db, "/v1/auth/google", {
+    challenge_id: challenge.challenge_id,
+    id_token: await googleToken(challenge.nonce, { azp: "untrusted-android-client.apps.googleusercontent.com" })
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error.code, "GOOGLE_TOKEN_INVALID");
 });
 
 test("Google ID token rejects wrong audience and wrong nonce", async () => {
