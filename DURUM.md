@@ -292,3 +292,12 @@ Son güncelleme: 27 Aralık 2026 — PR #136 squash-merge edildi; açık PR'lar�
 - PR #126 CI run #51992508959 ve tekrar run #51992530767 başarılı tamamlandı. Worker testleri, D1 migration/deletion-ledger SQLite kontrolleri, Android unit testleri, debug APK build, APK signature verification ve artifact upload adımları başarılıdır.
 - Bu iki PR kapsamında canlı D1 migration'ı uygulanmadı; Cloudflare Worker deploy edilmedi; secret veya production ayarı değiştirilmedi; telefondaki kurulu uygulamaya müdahale edilmedi.
 - PR #126 kapsamı test-only'dir; Android üretim kodu değiştirilmemiştir. Gerçek cihazda DELETE senkronizasyon testi ayrıca doğrulanmalıdır.
+
+
+## PR #130 — Legacy D1 migration koruma testi (yeniden tabanlandı, 27 Aralık 2026)
+
+- Eski PR #130 dalı güncel tabanın gerisinde kaldığı için değişiklikler yeni bir dalda, PR #139 merge commit'i `aaa53fcbb778327a1216367ea8cc9759a7111e79` üzerinden yeniden hazırlandı.
+- Yalnızca `backend/cloudflare-worker/test/migrations_sqlite_test.py` dosyasına test eklendi. Test, eski tekil-ID şemasındaki iki hesabın kayıtlarını (Türkçe/emoji dahil) `0003_upgrade_legacy_memories.sql` ile taşır; tüm alanların korunduğunu, eski tablonun kaldırıldığını, bileşik `(user_id, id)` anahtarını ve hesaplar arası aynı UUID kullanımını doğrular.
+- Bu çalışma test-only'dir. Migration dosyası, canlı D1 verisi, Worker kodu/dağıtımı, secret'lar ve Android uygulama kaynakları değiştirilmez.
+- Yeni PR CI'si Worker testleri, SQLite migration/silme defteri kontrolleri, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi için çalıştırılacaktır. CI tamamlanmadan merge talep edilmeyecektir.
+- Eski PR #130 açık kalır; yeni PR ve CI doğrulaması tamamlandıktan sonra eski PR'ın kapatılması ayrıca değerlendirilecektir.
