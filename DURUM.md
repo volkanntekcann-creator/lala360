@@ -301,3 +301,14 @@ Son güncelleme: 27 Aralık 2026 — PR #136 squash-merge edildi; açık PR'lar�
 - Bu çalışma test-only'dir. Migration dosyası, canlı D1 verisi, Worker kodu/dağıtımı, secret'lar ve Android uygulama kaynakları değiştirilmez.
 - Yeni PR CI'si Worker testleri, SQLite migration/silme defteri kontrolleri, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi için çalıştırılacaktır. CI tamamlanmadan merge talep edilmeyecektir.
 - Eski PR #130 açık kalır; yeni PR ve CI doğrulaması tamamlandıktan sonra eski PR'ın kapatılması ayrıca değerlendirilecektir.
+
+
+## 2026-12-27 — PR #141: tombstone yeniden canlanma ve hesap izolasyonu testleri
+
+- PR #131'in test değişiklikleri, PR #140 merge commit'i `cf57bfbf42087232f1ab95fe838ecb7c321987ba` taban alınarak yeni ve güncel bir dalda yeniden hazırlandı.
+- `backend/cloudflare-worker/test/memory_api.test.js` içine sentetik Worker/D1 regresyonları eklendi: silinen not GET ile görünmez; PUT ile değiştirilemez; aynı kullanıcıda POST retry ile yeniden oluşturulamaz (409 `MEMORY_DELETED`); tekrar DELETE ilk tombstone zamanını korur.
+- Ayrı hesap izolasyonu testi, user-b hesabındaki tombstone'un user-a hesabının aynı UUID'yi oluşturmasını engellemediğini doğrular.
+- Değişiklik test-only'dir. Worker üretim kodu, migration/şema, canlı D1, secret, deployment ve Android uygulama kaynakları değiştirilmedi.
+- CI run #858 eski PR #131 dalında daha önce başarılıydı; bu yenilenmiş dal için tam Worker/SQLite/Android/APK CI sonucu ayrıca doğrulanacaktır.
+- Eski PR #131 açık kalır; yeni PR ve doğrulama tamamlandıktan sonra kapatılması ayrıca değerlendirilecektir.
+- PR #140, kullanıcı onayıyla squash-merge edildi: `cf57bfbf42087232f1ab95fe838ecb7c321987ba`. PR #140 CI run #905 başarılıdır.
