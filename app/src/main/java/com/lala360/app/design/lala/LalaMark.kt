@@ -1,7 +1,6 @@
 package com.lala360.app.design.lala
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -14,8 +13,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 
 private val LalaInk = Color(0xFF16233C)
 private val LalaAccent = Color(0xFF5B7FA6)
@@ -36,7 +33,6 @@ fun LalaMark(
     Canvas(
         modifier = modifier.semantics { this.contentDescription = contentDescription }
     ) {
-        val unit = size.width / 100f
         val scaleX = size.width / 100f
         val scaleY = size.height / 100f
 
