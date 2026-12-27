@@ -49,7 +49,7 @@ async function getGoogleJwks() {
   return jwksCache;
 }
 
-export async function verifyGoogleIdToken(idToken, expectedClientId, expectedNonce) {
+export async function verifyGoogleIdToken(idToken, expectedClientId, expectedNonce, env = {}) {
   if (typeof idToken !== "string" || idToken.length > 12000) throw new Error("Invalid identity token");
   const parts = idToken.split(".");
   if (parts.length !== 3) throw new Error("Invalid identity token");
@@ -190,7 +190,7 @@ export async function handleAuthRequest(request, env, url) {
       }
       let identity;
       try {
-        identity = await verifyGoogleIdToken(body.id_token, env.GOOGLE_WEB_CLIENT_ID, challenge.nonce);
+        identity = await verifyGoogleIdToken(body.id_token, env.GOOGLE_WEB_CLIENT_ID, challenge.nonce, env);
       } catch (error) {
         if (error instanceof GoogleKeyUnavailable) return json({ error: { code: "GOOGLE_KEYS_UNAVAILABLE" } }, 503);
         return json({ error: { code: "GOOGLE_TOKEN_INVALID" } }, 401);
