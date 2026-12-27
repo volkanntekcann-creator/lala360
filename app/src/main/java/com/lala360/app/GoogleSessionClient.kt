@@ -133,7 +133,7 @@ internal class GoogleSessionClient(
                 if (status !in 200..299) {
                     val code = parsed.optJSONObject("error")?.optString("code").orEmpty()
                     val suffix = if (code.isBlank()) "" else ": " + code
-                    throw IllegalStateException("Oturum işlemi başarısız (HTTP $status$suffix).")
+                    throw IllegalStateException("İstek: $path\\nHTTP $status$suffix.")
                 }
                 unwrapGatewayResponse(parsed)
             } finally {
