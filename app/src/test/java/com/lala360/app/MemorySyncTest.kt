@@ -125,6 +125,34 @@ class MemorySyncTest {
         val newer = PendingMemory("same", "", "", 2L, MemoryOperation.DELETE)
         assertEquals(listOf(newer), MemoryOutbox.acknowledge(listOf(newer), old))
     }
+    @Test
+    fun consentRevocationStopsRemainingRequestsDuringSync() {
+        var consentEnabled = true
+        val methods = mutableListOf<String>()
+        val transport = FakeTransport { method, _, _, body ->
+            methods += method
+            if (method == "POST") {
+                consentEnabled = false
+                MemoryHttpResponse(200,
+                    JSONObject().put("data", JSONObject().put("id", JSONObject(body!!).getString("id"))).toString())
+            } else MemoryHttpResponse(200, JSONObject().put("data", JSONArray()).toString())
+        }
+        val pending = listOf(
+            PendingMemory(id1, "Birinci", "Not", 1L),
+            PendingMemory(id2, "İkinci", "Not", 2L)
+        )
+        var failed = false
+        try {
+            engine(transport).sync("https://example.test", session, emptyList(), pending) { consentEnabled }
+        } catch (_: IllegalStateException) {
+            failed = true
+        }
+
+        assertTrue(failed)
+        assertEquals(listOf("POST"), methods)
+        assertEquals(2, pending.size)
+    }
+
     private fun engine(transport: MemorySyncTransport, persisted: (LalaSession) -> Boolean = { true }) =
         MemorySyncEngine(transport, { renewed }, persisted)
 
