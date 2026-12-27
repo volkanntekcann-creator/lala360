@@ -262,3 +262,11 @@ Son güncelleme: 26 Aralık 2026 — PR #123 squash-merge edildi; Android kalıc
 - PR #123 ile Android outbox `UPSERT`/`DELETE` işlemlerini, geriye uyumlu V1/V2 serileştirmeyi, authenticated DELETE senkronizasyonunu, tombstone korumasını ve backup/restore uyumluluğunu kapsar.
 - D1 migration uygulanmadı; staging/production Worker dağıtımı, secret değişikliği veya telefondaki kurulu uygulamaya müdahale yapılmadı.
 - Sonraki teknik iş: kalıcı hafıza akışında staging öncesi bütünleşik doğrulama ve kalan güvenlik/yarış koşulu kontrollerini ele almak. Staging migration ve dağıtım ayrı onay kapısında kalır.
+
+## PR #128 ve PR #130 — 27 Aralık 2026
+
+- PR #128 (`docs: record Android delete sync regression tests`) yalnızca `DURUM.md` güncellemesidir. PR CI run #850 (ID `52032917502`) başarıyla tamamlandı: Worker testleri, D1/SQLite kontrolleri, Android unit testleri, debug APK build, APK signature verification ve artifact upload başarılı. PR #128 açık; kullanıcı merge onayı bekleniyor.
+- PR #130 (`test(d1): verify legacy schema migration preserves rows`) yalnızca `backend/cloudflare-worker/test/migrations_sqlite_test.py` ve bu durum kaydı kapsamındadır. Eklenen test, eski tekil-ID şemasına iki hesap kaydı yazar, migration `0003` uygular ve tüm alanların/Unicode içeriğin korunduğunu, yeni `(user_id, id)` bileşik anahtarını ve hesaplar arasında aynı UUID'nin kullanılabildiğini doğrular.
+- PR #130 testinin migration SQL bölümü yerel in-memory SQLite denemesinde başarılıdır. Tam GitHub Actions/Android CI sonucu henüz doğrulanmadı; PR açık ve merge edilmedi.
+- PR #128 ve PR #130 için canlı D1 migration'ı, Cloudflare Worker deployment'ı, secret değişikliği veya cihaz işlemi yapılmadı.
+- Sıradaki adım: PR #130 CI sonucunu doğrulamak; ardından staging öncesi gerçek D1 doğrulama planını ve gerekli açık onay sınırlarını netleştirmek.
