@@ -158,3 +158,103 @@ jobs:
           echo "::group::Cloudflare diagnostic summary (redacted metadata only)"
           cat "$GITHUB_STEP_SUMMARY"
           echo "::endgroup::"
+
+      - name: Read production D1, Vectorize, secrets, and deployments metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          export NO_COLOR=1
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+
+          wrangler() {
+            npx --yes wrangler@4 "$@"
+          }
+
+          echo "### Production runtime resource inventory (metadata only)" >> "$GITHUB_STEP_SUMMARY"
+
+          # Discover production D1 databases from account inventory. Never guess a database name.
+          d1_file="$tmp/d1-list.json"
+          if wrangler d1 list --json > "$d1_file" 2>"$tmp/d1-list.err"; then
+            d1_matches="$(jq -r 'if type == "array" then .[] else (.result // [])[] end | select((.name // "") | test("lala360"; "i")) | select((.name // "") | test("staging"; "i") | not) | .name' "$d1_file" | sort -u)"
+            d1_count="$(printf '%s\n' "$d1_matches" | sed '/^$/d' | wc -l | tr -d ' ')"
+            if [[ "$d1_count" == "1" ]]; then
+              d1_name="$d1_matches"
+              echo "- Production D1 candidate: `$d1_name` (uniquely identified from account inventory)." >> "$GITHUB_STEP_SUMMARY"
+
+              if wrangler d1 info "$d1_name" --json > "$tmp/d1-info.json" 2>"$tmp/d1-info.err"; then
+                echo "- D1 metadata:" >> "$GITHUB_STEP_SUMMARY"
+                jq -c 'if type == "object" then with_entries(select(.key | test("^(name|version|num_tables|file_size|database_size|jurisdiction|read_replication)$"))) else . end' "$tmp/d1-info.json" >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo "- D1 info: unavailable (Wrangler read failed; no database changes attempted)." >> "$GITHUB_STEP_SUMMARY"
+              fi
+
+              if wrangler d1 migrations list "$d1_name" --remote > "$tmp/d1-migrations.txt" 2>"$tmp/d1-migrations.err"; then
+                migration_lines="$(grep -cve '^[[:space:]]* "$tmp/d1-migrations.txt" || true)"
+                echo "- Remote migration history: read successfully ($migration_lines non-empty output lines; migration names only)." >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo "- Remote migration history: unavailable (Wrangler read failed; no migration applied)." >> "$GITHUB_STEP_SUMMARY"
+              fi
+            elif [[ "$d1_count" == "0" ]]; then
+              echo "- Production D1: no non-staging Lala360 database uniquely identified; info/migrations checks skipped." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- Production D1: multiple non-staging Lala360 candidates found; info/migrations checks skipped to avoid querying the wrong database." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "- D1 inventory: unavailable (Wrangler read failed)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          # List only Lala360 Vectorize index names; inspect only a unique non-staging match.
+          vector_file="$tmp/vectorize-list.json"
+          if wrangler vectorize list --json > "$vector_file" 2>"$tmp/vectorize-list.err"; then
+            vector_matches="$(jq -r 'if type == "array" then .[] else (.result // [])[] end | select((.name // "") | test("lala360"; "i")) | select((.name // "") | test("staging"; "i") | not) | .name' "$vector_file" | sort -u)"
+            vector_count="$(printf '%s\n' "$vector_matches" | sed '/^$/d' | wc -l | tr -d ' ')"
+            if [[ "$vector_count" == "1" ]]; then
+              vector_name="$vector_matches"
+              echo "- Production Vectorize candidate: `$vector_name`." >> "$GITHUB_STEP_SUMMARY"
+              if wrangler vectorize info "$vector_name" --json > "$tmp/vectorize-info.json" 2>"$tmp/vectorize-info.err"; then
+                echo "- Vectorize metadata:" >> "$GITHUB_STEP_SUMMARY"
+                jq -c 'if type == "object" then with_entries(select(.key | test("^(name|dimensions|vectorCount|metric|createdOn|modifiedOn)$"))) else . end' "$tmp/vectorize-info.json" >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo "- Vectorize info: unavailable (Wrangler read failed)." >> "$GITHUB_STEP_SUMMARY"
+              fi
+            elif [[ "$vector_count" == "0" ]]; then
+              echo "- Production Vectorize: no non-staging Lala360 index found." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- Production Vectorize: multiple non-staging Lala360 indexes found; index info skipped." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "- Vectorize inventory: unavailable (Wrangler read failed)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          # Secret inventory is names-only. Never request or print secret values.
+          if wrangler secret list --name "$EXPECTED_WORKER_NAME" > "$tmp/secrets.json" 2>"$tmp/secrets.err"; then
+            secret_names="$(jq -r 'if type == "array" then .[]?.name // empty else .result[]?.name // empty end' "$tmp/secrets.json" | sort -u)"
+            secret_count="$(printf '%s\n' "$secret_names" | sed '/^$/d' | wc -l | tr -d ' ')"
+            echo "- Production Worker secret inventory: read successfully ($secret_count names; values were not requested or printed)." >> "$GITHUB_STEP_SUMMARY"
+            if [[ -n "$secret_names" ]]; then
+              printf '%s\n' "$secret_names" | sed 's/^/  - /' >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "- Production Worker secret inventory: unavailable (Wrangler read failed)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          # Deployment history is metadata-only; do not fetch logs, environment values, or user data.
+          if wrangler deployments list --name "$EXPECTED_WORKER_NAME" --json > "$tmp/deployments.json" 2>"$tmp/deployments.err"; then
+            deployment_count="$(jq -r 'if type == "array" then length else ((.result // .deployments // []) | length) end' "$tmp/deployments.json")"
+            echo "- Production deployment history: read successfully ($deployment_count deployment record(s))." >> "$GITHUB_STEP_SUMMARY"
+            jq -r 'if type == "array" then .[:5][]? else ((.result // .deployments // [])[:5][]?) end | "- \" + (.created_on // .created_at // "date unavailable") + " | " + (.source // .trigger // "source unavailable")' "$tmp/deployments.json" >> "$GITHUB_STEP_SUMMARY" || true
+          else
+            echo "- Production deployment history: unavailable (Wrangler read failed)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          {
+            echo
+            echo "### Read-only boundary"
+            echo "- This step runs Wrangler inventory/info/list commands only."
+            echo "- No D1 SQL, migration apply, Vectorize insert/delete, secret write/delete, Worker deployment, or configuration update is performed."
+            echo "- D1 info and migration history are queried only when exactly one non-staging Lala360 D1 database is identified."
+            echo "- Vectorize info is queried only when exactly one non-staging Lala360 index is identified."
+            echo "- Secret values, database records, vector contents, and user data are never requested or printed."
+          } >> "$GITHUB_STEP_SUMMARY"
