@@ -181,6 +181,54 @@ test("same UUID can exist independently for different authenticated users", asyn
   assert.equal((await (await call(db, "user-b", "GET")).json()).data[0].content, "B");
 });
 
+test("deleted memory cannot return through GET, PUT or POST retry", async () => {
+  const db = new FakeD1();
+  assert.equal((await call(db, "user-a", "POST", "/v1/memories", {
+    id: uuid, content: "silinmesi gereken not"
+  })).status, 200);
+
+  const firstDelete = await call(db, "user-a", "DELETE", "/v1/memories/" + uuid);
+  assert.equal(firstDelete.status, 200);
+  const tombstone = db.deletions.get("user-a:" + uuid);
+  assert.ok(tombstone?.deleted_at);
+  assert.equal(db.rows.size, 0);
+
+  const repeatedDelete = await call(db, "user-a", "DELETE", "/v1/memories/" + uuid);
+  assert.equal(repeatedDelete.status, 200);
+  assert.equal(db.deletions.get("user-a:" + uuid).deleted_at, tombstone.deleted_at);
+
+  const list = await call(db, "user-a", "GET");
+  assert.deepEqual((await list.json()).data, []);
+
+  const update = await call(db, "user-a", "PUT", "/v1/memories/" + uuid, {
+    content: "silinmiş notu güncelleme denemesi"
+  });
+  assert.equal(update.status, 404);
+
+  const retry = await call(db, "user-a", "POST", "/v1/memories", {
+    id: uuid, content: "silinmiş notu yeniden oluşturma denemesi"
+  });
+  assert.equal(retry.status, 409);
+  assert.equal((await retry.json()).error.code, "MEMORY_DELETED");
+  assert.equal(db.rows.size, 0);
+});
+
+test("a tombstone in one account does not block the same UUID in another account", async () => {
+  const db = new FakeD1();
+  const deletion = await call(db, "user-b", "DELETE", "/v1/memories/" + uuid);
+  assert.equal(deletion.status, 200);
+  assert.equal(db.deletions.has("user-b:" + uuid), true);
+
+  const createForA = await call(db, "user-a", "POST", "/v1/memories", {
+    id: uuid, content: "A hesabının bağımsız kaydı"
+  });
+  assert.equal(createForA.status, 200);
+  assert.equal(db.rows.has("user-a:" + uuid), true);
+  assert.equal(db.rows.has("user-b:" + uuid), false);
+  assert.equal((await (await call(db, "user-a", "GET")).json()).data.length, 1);
+  assert.deepEqual((await (await call(db, "user-b", "GET")).json()).data, []);
+});
+
 test("API rejects malformed UUID and content longer than 10000 characters", async () => {
   const db = new FakeD1();
   const badId = await call(db, "user-a", "POST", "/v1/memories", { id: "not-a-uuid", content: "x" });
