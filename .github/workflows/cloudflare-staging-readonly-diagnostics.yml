@@ -135,6 +135,34 @@ jobs:
           console.log("Worker source was inspected locally; source and secret values were not printed.");
           NODE
 
+      - name: Check staging health endpoint without creating data
+        id: health_check
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl --connect-timeout 10 --max-time 20 --silent --show-error --output /tmp/lala360-health.json --write-out '%{http_code}' \
+            "https://lala360-staging.volkann-tekcann.workers.dev/health")"
+          echo "Staging /health HTTP status: $status"
+          STATUS="$status" node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const status = Number(process.env.STATUS);
+          let body = {};
+          try { body = JSON.parse(fs.readFileSync("/tmp/lala360-health.json", "utf8")); } catch {}
+          const data = body?.data || body;
+          console.log(`Health payload reports ok: ${data?.ok === true}`);
+          if (status !== 200 || data?.ok !== true) process.exitCode = 1;
+          NODE
+
+      - name: Read aggregate auth challenge activity from staging D1
+        id: auth_challenge_activity
+        continue-on-error: true
+        shell: bash
+        working-directory: backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 d1 execute lala360-memory-staging --remote --config wrangler.staging.toml --command "SELECT COUNT(*) AS challenge_count_24h, SUM(CASE WHEN consumed_at IS NOT NULL THEN 1 ELSE 0 END) AS consumed_count_24h FROM auth_login_challenges WHERE created_at >= unixepoch('now') - 86400;" --json
+
       - name: Inspect the dedicated staging D1 database
         id: d1_inspection
         continue-on-error: true
