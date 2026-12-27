@@ -32,6 +32,42 @@ class MemoryOutboxTest {
         assertEquals("memory-2", deleted.single().memoryId)
     }
 
+    @Test fun deleteTombstoneDoesNotPersistDeletedContent() {
+        val memory = MemoryItem("Gizli başlık", "Özel ayrıntı", "memory-private")
+        val deleted = enqueueMemoryMutation(
+            emptyList(), memory, MemoryMutationType.DELETE, 200L, "delete-private"
+        )
+        val serialized = encodeMemoryOutbox(deleted)
+        assertFalse(serialized.contains("Gizli başlık"))
+        assertFalse(serialized.contains("Özel ayrıntı"))
+        val restored = decodeMemoryOutbox(serialized)
+        assertTrue(restored.isValid)
+        assertEquals("", restored.entries.single().title)
+        assertEquals("", restored.entries.single().detail)
+    }
+
+    @Test fun delayedUpsertCannotReplaceDeleteTombstone() {
+        val memory = MemoryItem("Not", "Eski içerik", "memory-terminal")
+        val deleted = enqueueMemoryMutation(
+            emptyList(), memory, MemoryMutationType.DELETE, 200L, "delete-terminal"
+        )
+        val delayedUpsert = enqueueMemoryMutation(
+            deleted, memory.copy(detail = "Geri gelmemeli"),
+            MemoryMutationType.UPSERT, 100L, "stale-upsert"
+        )
+        assertEquals(deleted, delayedUpsert)
+        assertEquals(MemoryMutationType.DELETE, delayedUpsert.single().operation)
+        assertEquals("delete-terminal", delayedUpsert.single().operationId)
+    }
+
+    @Test fun legacyDeleteQueueContentIsScrubbedWhenDecoded() {
+        val legacy = """[{"operationId":"delete-old","memoryId":"memory-old","operation":"DELETE","title":"Eski özel başlık","detail":"Eski özel ayrıntı","createdAtMillis":10}]"""
+        val decoded = decodeMemoryOutbox(legacy)
+        assertTrue(decoded.isValid)
+        assertEquals("", decoded.entries.single().title)
+        assertEquals("", decoded.entries.single().detail)
+    }
+
     @Test fun malformedQueueIsRejected() {
         val decoded = decodeMemoryOutbox("{invalid")
         assertFalse(decoded.isValid)
