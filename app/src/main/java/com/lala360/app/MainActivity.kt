@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
             var signInError by remember { mutableStateOf<String?>(null) }
             LalaApp(
                 messages, memories, gatewayUrl, clientToken, memoryTransferEnabled, isSending,
-                session?.userId, isSigningIn,
+                session?.userId, isSigningIn, signInError,
                 onGoogleSignIn = {
                     if (gatewayUrl.isBlank()) {
                         Toast.makeText(this@MainActivity, "Önce HTTPS Worker adresini kaydet.", Toast.LENGTH_LONG).show()
@@ -420,6 +420,7 @@ private fun LalaApp(
     isSending: Boolean,
     sessionUserId: String?,
     isSigningIn: Boolean,
+    signInError: String?,
     onGoogleSignIn: () -> Unit,
     onGoogleSignOut: () -> Unit,
     onSend: (String, Boolean) -> Unit,
@@ -538,7 +539,7 @@ private fun LalaApp(
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(
                         gatewayUrl, clientToken, memoryTransferEnabled, onSaveSettings, onMemoryTransferChanged,
-                        sessionUserId, isSigningIn, onGoogleSignIn, onGoogleSignOut
+                        sessionUserId, isSigningIn, signInError, onGoogleSignIn, onGoogleSignOut
                     )
                 }
             }
@@ -903,6 +904,16 @@ private fun GatewaySettingsScreen(
                         if (isSigningIn) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         else Text("Google ile giriş yap")
                     }
+                }
+            }
+        }
+        signInError?.let { error ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Google giriş hata ayrıntısı", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text(error, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
