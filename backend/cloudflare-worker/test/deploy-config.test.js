@@ -32,3 +32,24 @@ test("staging deploy preflight accepts the configured Google OAuth Web Client ID
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.match(result.stdout, /Staging API Worker deployment configuration validated/);
 });
+
+test("staging auth preflight requires the Google challenge limiter and session claims", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const config = await readFile(path.join(workerRoot, "wrangler.staging.toml"), "utf8");
+  const section = (header, key) => {
+    const start = config.indexOf(header);
+    assert.notEqual(start, -1, header + " section missing");
+    const tail = config.slice(start + header.length);
+    const next = tail.search(/\\r?\\n\\s*\\[/);
+    const body = next < 0 ? tail : tail.slice(0, next);
+    return valueOf(body, key);
+  };
+
+  assert.equal(section("[[ratelimits]]", "name"), "AUTH_CHALLENGE_LIMITER");
+  assert.equal(section("[[ratelimits]]", "namespace_id"), 360012027);
+  assert.equal(section("[ratelimits.simple]", "limit"), 10);
+  assert.equal(section("[ratelimits.simple]", "period"), 60);
+  assert.equal(valueOf(config, "LALA_SESSION_ISSUER"), "lala360");
+  assert.equal(valueOf(config, "LALA_SESSION_AUDIENCE"), "lala360-api");
+  assert.match(valueOf(config, "GOOGLE_WEB_CLIENT_ID"), /^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$/);
+});
