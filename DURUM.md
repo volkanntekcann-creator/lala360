@@ -1,6 +1,6 @@
 # LALA360 DURUM RAPORU
 
-Son güncelleme: 26 Aralık 2026 — PR #123 squash-merge edildi; Android kalıcı silme outbox'ı entegrasyon dalında
+Son güncelleme: 27 Aralık 2026 — PR #136 squash-merge edildi; açık PR'ların CI ve dal ayrışması yeniden denetlendi
 
 ## Proje durumu
 - Android uygulamasının mevcut çalışan sürümü korunacak; hiçbir görev mevcut uygulamayı silme, sıfırlama veya yeniden kurma gerektirmeyecek.
@@ -271,3 +271,14 @@ Son güncelleme: 26 Aralık 2026 — PR #123 squash-merge edildi; Android kalıc
 - Yalnız test dosyası ve bu durum belgesi değişti. Test-only regresyonlar; süresi dolmuş token, yanlış issuer, yanlış audience, gelecekte etkinleşecek `nbf`, izin verilenden uzun token ömrü ve eksik session secret yapılandırmasını kapsar. Eksik yapılandırmada API'nin 503 `AUTH_NOT_CONFIGURED` döndürdüğü ve DB erişimi yapmadığı doğrulanır.
 - GitHub Actions CI run #52034560303 başarılı tamamlandı: Worker testleri, SQLite migration/silme defteri kontrolleri, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti.
 - PR #134 üretim auth kodunu, D1 şemasını veya migration dosyalarını, canlı D1 verisini, secret'ları, deployment'ı ya da Android uygulama kaynak kodunu değiştirmedi. Canlı staging/production doğrulaması ve cihaz testi bu PR kapsamında yapılmadı.
+
+## 2026-12-27 — Açık PR'ların CI ve dal durumu denetimi
+
+- PR #128 CI run #850 (ID `52032917502`) başarılıdır. Worker testleri, D1/SQLite migration ve silme defteri kontrolleri, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti.
+- PR #130 CI run #854 (ID `52033853623`) başarılıdır. Legacy `0003` migration'ının mevcut satırları ve Unicode içeriği koruması, bileşik `(user_id, id)` anahtarı ve hesaplar arası UUID izolasyonu test kapsamındadır.
+- PR #131 CI run #858 (ID `52034269417`) başarılıdır. Silinmiş hafızanın GET/PUT/POST retry ile geri gelmemesi, tekrar DELETE idempotansı ve hesaplar arası tombstone izolasyonu test edilmiştir.
+- Üç CI çalıştırmasının tüm build adımları başarılıdır: Worker, SQLite, Android unit testleri, debug APK, imza doğrulaması ve artifact upload.
+- Bu üç PR hâlâ açıktır ve birleştirilmemiştir. 27 Aralık 2026 denetiminde PR #128 taban dalın 2 commit gerisinde/1 commit ilerisinde; PR #130 ve #131 ise 2 commit gerisinde/2 commit ilerisindedir. Üçünün ortak merge-base'i `a12f1063584e4c6b9937b5c6a43910ea449a486e`; güncel taban ucu PR #136 merge commit'i `73916f184d390eddbbafdd16235aa202b79258bd)'dir.
+- GitHub bu denetimde üç PR için de `mergeable=false` bildirdi. Bu nedenle doğrudan merge yapılmayacak; önce ayrı dallar güncel tabana taşınmalı, değişiklikler ve CI yeniden doğrulanmalıdır.
+- PR #131'in önceki durum notundaki “CI henüz çalıştırılmadı” ifadesi güncel değildir; run #858 başarılıdır. PR #130 açıklamasındaki “tam CI sonucu henüz doğrulanmadı” ifadesi de run #854 ile geçersiz kalmıştır.
+- Bu denetim salt okunurdur; D1 migration, Worker deployment, secret değişikliği veya cihaz işlemi yapılmamıştır.
