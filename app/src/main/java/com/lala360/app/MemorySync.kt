@@ -54,19 +54,22 @@ internal class MemorySyncEngine(
         baseUrl: String,
         initialSession: LalaSession,
         localMemories: List<MemoryItem>,
-        pendingOutbox: List<PendingMemory>
+        pendingOutbox: List<PendingMemory>,
+        isSyncAllowed: () -> Boolean = { true }
     ): MemorySyncResult {
         require(baseUrl.startsWith("https://")) { "Hafıza senkronizasyonu için HTTPS gerekli." }
         var activeSession = initialSession
         var refreshedForRequest = false
 
         fun request(method: String, path: String, body: String? = null): MemoryHttpResponse {
+            check(isSyncAllowed()) { "Hafıza senkronizasyon izni kapatıldı; kalan işlemler durduruldu." }
             var response = transport.execute(baseUrl, method, path, activeSession.accessToken, body)
             if (response.status == 401 && !refreshedForRequest) {
                 val renewed = refreshSession(activeSession.refreshToken)
                 if (!persistSession(renewed)) throw IllegalStateException("Yenilenen oturum güvenli kaydedilemedi.")
                 activeSession = renewed
                 refreshedForRequest = true
+                check(isSyncAllowed()) { "Hafıza senkronizasyon izni kapatıldı; tekrar deneme durduruldu." }
                 response = transport.execute(baseUrl, method, path, activeSession.accessToken, body)
             }
             return response

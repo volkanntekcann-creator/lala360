@@ -323,3 +323,17 @@ Son güncelleme: 27 Aralık 2026 — PR #136 squash-merge edildi; açık PR'lar�
 - Canlı D1 migration uygulanmadı; staging/production Worker dağıtımı, secret değişikliği, canlı veri değişikliği veya cihazdaki uygulamaya müdahale yapılmadı.
 - PR #128, #130 ve #131 kullanıcı onayıyla kapatıldı; kapatma işlemleri kod, dal veya canlı ortam değişikliği yapmadı.
 - Sıradaki teknik adım: staging öncesi bütünleşik doğrulama kapsamını ele almak.
+
+
+## 2026-12-27 — Android hafıza senkronizasyonu açık izin kapısı
+
+- Çalışma dalı: `feature/memory-sync-consent-integration` → hedef `feature/d1-persistent-memory`.
+- Kalıcı hafıza senkronizasyonu, sohbet yanıtlarında hafıza notlarını kullanma izninden ayrı bir kullanıcı iznine bağlandı. Yeni kurulumlarda izin varsayılan olarak kapalıdır.
+- Senkronizasyon yalnızca oturum açık, kullanıcı açıkça izin vermiş ve yerel hesap bağı etkin Lala360 oturumunun kullanıcı kimliğiyle birebir eşleşiyorsa çalışır. Hesap kimliği karşılaştırması büyük/küçük harfe duyarlıdır; farklı hesap için otomatik aktarım yapılmaz.
+- İzin ve hesap bağı SharedPreferences içinde saklanır. İzin kapatıldığında hesap bağı korunur; başka hesaba otomatik yeniden bağlama yapılmaz. Daha önce sunucuya gönderilmiş kayıtlar bu anahtarla silinmez.
+- Her HTTP isteğinden önce izin ve hesap bağı yeniden kontrol edilir. Devam eden senkronizasyon sırasında izin kapatılırsa sonraki istek ve 401 yenileme tekrarı durdurulur; onaylanmamış outbox işlemleri cihazda kalır.
+- Ayarlar ekranına ayrı senkronizasyon izni anahtarı ve hesap uyuşmazlığı uyarısı eklendi. Yerel not ekleme/silme ve yedekleme davranışı izin kapalıyken de cihaz üzerinde sürer. Bu anahtar yalnız kalıcı hesap senkronizasyonunu yönetir; sohbet yanıtlarında hafıza bağlamı kullanımı ayrı bir izin kapsamıdır.
+- Sentetik birim testleri: oturum/izin/hesap bağı fail-closed kararları, boş kimlikler, büyük-küçük harf uyuşmazlığı ve aktarım ortasında iznin kapatılması.
+- Bu PR yalnız Android uygulama/test kodu ve `DURUM.md` değiştirir. Worker üretim kodu, D1 şeması/migration, canlı veri, secret, Cloudflare deployment ve cihazdaki kurulu uygulama değiştirilmez.
+- `main` ile kalıcı hafıza entegrasyon dalı arasında 128 commit gerilik ve 35 commit ilerilik bulunduğundan, ilgisiz 128 commit bu dala topluca taşınmadı. Bu PR izole biçimde kalıcı hafıza entegrasyon dalını hedefler; `main` ile nihai uzlaştırma ayrı bir görevdir.
+- PR öncesi CI/APK sonucu henüz doğrulanmadı; merge için ayrı kullanıcı onayı beklenecektir.
