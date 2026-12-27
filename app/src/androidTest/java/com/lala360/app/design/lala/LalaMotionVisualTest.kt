@@ -52,7 +52,7 @@ class LalaMotionVisualTest {
             InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         ) { "Emulator screenshot capture returned null" }
 
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val context = InstrumentationRegistry.getInstrumentation().context
         val outputDir = requireNotNull(context.getExternalFilesDir("lala-visual-tests"))
         assertTrue("Screenshot directory could not be created", outputDir.exists() || outputDir.mkdirs())
 
