@@ -46,7 +46,7 @@ test("staging auth preflight requires the Google challenge limiter and session c
   };
 
   assert.equal(section("[[ratelimits]]", "name"), "AUTH_CHALLENGE_LIMITER");
-  assert.equal(section("[[ratelimits]]", "namespace_id"), 360012027);
+  assert.equal(section("[[ratelimits]]", "namespace_id"), "360012027");
   assert.equal(section("[ratelimits.simple]", "limit"), 10);
   assert.equal(section("[ratelimits.simple]", "period"), 60);
   assert.equal(valueOf(config, "LALA_SESSION_ISSUER"), "lala360");
