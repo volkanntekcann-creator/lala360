@@ -99,6 +99,42 @@ jobs:
           console.log("No secret values were requested or printed.");
           NODE
 
+      - name: Inspect live staging Worker code fingerprint and auth safeguards
+        id: worker_code
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --output /tmp/lala360-worker-code.js --write-out '%{http_code}' \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/lala360-staging/content/v2" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Accept: */*")"
+          echo "Cloudflare Worker code API HTTP status: $status"
+          if [ "$status" != "200" ]; then
+            echo "Live Worker code could not be read; no source content was printed."
+            exit 0
+          fi
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import crypto from "node:crypto";
+          const code = fs.readFileSync("/tmp/lala360-worker-code.js");
+          const source = code.toString("utf8");
+          console.log(`Live Worker code bytes: ${code.length}`);
+          console.log(`Live Worker code SHA-256: ${crypto.createHash("sha256").update(code).digest("hex")}`);
+          const checks = {
+            authLimiterBindingUsed: /AUTH_CHALLENGE_LIMITER/.test(source),
+            authLimiterCallPresent: /AUTH_CHALLENGE_LIMITER\.limit/.test(source),
+            authLimiterFailClosed: /AUTH_RATE_LIMITER_UNAVAILABLE/.test(source),
+            authRateLimitResponse: /AUTH_RATE_LIMITED/.test(source),
+            googleJwksUnavailableHandled: /GOOGLE_KEYS_UNAVAILABLE/.test(source),
+            googleTokenInvalidHandled: /GOOGLE_TOKEN_INVALID/.test(source),
+            authNotConfiguredHandled: /AUTH_NOT_CONFIGURED/.test(source)
+          };
+          for (const [name, passed] of Object.entries(checks)) {
+            console.log(`${name}: ${passed ? "present" : "MISSING"}`);
+          }
+          console.log("Worker source was inspected locally; source and secret values were not printed.");
+          NODE
+
       - name: Inspect the dedicated staging D1 database
         id: d1_inspection
         continue-on-error: true
