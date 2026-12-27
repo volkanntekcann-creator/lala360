@@ -67,6 +67,25 @@ jobs:
       - name: Run Android unit tests
         run: gradle --no-daemon testDebugUnitTest
 
+      - name: Run Lala motion visual test on emulator
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          script: |
+            gradle --no-daemon connectedDebugAndroidTest
+            mkdir -p app/build/visual-test-screenshots
+            adb pull /sdcard/Android/data/com.lala360.app/files/lala-visual-tests app/build/visual-test-screenshots
+
+      - name: Upload Lala motion screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lala-motion-visual-test-screenshots
+          path: app/build/visual-test-screenshots/
+          if-no-files-found: warn
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
