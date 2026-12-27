@@ -134,4 +134,103 @@ class MemorySyncTest {
         override fun execute(baseUrl: String, method: String, path: String, accessToken: String, body: String?) =
             responder(method, path, accessToken, body)
     }
+
+    @Test
+    fun acknowledgedDeleteUsesAuthenticatedEndpointAndFiltersStaleGetResult() {
+        val calls = mutableListOf<Triple<String, String, String>>()
+        val transport = FakeTransport { method, path, token, _ ->
+            calls += Triple(method, path, token)
+            when (method) {
+                "DELETE" -> MemoryHttpResponse(204, "")
+                else -> MemoryHttpResponse(200, JSONObject().put("data", JSONArray().put(
+                    JSONObject().put("id", id1).put(
+                        "content", JSONObject().put("title", "Eski").put("detail", "Geri gelmemeli").toString()
+                    )
+                )).toString())
+            }
+        }
+        val pending = PendingMemory(id1, "", "", 1L, MemoryOperation.DELETE)
+
+        val result = engine(transport).sync("https://example.test", session, emptyList(), listOf(pending))
+
+        assertEquals(1, result.deleted)
+        assertTrue(result.pendingOutbox.isEmpty())
+        assertTrue(result.memories.isEmpty())
+        assertEquals(2, calls.size)
+        assertEquals(Triple("DELETE", "/v1/memories/$id1", "access-old"), calls[0])
+        assertEquals(Triple("GET", "/v1/memories", "access-old"), calls[1])
+    }
+
+    @Test
+    fun unauthorizedDeleteRefreshesSessionAndRetriesWithNewAccessToken() {
+        val calls = mutableListOf<Triple<String, String, String>>()
+        var persisted: LalaSession? = null
+        val transport = FakeTransport { method, path, token, _ ->
+            calls += Triple(method, path, token)
+            when {
+                method == "DELETE" && calls.count { it.first == "DELETE" } == 1 -> MemoryHttpResponse(401, "{}")
+                method == "DELETE" -> MemoryHttpResponse(204, "")
+                else -> MemoryHttpResponse(200, JSONObject().put("data", JSONArray()).toString())
+            }
+        }
+        val pending = PendingMemory(id1, "", "", 1L, MemoryOperation.DELETE)
+
+        val result = engine(transport, persisted = { persisted = it; true }).sync(
+            "https://example.test", session, emptyList(), listOf(pending)
+        )
+
+        assertEquals(renewed, result.session)
+        assertEquals(renewed, persisted)
+        assertTrue(result.pendingOutbox.isEmpty())
+        assertEquals(listOf("access-old", "access-new", "access-new"), calls.map { it.third })
+        assertEquals(listOf("DELETE", "DELETE", "GET"), calls.map { it.first })
+    }
+
+    @Test
+    fun failedDeleteKeepsTombstonePendingAndStopsBeforeGet() {
+        val calls = mutableListOf<String>()
+        val transport = FakeTransport { method, _, _, _ ->
+            calls += method
+            MemoryHttpResponse(503, "{}")
+        }
+        val pending = PendingMemory(id1, "", "", 1L, MemoryOperation.DELETE)
+        val originalOutbox = listOf(pending)
+        var failed = false
+        try {
+            engine(transport).sync("https://example.test", session, emptyList(), originalOutbox)
+        } catch (_: IllegalStateException) {
+            failed = true
+        }
+
+        assertTrue(failed)
+        assertEquals(pending, originalOutbox.single())
+        assertEquals(listOf("DELETE"), calls)
+    }
+
+    @Test
+    fun failedSessionPersistencePreventsDeleteRetry() {
+        var deleteCalls = 0
+        var refreshCalls = 0
+        val transport = FakeTransport { method, _, _, _ ->
+            if (method == "DELETE") {
+                deleteCalls++
+                MemoryHttpResponse(401, "{}")
+            } else MemoryHttpResponse(200, JSONObject().put("data", JSONArray()).toString())
+        }
+        val sync = MemorySyncEngine(transport, { refreshCalls++; renewed }, { false })
+        var failed = false
+        try {
+            sync.sync(
+                "https://example.test", session, emptyList(),
+                listOf(PendingMemory(id1, "", "", 1L, MemoryOperation.DELETE))
+            )
+        } catch (_: IllegalStateException) {
+            failed = true
+        }
+
+        assertTrue(failed)
+        assertEquals(1, refreshCalls)
+        assertEquals(1, deleteCalls)
+    }
+
 }
