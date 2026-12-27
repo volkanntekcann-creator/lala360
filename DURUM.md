@@ -262,3 +262,12 @@ Son güncelleme: 26 Aralık 2026 — PR #123 squash-merge edildi; Android kalıc
 - PR #123 ile Android outbox `UPSERT`/`DELETE` işlemlerini, geriye uyumlu V1/V2 serileştirmeyi, authenticated DELETE senkronizasyonunu, tombstone korumasını ve backup/restore uyumluluğunu kapsar.
 - D1 migration uygulanmadı; staging/production Worker dağıtımı, secret değişikliği veya telefondaki kurulu uygulamaya müdahale yapılmadı.
 - Sonraki teknik iş: kalıcı hafıza akışında staging öncesi bütünleşik doğrulama ve kalan güvenlik/yarış koşulu kontrollerini ele almak. Staging migration ve dağıtım ayrı onay kapısında kalır.
+
+## 2026-12-27 — PR #132 adayı: Worker oturum iddiaları fail-closed regresyonları
+
+- PR #131 CI run #858 (run ID `52034269417`) başarıyla tamamlandı: Worker testleri, SQLite migration/silme defteri kontrolleri, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti. PR #131 açık; merge edilmedi.
+- Yeni dal: `test/session-claims-fail-closed` → `feature/d1-persistent-memory`.
+- Worker oturum doğrulamasına test-only regresyonlar eklendi: süresi dolmuş token, yanlış issuer, yanlış audience, gelecekte etkinleşecek nbf ve izin verilenden uzun token ömrü reddediliyor.
+- Session secret yapılandırması eksik olduğunda API'nin 503 `AUTH_NOT_CONFIGURED` döndürdüğü ve DB'ye erişmediği de test ediliyor.
+- Değişiklik yalnız Worker test dosyası ve bu durum belgesidir; auth üretim kodu, D1 şeması/migration'ı, canlı D1, secret, deployment ve Android uygulaması değiştirilmedi.
+- CI henüz çalıştırılmadı; PR açıldıktan sonra Worker/SQLite/Android/APK kontrolleri doğrulanacak.
