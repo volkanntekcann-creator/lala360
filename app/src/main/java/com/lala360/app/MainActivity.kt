@@ -125,7 +125,10 @@ class MainActivity : ComponentActivity() {
                             { refreshed -> sessionVault.save(refreshed) }
                         )
                         val result = withContext(Dispatchers.IO) {
-                            engine.sync(gatewayUrl, activeSession, syncMemories, syncPending)
+                            engine.sync(gatewayUrl, activeSession, syncMemories, syncPending) {
+                                store.getBoolean(MEMORY_SYNC_CONSENT, false) &&
+                                    store.getString(MEMORY_SYNC_BOUND_ACCOUNT, null) == activeSession.userId
+                            }
                         }
                         val acknowledgedOperations = syncPending.filterNot { it in result.pendingOutbox }
                         val mergedMemories = memories + result.memories.filter { remote ->
