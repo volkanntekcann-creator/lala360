@@ -28,11 +28,11 @@ If the OAuth consent screen is in testing mode, add the Google account used for 
 ## Required staging prerequisites before attempting sign-in
 
 - The staging Worker must be deployed with the matching Web client ID, issuer, audience, and `LALA_SESSION_SECRET`.
-- The staging D1 database must have the auth tables from `backend/cloudflare-worker/migrations/0002_create_auth_sessions.sql`.
+- Staging D1 was independently checked with read-only queries: `auth_login_challenges`, `auth_refresh_tokens`, and the `0002_create_auth_sessions.sql` migration-ledger entry are present. No schema write was needed during this verification.
 - The challenge rate limiter binding must be present.
 - The Android APK must be built with the Web client ID and signed with the matching debug keystore.
 
-**Important:** migration `0002_create_auth_sessions.sql` is intentionally not applied by this PR. Do not attempt a real Google sign-in until the staging-only migration has been separately reviewed, explicitly approved, applied, and verified. No production migration is covered by this guide.
+**Important:** migration `0002_create_auth_sessions.sql` is already recorded as applied in the staging D1 migration ledger, and both auth tables were verified with read-only queries on 2026-12-27. This does not prove the staging Worker is deployed with the matching auth code or live runtime variables. No production migration is covered by this guide.
 
 ## Verification sequence
 
