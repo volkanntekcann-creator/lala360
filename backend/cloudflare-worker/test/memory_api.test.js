@@ -14,12 +14,13 @@ const envBase = {
 const uuid = "550e8400-e29b-41d4-a716-446655440000";
 
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
-async function tokenFor(sub) {
+async function tokenFor(sub, overrides = {}) {
   const now = Math.floor(Date.now() / 1000);
   const header = encode({ alg: "HS256", typ: "JWT" });
   const payload = encode({
     sub, iat: now, exp: now + 900,
-    iss: "lala360", aud: "lala360-api"
+    iss: "lala360", aud: "lala360-api",
+    ...overrides
   });
   const input = header + "." + payload;
   const key = await crypto.subtle.importKey(
@@ -196,6 +197,47 @@ test("missing or invalid session is rejected before database access", async () =
   const response = await worker.fetch(new Request("https://lala360.test/v1/memories", { method: "GET" }), { ...envBase, DB: db });
   assert.equal(response.status, 401);
   assert.equal((await response.json()).error.code, "AUTH_INVALID");
+  assert.equal(db.rows.size, 0);
+});
+
+test("invalid JWT time, issuer and audience claims fail closed before database access", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const invalidClaims = [
+    { exp: now - 1 },
+    { iss: "another-service" },
+    { aud: "another-api" },
+    { nbf: now + 120 },
+    { exp: now + 90000 }
+  ];
+
+  for (const claims of invalidClaims) {
+    const db = new FakeD1();
+    const token = await tokenFor("user-a", claims);
+    const response = await worker.fetch(new Request("https://lala360.test/v1/memories", {
+      method: "GET",
+      headers: { Authorization: "Bearer " + token }
+    }), { ...envBase, DB: db });
+
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).error.code, "AUTH_INVALID");
+    assert.equal(db.rows.size, 0);
+  }
+});
+
+test("missing session verification configuration fails closed", async () => {
+  const db = new FakeD1();
+  const token = await tokenFor("user-a");
+  const response = await worker.fetch(new Request("https://lala360.test/v1/memories", {
+    method: "GET",
+    headers: { Authorization: "Bearer " + token }
+  }), {
+    DB: db,
+    LALA_SESSION_ISSUER: envBase.LALA_SESSION_ISSUER,
+    LALA_SESSION_AUDIENCE: envBase.LALA_SESSION_AUDIENCE
+  });
+
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, "AUTH_NOT_CONFIGURED");
   assert.equal(db.rows.size, 0);
 });
 
