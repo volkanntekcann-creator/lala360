@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
             var memoryTransferEnabled by remember { mutableStateOf(store.getBoolean(MEMORY_TRANSFER_ENABLED, false)) }
             var isSending by remember { mutableStateOf(false) }
             var isSigningIn by remember { mutableStateOf(false) }
+            var signInError by remember { mutableStateOf<String?>(null) }
             LalaApp(
                 messages, memories, gatewayUrl, clientToken, memoryTransferEnabled, isSending,
                 session?.userId, isSigningIn,
@@ -126,11 +127,9 @@ class MainActivity : ComponentActivity() {
                                 session = newSession
                                 Toast.makeText(this@MainActivity, "Google oturumu açıldı.", Toast.LENGTH_SHORT).show()
                             } catch (error: Exception) {
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "Google girişi tamamlanamadı: " + (error.message ?: "Bilinmeyen hata"),
-                                    Toast.LENGTH_LONG
-                                ).show()
+                                // Keep the complete HTTP status and server error code visible.
+                                signInError = "Google girişi tamamlanamadı:\n\n" +
+                                    (error.message ?: "Bilinmeyen hata")
                             } finally {
                                 isSigningIn = false
                             }
@@ -281,6 +280,18 @@ class MainActivity : ComponentActivity() {
                     store.edit().putString(CHAT, encodeChatMessages(clearedMessages)).apply()
                 }
             )
+            signInError?.let { message ->
+                AlertDialog(
+                    onDismissRequest = { signInError = null },
+                    title = { Text("Google girişi başarısız") },
+                    text = { Text(message) },
+                    confirmButton = {
+                        TextButton(onClick = { signInError = null }) {
+                            Text("Kapat")
+                        }
+                    }
+                )
+            }
         }
     }
 
