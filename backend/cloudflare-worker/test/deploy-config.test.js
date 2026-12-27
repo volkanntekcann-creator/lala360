@@ -40,7 +40,7 @@ test("staging auth preflight requires the Google challenge limiter and session c
     const start = config.indexOf(header);
     assert.notEqual(start, -1, header + " section missing");
     const tail = config.slice(start + header.length);
-    const next = tail.search(/\\r?\\n\\s*\\[/);
+    const next = tail.search(/\r?\n\s*\[/);
     const body = next < 0 ? tail : tail.slice(0, next);
     return valueOf(body, key);
   };
@@ -51,5 +51,5 @@ test("staging auth preflight requires the Google challenge limiter and session c
   assert.equal(section("[ratelimits.simple]", "period"), 60);
   assert.equal(valueOf(config, "LALA_SESSION_ISSUER"), "lala360");
   assert.equal(valueOf(config, "LALA_SESSION_AUDIENCE"), "lala360-api");
-  assert.match(valueOf(config, "GOOGLE_WEB_CLIENT_ID"), /^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$/);
+  assert.match(valueOf(config, "GOOGLE_WEB_CLIENT_ID"), /^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/);
 });
