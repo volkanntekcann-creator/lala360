@@ -1,6 +1,6 @@
 # LALA360 DURUM RAPORU
 
-Son güncelleme: 26 Aralık 2026 — PR #123 squash-merge edildi; Android kalıcı silme outbox'ı entegrasyon dalında
+Son güncelleme: 27 Aralık 2026 — PR #125 ve PR #126 squash-merge edildi; Android DELETE senkronizasyon sözleşmesi testlerle doğrulandı
 
 ## Proje durumu
 - Android uygulamasının mevcut çalışan sürümü korunacak; hiçbir görev mevcut uygulamayı silme, sıfırlama veya yeniden kurma gerektirmeyecek.
@@ -262,3 +262,13 @@ Son güncelleme: 26 Aralık 2026 — PR #123 squash-merge edildi; Android kalıc
 - PR #123 ile Android outbox `UPSERT`/`DELETE` işlemlerini, geriye uyumlu V1/V2 serileştirmeyi, authenticated DELETE senkronizasyonunu, tombstone korumasını ve backup/restore uyumluluğunu kapsar.
 - D1 migration uygulanmadı; staging/production Worker dağıtımı, secret değişikliği veya telefondaki kurulu uygulamaya müdahale yapılmadı.
 - Sonraki teknik iş: kalıcı hafıza akışında staging öncesi bütünleşik doğrulama ve kalan güvenlik/yarış koşulu kontrollerini ele almak. Staging migration ve dağıtım ayrı onay kapısında kalır.
+
+## PR #125 ve PR #126 merge doğrulaması — 27 Aralık 2026
+
+- PR #125 (`docs: record Android delete outbox merge`) kullanıcı onayıyla `feature/d1-persistent-memory` dalına squash-merge edildi. Merge commit: `9b4af04337b06faffac139ddd81f130e81e05074`.
+- PR #126 (`test(memory): cover Android delete sync contract`) kullanıcı onayıyla aynı dala squash-merge edildi. Merge commit: `a12f1063584e4c6b9937b5c6a43910ea449a486e`.
+- PR #126, Android DELETE akışında doğru authenticated endpoint ve access token kullanımını, 401 sonrası session refresh/retry davranışını, başarısız DELETE durumunda tombstone'un outbox'ta korunmasını ve gecikmiş GET yanıtının silinmiş kaydı geri getirmemesini doğrulayan dört regresyon testi ekler.
+- PR #126 CI run #51992508959 ve tekrar run #51992530767 başarılı tamamlandı. Her iki çalıştırmada Worker testleri, D1 migration/deletion-ledger SQLite kontrolleri, Android unit testleri, debug APK build, APK signature verification ve artifact upload adımları başarılıdır.
+- Bu iki PR kapsamında canlı D1 migration'ı uygulanmadı; Cloudflare Worker deploy edilmedi; secret veya production ayarı değiştirilmedi; telefondaki kurulu uygulamaya müdahale edilmedi.
+- PR #126 kapsamı test-only'dir; Android üretim kodu değiştirilmemiştir. Gerçek cihazda DELETE senkronizasyon testi hâlâ ayrıca doğrulanmalıdır.
+- Sıradaki adım: staging öncesi bütünleşik doğrulama ve staging D1 migration/deployment hazırlığını ayrı onay kapılarıyla ele almak.
