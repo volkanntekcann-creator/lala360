@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -43,7 +42,7 @@ class LalaMotionVisualTest {
 
         val labels = listOf("Lala breathe", "Lala listen", "Lala think", "Lala remind", "Lala warn")
         labels.forEach { label ->
-            composeRule.onNodeWithContentDescription(label).assertExists()
+            composeRule.onNodeWithContentDescription(label).fetchSemanticsNode()
         }
 
         composeRule.waitForIdle()
