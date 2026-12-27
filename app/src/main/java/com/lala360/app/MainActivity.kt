@@ -53,6 +53,8 @@ private const val CHAT = "chat_messages"
 private const val MEMORY = "saved_memories"
 private const val MEMORY_OUTBOX = "pending_memory_outbox"
 private const val GATEWAY_URL = "gateway_url"
+private const val MEMORY_SYNC_CONSENT = "memory_sync_consent_enabled"
+private const val MEMORY_SYNC_BOUND_ACCOUNT = "memory_sync_bound_account_user_id"
 
 class MainActivity : ComponentActivity() {
     private var speechOutput: TextToSpeech? = null
@@ -105,8 +107,11 @@ class MainActivity : ComponentActivity() {
             var isSigningIn by remember { mutableStateOf(false) }
             var isSending by remember { mutableStateOf(false) }
             var isSyncingMemories by remember { mutableStateOf(false) }
+            var memorySyncConsentEnabled by remember { mutableStateOf(store.getBoolean(MEMORY_SYNC_CONSENT, false)) }
+            var boundMemoryAccountUserId by remember { mutableStateOf(store.getString(MEMORY_SYNC_BOUND_ACCOUNT, null)) }
             fun startMemorySync() {
                 val activeSession = session ?: return
+                if (evaluateMemorySyncDecision(activeSession.userId, boundMemoryAccountUserId, memorySyncConsentEnabled) != MemorySyncDecision.ALLOW) return
                 if (gatewayUrl.isBlank() || isSyncingMemories) return
                 val syncMemories = memories
                 val syncPending = pendingMemories
@@ -159,11 +164,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            LaunchedEffect(session?.accessToken, gatewayUrl) {
+            LaunchedEffect(session?.accessToken, gatewayUrl, memorySyncConsentEnabled, boundMemoryAccountUserId) {
                 if (session != null && gatewayUrl.isNotBlank()) startMemorySync()
             }
             LalaApp(
-                messages, memories, pendingMemories, gatewayUrl, clientToken, session?.userId, isSigningIn, isSending,
+                messages, memories, pendingMemories, gatewayUrl, clientToken, session?.userId,
+                memorySyncConsentEnabled, boundMemoryAccountUserId, isSigningIn, isSending,
                 onSend = { text, fromVoice ->
                     val withUserMessage = messages + ChatMessage(text, true)
                     messages = withUserMessage
@@ -207,6 +213,31 @@ class MainActivity : ComponentActivity() {
                                 Toast.makeText(this@MainActivity, "Google girişi tamamlanamadı: " + reason, Toast.LENGTH_LONG).show()
                             } finally {
                                 isSigningIn = false
+                            }
+                        }
+                    }
+                },
+                onMemorySyncConsentChanged = { enabled ->
+                    if (!enabled) {
+                        val saved = store.edit().putBoolean(MEMORY_SYNC_CONSENT, false).commit()
+                        if (saved) memorySyncConsentEnabled = false
+                        else Toast.makeText(this@MainActivity, "Senkronizasyon izni kapatılamadı; mevcut ayar korundu.", Toast.LENGTH_LONG).show()
+                    } else {
+                        val activeUserId = session?.userId?.trim().orEmpty()
+                        val boundUserId = boundMemoryAccountUserId?.trim().orEmpty()
+                        when {
+                            activeUserId.isBlank() -> Toast.makeText(this@MainActivity, "Önce Lala360 hesabına giriş yapmalısın.", Toast.LENGTH_LONG).show()
+                            boundUserId.isNotBlank() && boundUserId != activeUserId -> Toast.makeText(this@MainActivity, "Bu telefondaki hafıza başka bir hesaba bağlı. Hesaplar arasında otomatik aktarım engellendi.", Toast.LENGTH_LONG).show()
+                            else -> {
+                                val saved = store.edit()
+                                    .putBoolean(MEMORY_SYNC_CONSENT, true)
+                                    .putString(MEMORY_SYNC_BOUND_ACCOUNT, activeUserId)
+                                    .commit()
+                                if (saved) {
+                                    memorySyncConsentEnabled = true
+                                    boundMemoryAccountUserId = activeUserId
+                                    startMemorySync()
+                                } else Toast.makeText(this@MainActivity, "Senkronizasyon izni kaydedilemedi; aktarım kapalı kaldı.", Toast.LENGTH_LONG).show()
                             }
                         }
                     }
@@ -477,6 +508,8 @@ private fun LalaApp(
     gatewayUrl: String,
     clientToken: String,
     sessionUserId: String?,
+    memorySyncConsentEnabled: Boolean,
+    boundMemoryAccountUserId: String?,
     isSigningIn: Boolean,
     isSending: Boolean,
     onSend: (String, Boolean) -> Unit,
@@ -484,6 +517,7 @@ private fun LalaApp(
     onSaveSettings: (String, String) -> Boolean,
     onGoogleSignIn: () -> Unit,
     onSignOut: () -> Unit,
+    onMemorySyncConsentChanged: (Boolean) -> Unit,
     onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit,
     onClear: () -> Unit,
@@ -529,7 +563,10 @@ private fun LalaApp(
                         onExportBackup = { exportBackupLauncher.launch("lala360-memory-backup.json") },
                         onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }
                     )
-                    Tab.Settings -> GatewaySettingsScreen(gatewayUrl, clientToken, sessionUserId, isSigningIn, onSaveSettings, onGoogleSignIn, onSignOut)
+                    Tab.Settings -> GatewaySettingsScreen(
+                        gatewayUrl, clientToken, sessionUserId, memorySyncConsentEnabled, boundMemoryAccountUserId,
+                        isSigningIn, onSaveSettings, onGoogleSignIn, onSignOut, onMemorySyncConsentChanged
+                    )
                 }
             }
         }
@@ -754,10 +791,13 @@ private fun GatewaySettingsScreen(
     currentUrl: String,
     currentToken: String,
     sessionUserId: String?,
+    memorySyncConsentEnabled: Boolean,
+    boundMemoryAccountUserId: String?,
     isSigningIn: Boolean,
     onSave: (String, String) -> Boolean,
     onGoogleSignIn: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onMemorySyncConsentChanged: (Boolean) -> Unit
 ) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
@@ -789,6 +829,23 @@ private fun GatewaySettingsScreen(
             Text("Lala360 oturumu açık.", style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Lala360 oturumunu kapat") }
         }
-        Text("Not: Bu sürümde eski geliştirme bağlantısı korunuyor. Sohbet ve hafıza isteklerinin yeni kullanıcı oturumuna geçirilmesi PR-B2 kapsamındadır.", style = MaterialTheme.typography.labelSmall)
+        Divider()
+        Text("Hafıza senkronizasyon izni", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Hafızalarımı bu hesapla eşitle")
+                Text("Kapalıyken notlar yalnızca telefonda kalır. Açık izin, hafıza notlarının bu Lala360 hesabına aktarılmasına izin verir.", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(
+                checked = memorySyncConsentEnabled,
+                onCheckedChange = onMemorySyncConsentChanged,
+                enabled = memorySyncConsentEnabled || (!sessionUserId.isNullOrBlank() &&
+                    (boundMemoryAccountUserId.isNullOrBlank() || boundMemoryAccountUserId == sessionUserId))
+            )
+        }
+        if (!boundMemoryAccountUserId.isNullOrBlank() && boundMemoryAccountUserId != sessionUserId) {
+            Text("Bu cihazdaki hafıza başka bir Lala360 hesabına bağlı. Hesaplar arası veri karışmasını önlemek için eşitleme engellendi.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        Text("İzni kapatmak gelecekteki aktarımı durdurur; daha önce sunucuya gönderilmiş hafızaları silmez. Bu işlem mevcut hesap bağını korur.", style = MaterialTheme.typography.labelSmall)
     }
 }
