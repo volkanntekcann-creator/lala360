@@ -22,7 +22,7 @@ concurrency:
 jobs:
   diagnose:
     # Push trigger is limited to this diagnostic branch; manual runs inspect staging from main.
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/diagnostics/staging-worker-settings-readonly') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm_read_only == true)
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/diagnostics/staging-worker-settings-readonly') || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/diagnostics/staging-worker-settings-readonly') && inputs.confirm_read_only == true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
