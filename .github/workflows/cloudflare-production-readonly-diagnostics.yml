@@ -258,3 +258,7 @@ jobs:
             echo "- Vectorize info is queried only when exactly one non-staging Lala360 index is identified."
             echo "- Secret values, database records, vector contents, and user data are never requested or printed."
           } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "::group::Production resource inventory summary (redacted metadata only)"
+          cat "$GITHUB_STEP_SUMMARY"
+          echo "::endgroup::"
