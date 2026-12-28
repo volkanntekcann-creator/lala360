@@ -299,3 +299,14 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Güvenli yapılandırma alanları ve son build durumları artık aynı zamanda job loglarına aktarılacak; script tag/build UUID gibi dahili kimlikler log çıktısından çıkarıldı. Secret, token değeri, ortam değişkeni ve build logları yazdırılmaz.
 - Worker/Build API çağrıları GET-only kalır. Worker, D1, secret, route, staging ve production üzerinde değişiklik yoktur.
 - Düzeltme dalı: `fix/cloudflare-diagnostics-visible-output`. PR açılmadan önce workflow statik kontrolü ve mevcut CI/APK kontrolleri doğrulanacaktır.
+
+
+## 2026-12-28 — Living Universe ORB v1.0 son CI doğrulaması
+
+- Reduced Motion kapalıyken ORB nefes animasyonu `rememberInfiniteTransition` ile yürütülür; Reduced Motion açıkken animasyon transition'ı oluşturulmadan sabit çizim yapılır.
+- Son kod commit'i: `6256ac64f156c3260d0f3d2eb11819abad0e0c17`.
+- GitHub Actions CI run #965 (ID `52296662098`) başarılı: Cloudflare Worker testleri, SQLite uyumluluk motorunda D1 migration testleri, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yükleme adımları geçti.
+- Son APK artifact'i: `lala360-debug-apk`, artifact ID `18049434832`, SHA-256 `8b097bf3f9b1b2f5b27dfb1a3fda4d8da816c35262825f8f54b47abcc88078b1`; 28 Mart 2027'ye kadar saklanacak.
+- Testler enum durum/etiket davranışını doğrular; Canvas'ın görsel kalitesini, animasyon zamanlamasını veya fiziksel cihaz performansını kanıtlamaz. Gerçek cihaz testi yapılmadı.
+- Mevcut `MainActivity.kt` ve çalışan ORB değiştirilmedi; prototip uygulamaya bağlanmadı. Worker/D1/şema, secret, staging, production ve kurulu cihazdaki uygulama/veriler değiştirilmedi.
+- PR #144 açık taslak ve merge edilmedi. Birleştirme/yayın için ayrıca kullanıcı onayı gerekir.
