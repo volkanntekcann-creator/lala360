@@ -37,7 +37,7 @@ internal enum class LivingUniverseOrbState(val accessibilityLabel: String) {
  * It does not start microphone, reminder, warning, or network operations.
  */
 @Composable
-fun LivingUniverseOrb(
+internal fun LivingUniverseOrb(
     state: LivingUniverseOrbState = LivingUniverseOrbState.IDLE,
     modifier: Modifier = Modifier,
     diameter: Dp = 112.dp,
