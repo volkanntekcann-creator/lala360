@@ -7,7 +7,8 @@
 - Yeni birim testleri: `LivingUniverseOrbStateTest.kt`; beş durumun etiketlerini ve kapsamını kontrol eder.
 - Mevcut `MainActivity.kt` içindeki ORB henüz değiştirilmedi; prototip uygulamaya bağlanmadı. Mikrofon, hatırlatma veya uyarı tetikleyicisi eklenmedi.
 - Worker, D1, hafıza/veritabanı şeması, secret, staging, production ve kurulu cihazdaki uygulama/veriler değiştirilmedi.
-- PR öncesi CI/APK doğrulaması bekleniyor; gerçek cihaz görsel testi yapılmadı.
+- GitHub Actions Android CI başarılı (run #958, commit `043b5c21f19e1ab497b1da1ec0c3566d3b6408ac`). Worker testleri, SQLite uyumluluk motorunda D1 migration testleri, Android unit testleri, Debug APK derlemesi ve APK imza doğrulaması geçti; APK artifact olarak yüklendi.
+- Gerçek cihaz görsel/performance testi yapılmadı; PR birleştirilmedi ve yayın yapılmadı.
 
 
 ## 2026-12-26 — Android Keystore PR #115 birleştirme
