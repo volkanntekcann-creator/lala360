@@ -1,9 +1,19 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-27T08:49:19.933Z",
-  "pending_count": 3,
-  "resolved_count": 1,
+  "updated_at": "2026-12-28T09:48:09.820Z",
+  "pending_count": 4,
+  "resolved_count": 2,
   "items": [
+    {
+      "id": "expand-weakest-category",
+      "priority": "high",
+      "reason": "indirect kategorisi en düşük MRR değerine sahip (0.6, n=2).",
+      "requires": "Yeni, bağımsız etiketlenmiş sentetik sorgular; mevcut testleri kopyalamadan.",
+      "status": "pending",
+      "created_at": "2026-12-28T09:48:09.820Z",
+      "updated_at": "2026-12-28T09:48:09.820Z",
+      "resolved_at": null
+    },
     {
       "id": "run-mutation-benchmark",
       "priority": "high",
@@ -11,7 +21,7 @@
       "requires": "Mutation senaryolarının gerçek evaluator çıktısı.",
       "status": "pending",
       "created_at": "2026-12-21T08:52:34.792Z",
-      "updated_at": "2026-12-27T08:49:19.933Z",
+      "updated_at": "2026-12-28T09:48:09.820Z",
       "resolved_at": null
     },
     {
@@ -19,10 +29,10 @@
       "priority": "high",
       "reason": "Bu döngüye retrieval sonuç dosyası verilmedi; model sıralama kalitesi güncellenemedi.",
       "requires": "Ücretsiz/izinli bir çalıştırma ortamında sabit revizyonlu embedding benchmark çıktısı.",
-      "status": "pending",
+      "status": "resolved",
       "created_at": "2026-12-21T08:52:34.792Z",
-      "updated_at": "2026-12-27T08:49:19.933Z",
-      "resolved_at": null
+      "updated_at": "2026-12-28T09:48:09.820Z",
+      "resolved_at": "2026-12-28T09:48:09.820Z"
     },
     {
       "id": "validate-retrieval-dataset-v3",
@@ -41,7 +51,17 @@
       "requires": "Etiket sızıntısını önleyen, en az 100 sorguluk genişletilmiş sentetik küme.",
       "status": "pending",
       "created_at": "2026-12-21T08:52:34.792Z",
-      "updated_at": "2026-12-27T08:49:19.933Z",
+      "updated_at": "2026-12-28T09:48:09.820Z",
+      "resolved_at": null
+    },
+    {
+      "id": "run-robustness-and-latency",
+      "priority": "medium",
+      "reason": "Retrieval kalitesi tek başına üretim kararı için yeterli değil.",
+      "requires": "Aynı donanım ve sabit model revizyonlarıyla tekrarlı gecikme ve bellek ölçümü.",
+      "status": "pending",
+      "created_at": "2026-12-28T09:48:09.820Z",
+      "updated_at": "2026-12-28T09:48:09.820Z",
       "resolved_at": null
     }
   ]

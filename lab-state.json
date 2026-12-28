@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "cycle_id": "2026-12-27T08:49:19.933Z",
+  "cycle_id": "2026-12-28T09:48:09.820Z",
   "mode": "manual-or-scheduled-local-cycle",
   "dataset_version": 2,
   "dataset_counts": {
@@ -13,16 +13,31 @@
       "id": "dataset-validation",
       "exit_code": 0,
       "error": null
+    },
+    {
+      "id": "retrieval-evaluation",
+      "exit_code": 0,
+      "error": null
     }
   ],
-  "retrieval_summary": null,
+  "retrieval_summary": {
+    "recall_at_k": 1,
+    "mrr": 0.9694,
+    "ndcg_at_k": 0.9768
+  },
   "mutation_summary": null,
   "next_actions": [
     {
-      "id": "run-retrieval-benchmark",
+      "id": "expand-weakest-category",
       "priority": "high",
-      "reason": "Bu döngüye retrieval sonuç dosyası verilmedi; model sıralama kalitesi güncellenemedi.",
-      "requires": "Ücretsiz/izinli bir çalıştırma ortamında sabit revizyonlu embedding benchmark çıktısı."
+      "reason": "indirect kategorisi en düşük MRR değerine sahip (0.6, n=2).",
+      "requires": "Yeni, bağımsız etiketlenmiş sentetik sorgular; mevcut testleri kopyalamadan."
+    },
+    {
+      "id": "run-robustness-and-latency",
+      "priority": "medium",
+      "reason": "Retrieval kalitesi tek başına üretim kararı için yeterli değil.",
+      "requires": "Aynı donanım ve sabit model revizyonlarıyla tekrarlı gecikme ve bellek ölçümü."
     },
     {
       "id": "run-mutation-benchmark",
@@ -38,7 +53,7 @@
     }
   ],
   "queue_summary": {
-    "pending": 3,
-    "resolved": 1
+    "pending": 4,
+    "resolved": 2
   }
 }
