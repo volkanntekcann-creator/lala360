@@ -52,7 +52,6 @@ jobs:
           fi
           keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA256:"
 
-
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -76,15 +75,38 @@ jobs:
           arch: x86_64
           target: google_apis
           emulator-boot-timeout: 900
-          disable-animations: false
+          disable-animations: true
           script: |
-            adb devices -l
+            set -euo pipefail
+
+            # Recover the host ADB server if the runner's initial connection is stale.
+            adb start-server
+            for attempt in $(seq 1 12); do
+              if adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device$'; then
+                break
+              fi
+              adb start-server || true
+              sleep 5
+            done
+
             adb wait-for-device
-            adb shell getprop ro.build.version.sdk
+            for attempt in $(seq 1 30); do
+              boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$boot_completed" = "1" ]; then
+                break
+              fi
+              sleep 5
+            done
+
+            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "33"
+
             gradle --no-daemon connectedDebugAndroidTest
+
+            screenshot_dir="/sdcard/Android/data/com.lala360.app.test/files/lala-visual-tests"
             mkdir -p app/build/visual-test-screenshots
-            adb pull /sdcard/Android/data/com.lala360.app.test/files/lala-visual-tests app/build/visual-test-screenshots
+            adb pull "$screenshot_dir" app/build/visual-test-screenshots
+            test -s app/build/visual-test-screenshots/lala-motion-gallery.png
 
       - name: Upload Lala motion screenshots
         if: always()
