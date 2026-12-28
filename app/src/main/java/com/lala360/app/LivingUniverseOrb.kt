@@ -47,10 +47,14 @@ internal fun LivingUniverseOrb(
     val phase by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600),
-            repeatMode = RepeatMode.Reverse
-        ),
+        animationSpec = if (reduceMotion) {
+            tween(durationMillis = 0)
+        } else {
+            infiniteRepeatable(
+                animation = tween(durationMillis = 3600),
+                repeatMode = RepeatMode.Reverse
+            )
+        },
         label = "orb-breath"
     )
     val motion = if (reduceMotion) 0f else phase
