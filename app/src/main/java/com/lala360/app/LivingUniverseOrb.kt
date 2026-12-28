@@ -1,9 +1,7 @@
-package com.lala360.app
-
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
@@ -43,19 +41,43 @@ internal fun LivingUniverseOrb(
     diameter: Dp = 112.dp,
     reduceMotion: Boolean = false
 ) {
-    val phase by animateFloatAsState(
-        targetValue = if (reduceMotion) 0f else 1f,
-        animationSpec = if (reduceMotion) {
-            snap()
-        } else {
-            infiniteRepeatable(
+    if (reduceMotion) {
+        LivingUniverseOrbCanvas(
+            state = state,
+            modifier = modifier,
+            diameter = diameter,
+            motion = 0f,
+            reduceMotion = true
+        )
+    } else {
+        val transition = rememberInfiniteTransition(label = "living-universe-orb")
+        val phase by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 3600),
                 repeatMode = RepeatMode.Reverse
-            )
-        },
-        label = "orb-breath"
-    )
-    val motion = if (reduceMotion) 0f else phase
+            ),
+            label = "orb-breath"
+        )
+        LivingUniverseOrbCanvas(
+            state = state,
+            modifier = modifier,
+            diameter = diameter,
+            motion = phase,
+            reduceMotion = false
+        )
+    }
+}
+
+@Composable
+private fun LivingUniverseOrbCanvas(
+    state: LivingUniverseOrbState,
+    modifier: Modifier,
+    diameter: Dp,
+    motion: Float,
+    reduceMotion: Boolean
+) {
     val accent = state.accentColor()
 
     Canvas(
