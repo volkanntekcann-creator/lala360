@@ -1,0 +1,1 @@
+Run the staging-only HTTP GET diagnostics workflow. No deployment or writes.
