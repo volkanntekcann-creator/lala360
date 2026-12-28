@@ -127,6 +127,40 @@ jobs:
             fi
 
             found_any=true
+
+            # Read actual Worker bindings/settings. Print names and types only; never print values.
+            settings_file="$tmp/settings-$candidate.json"
+            settings_status="$(cf_get "/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${candidate}/settings" "$settings_file")"
+            if [[ "$settings_status" == "200" ]] && [[ "$(jq -r '.success // false' "$settings_file")" == "true" ]]; then
+              echo "  - Runtime binding inventory (names/types only):" | tee -a "$GITHUB_STEP_SUMMARY"
+              jq -r '.result.bindings[]? | "    - " + (.name // "unnamed") + " | " + (.type // "unknown")' "$settings_file" | tee -a "$GITHUB_STEP_SUMMARY"
+
+              for expected in "AI:ai" "DB:d1" "MEMORY_INDEX:vectorize"; do
+                binding_name="${expected%%:*}"
+                binding_type="${expected#*:}"
+                actual_type="$(jq -r --arg name "$binding_name" '.result.bindings[]? | select(.name == $name) | .type' "$settings_file" | head -n1)"
+                if [[ "$actual_type" == "$binding_type" ]]; then
+                  echo "  - Required binding $binding_name: PRESENT ($binding_type)." | tee -a "$GITHUB_STEP_SUMMARY"
+                elif [[ -n "$actual_type" ]]; then
+                  echo "  - Required binding $binding_name: TYPE MISMATCH (found $actual_type; expected $binding_type)." | tee -a "$GITHUB_STEP_SUMMARY"
+                else
+                  echo "  - Required binding $binding_name: NOT FOUND." | tee -a "$GITHUB_STEP_SUMMARY"
+                fi
+              done
+
+              for expected_var in "LALA_SESSION_SECRET" "LALA_SESSION_ISSUER" "LALA_SESSION_AUDIENCE" "GOOGLE_WEB_CLIENT_ID"; do
+                var_type="$(jq -r --arg name "$expected_var" '.result.bindings[]? | select(.name == $name) | .type' "$settings_file" | head -n1)"
+                if [[ -n "$var_type" ]]; then
+                  echo "  - Required setting $expected_var: PRESENT (type $var_type; value redacted)." | tee -a "$GITHUB_STEP_SUMMARY"
+                else
+                  echo "  - Required setting $expected_var: NOT FOUND." | tee -a "$GITHUB_STEP_SUMMARY"
+                fi
+              done
+            else
+              echo "  - Runtime binding inventory: unavailable (HTTP $settings_status)." | tee -a "$GITHUB_STEP_SUMMARY"
+              jq -r '.errors[]?.message // empty' "$settings_file" | sed 's/^/    - Cloudflare: /' | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+
             script_tag="$(jq -r '.tag // empty' <<< "$worker_json")"
             printf -- '- Worker %s exists.\n' "$candidate" | tee -a "$GITHUB_STEP_SUMMARY"
 
