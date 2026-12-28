@@ -1,9 +1,9 @@
 package com.lala360.app
 
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
@@ -43,12 +43,10 @@ internal fun LivingUniverseOrb(
     diameter: Dp = 112.dp,
     reduceMotion: Boolean = false
 ) {
-    val transition = rememberInfiniteTransition(label = "living-universe-orb")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
+    val phase by animateFloatAsState(
+        targetValue = if (reduceMotion) 0f else 1f,
         animationSpec = if (reduceMotion) {
-            tween(durationMillis = 0)
+            snap()
         } else {
             infiniteRepeatable(
                 animation = tween(durationMillis = 3600),
