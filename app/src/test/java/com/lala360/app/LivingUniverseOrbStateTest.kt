@@ -19,6 +19,12 @@ class LivingUniverseOrbStateTest {
     }
 
     @Test
+    fun systemAnimatorSettingControlsReducedMotion() {
+        assertEquals(true, resolveSystemReduceMotion(areAnimatorsEnabled = false))
+        assertEquals(false, resolveSystemReduceMotion(areAnimatorsEnabled = true))
+    }
+
+    @Test
     fun chatActivityMapsOnlyObservableStates() {
         assertEquals(LivingUniverseOrbState.IDLE, resolveLivingUniverseOrbState(false, false))
         assertEquals(LivingUniverseOrbState.LISTENING, resolveLivingUniverseOrbState(true, false))
