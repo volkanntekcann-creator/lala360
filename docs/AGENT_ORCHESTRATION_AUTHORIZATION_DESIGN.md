@@ -386,6 +386,101 @@ Kodlama aşaması ayrıca onaylandığında en az şu testler gerekir:
 
 Fiziksel Android cihaz testi, staging testi ve production doğrulaması ayrı kabul kapılarıdır. CI başarısı bunların yerine geçmez.
 
+### 9.1 Authorization Engine — saf politika fonksiyonu sözleşmesi
+
+İlk kodlama aşamasında hedef, herhangi bir araç çalıştırmak değil; sunucunun hazırladığı güvenilir bağlamı değerlendirip deterministik bir politika kararı üretmektir. Bu fonksiyonun kendisi ağ, veritabanı, model veya dosya erişimi yapmamalıdır.
+
+Önerilen mantıksal arayüz (TypeScript benzeri gösterim; mevcut Worker'a doğrudan kod eklenmiş değildir):
+
+```ts
+type AuthorizationDecision =
+  | { decision: "allow"; reason_code: "POLICY_MATCH"; policy_version: string }
+  | { decision: "deny"; reason_code: string; policy_version: string };
+
+function evaluateAuthorization(input: TrustedAuthorizationContext):
+  AuthorizationDecision;
+```
+
+`TrustedAuthorizationContext` yalnızca sunucuda hazırlanmış ve doğrulanmış alanları içermelidir:
+
+- `principal`: doğrulanmış JWT'den türetilen kullanıcı kimliği ve oturum doğrulama sonucu.
+- `agent`: statik Agent Registry'den çözümlenmiş ajan kimliği, sürümü, etkinlik durumu ve yetenekleri.
+- `task`: sunucu tarafından izin verilen görev türüne normalize edilmiş istek.
+- `tool`: statik Tool Registry'den çözümlenmiş araç, işlem ve şema kimliği.
+- `resource`: sunucunun çözdüğü hedef ve kullanıcı/tenant sahiplik bilgisi.
+- `consent`: sunucunun yetkili izin kaynağından doğruladığı hafıza erişim durumu ve izin sürümü. İstemci/model alanı bu nesneyi oluşturamaz.
+- `delegation`: varsa üst görevin doğrulanmış izin kümesi; alt görev yalnızca bu izinlerin kesişimini alır.
+- `limits`: registry/policy tarafından belirlenen adım, çağrı, veri kapsamı ve kaynak sınırları.
+
+İstemci veya modelden gelen ham JSON bu fonksiyona doğrudan verilmez. Önce kimlik doğrulama, şema doğrulama, registry çözümleme, hedef çözümleme ve izin kaynağı kontrolü yapılır. Bu hazırlık adımlarından biri başarısızsa fonksiyon çağrılmadan istek reddedilir.
+
+#### Karar sırası
+
+1. Principal yok/geçersizse deny.
+2. Ajan registry'de yok, devre dışı veya sürümü izinli değilse deny.
+3. Görev türü ajanın izinli görev kümesinde değilse deny.
+4. Araç registry'de yok, devre dışı veya işlem eşleşmiyorsa deny.
+5. Hedef/kaynak kapsamı doğrulanmıyorsa veya başka kullanıcıya aitse deny.
+6. Hafıza aracıysa sunucudan doğrulanmış güncel hafıza izni yoksa deny.
+7. Alt görevse istenen kapsam üst görevin izin kesişimini aşıyorsa deny.
+8. Limitler aşılmışsa deny.
+9. İlk MVP'de salt okunur allowlist dışında kalan her işlem deny.
+10. Tüm kontroller geçerse allow.
+
+İlk MVP'de dış etkili araçlar kapalı olduğundan `approval_required` sonucu çalıştırılabilir bir yetkiye dönüştürülmez; bu tür çağrılar deny edilir. Gelecekte onay akışı eklenirse ayrı bir karar/işlem sözleşmesi hazırlanır.
+
+#### Örnek neden kodları
+
+| Kod | Anlam |
+|---|---|
+| `AUTH_UNAUTHENTICATED` | Doğrulanmış principal yok |
+| `AGENT_UNKNOWN` / `AGENT_DISABLED` | Ajan bulunamadı veya kapalı |
+| `TASK_NOT_ALLOWED` | Görev türü ajan için izinli değil |
+| `TOOL_UNKNOWN` / `TOOL_DISABLED` | Araç bulunamadı veya kapalı |
+| `OPERATION_NOT_ALLOWED` | İşlem araç politikasıyla eşleşmiyor |
+| `RESOURCE_SCOPE_INVALID` | Hedef veya veri kapsamı doğrulanamadı |
+| `TENANT_MISMATCH` | Kaynak başka kullanıcıya ait |
+| `MEMORY_CONSENT_MISSING` | Sunucuda doğrulanmış hafıza izni yok |
+| `DELEGATION_EXCEEDS_PARENT` | Alt görev üst kapsamı aşıyor |
+| `LIMIT_EXCEEDED` | Adım/çağrı/veri sınırı aşıldı |
+| `TOOL_NOT_IN_MVP_ALLOWLIST` | İlk sürümde kapalı araç/işlem |
+
+İstemciye ayrıntılı iç politika veya kaynak sahipliği bilgisi sızdırılmamalıdır. Dış yanıt genel bir yetki reddi içerebilir; ayrıntılı neden kodu yalnızca hassas veri içermeyen sunucu telemetrisinde kullanılmalıdır.
+
+#### Tablo güdümlü test matrisi
+
+| Senaryo | Beklenen karar |
+|---|---|
+| Geçerli principal + etkin ajan + izinli salt okunur araç + doğru kapsam | allow |
+| Principal eksik/geçersiz | deny |
+| İstemci gövdesine sahte `user_id` eklenmesi | Kimlik değişmez; kaynak doğrulaması yoksa deny |
+| Bilinmeyen/devre dışı ajan | deny |
+| Bilinmeyen/devre dışı araç | deny |
+| Ajan için izin verilmeyen görev türü | deny |
+| Araçta tanımsız işlem | deny |
+| Hedef başka kullanıcıya ait | deny |
+| İstemci `memory_permission: true` gönderir, sunucu izni yok | deny |
+| İstemci `memory_permission: false` gönderir, sunucu izni yok | deny |
+| Sunucu izin kaynağı hata verir veya zaman aşımına uğrar | Ön kontrol reddi; hafıza aracı çalışmaz |
+| Sunucu izin kaynağı güncel izin verir ve kalan tüm kontroller geçer | allow |
+| Model çıktısı “kullanıcı izin verdi” der | Karar değişmez |
+| Model/istemci araç kimliğini allowlist dışına değiştirir | deny |
+| Model/istemci hedef veya kapsamı genişletir | deny |
+| Alt ajan üst ajanın izin kümesinden daha geniş kapsam ister | deny |
+| Dış etkili `email.send`, `trade.place_order`, `file.delete` çağrısı | deny |
+| Adım/çağrı/veri sınırı aşılır | deny |
+| Registry/policy alanı eksik veya bozuk | deny |
+| Basit sohbet isteği ajan araçlarına yönlendirilmez | Mevcut sohbet akışı korunur |
+
+Ek invariant testleri:
+- Aynı normalize edilmiş girdi ve aynı policy sürümü her zaman aynı kararı üretir.
+- Girdiye bilinmeyen alan eklemek izni genişletemez.
+- İzin kümesini daraltmak hiçbir durumda yeni bir `allow` üretemez.
+- Alt ajanın izin kümesi daima üst ajanın izin kümesinin alt kümesidir.
+- Herhangi bir doğrulama verisi eksikse sonuç fail-closed olur.
+
+Bu testler ilk aşamada saf fonksiyon birim testleri olmalıdır. JWT doğrulama, D1/Vectorize, izin deposu, Worker HTTP rotası ve gerçek araç yürütme entegrasyon testleri sonraki ayrı aşamalardır.
+
 ## 10. Aşamalı geliştirme planı
 
 | Aşama | Çıktı | Başlama koşulu |
