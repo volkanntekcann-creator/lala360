@@ -323,3 +323,14 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - PR #144 güncel durumda açık ve draft; GitHub `mergeable=false` döndürüyor, neden bu incelemede belirlenemedi. Cloudflare botu `volkan-os` Worker build'ini başarısız ve dağıtılmamış olarak raporladı; bu Android ORB değişikliğinden ayrı bir kontrol olup üretim dağıtımı yapılmadı.
 - PR birleştirilmedi; MainActivity, Worker, D1, şema, secret, staging, production ve kurulu cihazdaki uygulama/veriler değiştirilmedi.
 - Entegrasyon planı: (1) PR #144 mergeability ve Cloudflare Worker kontrolünün nedenini ayrı ayrı netleştir; (2) ORB'yi MainActivity'ye bağlayan ayrı küçük PR aç; (3) IDLE/LISTENING görsel ayrımını ve gerçek state mapping'ini ekle; (4) Reduced Motion sistem tercihiyle bağla; (5) Compose UI/semantics testleri ve CI/APK doğrulaması yap; (6) fiziksel cihaz doğrulamasından sonra entegrasyon için ayrıca merge onayı al.
+
+
+## 2026-12-29 — Living Universe ORB sohbet entegrasyonu (PR adayı)
+
+- PR #144 squash merge ile main dalına alındı; merge commit: `2ef56ac2879dc45cd13ebf0947861f65e0bbc2dc`.
+- Ayrı dal: `feat/living-universe-orb-chat-integration`. ORB, sohbet başlığındaki mevcut 58dp Lala simgesinin yerine bağlandı; sohbet ekranının geri kalanı ve mesaj/hafıza akışları korunuyor.
+- ORB durumu yalnızca gözlemlenebilir olaylardan türetiliyor: normalde IDLE, Android konuşma tanıma etkinliği açıkken LISTENING, yanıt hazırlanırken THINKING. Tanıma sonucu veya iptali geldiğinde LISTENING kapanıyor; başlatma hatasında da durum temizleniyor.
+- REMINDING ve WARNING durumları henüz gerçek hatırlatma/uyarı olayı bulunmadığı için tetiklenmiyor. Sahte durum gösterimi eklenmedi.
+- IDLE rengi nötr gümüş, LISTENING cyan olacak şekilde ayrıldı. ORB kaynağına açık package bildirimi eklendi.
+- Durum eşleme birim testleri eklendi. Henüz PR açılmadı; CI/APK doğrulaması bekleniyor. Fiziksel cihaz görsel testi yapılmadı.
+- Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi; uygulama yayınlanmadı.
