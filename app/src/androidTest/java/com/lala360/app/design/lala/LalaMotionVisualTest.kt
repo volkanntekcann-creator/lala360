@@ -56,7 +56,7 @@ class LalaMotionVisualTest {
         val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
 
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val outputDir = requireNotNull(context.getExternalFilesDir("lala-visual-tests"))
+        val outputDir = File(context.filesDir, "lala-visual-tests")
         assertTrue("Screenshot directory could not be created", outputDir.exists() || outputDir.mkdirs())
 
         val screenshot = File(outputDir, "lala-motion-gallery.png")
