@@ -111,7 +111,7 @@ jobs:
               console.log("LALA_CLIENT_TOKEN secret name is present on lala360-staging; its value was never requested or printed.");
             }
             function coreOutput(value) {
-              fs.appendFileSync(process.env.GITHUB_OUTPUT, value + "\\n");
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, value + "\n");
             }
           '
 
