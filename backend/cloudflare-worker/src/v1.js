@@ -208,6 +208,24 @@ async function handleMemories(request, env, url, userId, requestId) {
   }
 
   if (id && request.method === "DELETE") {
+    // Do not create tombstones or cleanup jobs for arbitrary/nonexistent IDs.
+    // A prior cleanup row makes repeated DELETE requests idempotent.
+    const state = await env.DB.prepare(
+      "SELECT " +
+      "EXISTS (SELECT 1 FROM memories WHERE id = ? AND user_id = ?) AS memory_exists, " +
+      "EXISTS (SELECT 1 FROM memory_vector_sync WHERE memory_id = ? AND user_id = ?) AS sync_exists, " +
+      "(SELECT status FROM memory_vector_cleanup WHERE memory_id = ? AND user_id = ? LIMIT 1) AS cleanup_status, " +
+      "EXISTS (SELECT 1 FROM memory_deletions WHERE memory_id = ? AND user_id = ?) AS tombstone_exists"
+    ).bind(id, userId, id, userId, id, userId, id, userId).first();
+
+    if (!state?.memory_exists && !state?.sync_exists && !state?.cleanup_status) {
+      if (state?.tombstone_exists) return json({ deleted: true }, 200, requestId);
+      return fail("MEMORY_NOT_FOUND", "Hafıza kaydı bulunamadı.", 404, requestId);
+    }
+    if (state.cleanup_status) {
+      return json({ deleted: true }, 200, requestId);
+    }
+
     const deletedAt = new Date().toISOString();
     const vectorId = await vectorIdForUserMemory(id, userId, env.LALA_SESSION_SECRET);
     await env.DB.batch([
