@@ -1,11 +1,14 @@
 package com.lala360.app
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.widget.Toast
-import android.content.ActivityNotFoundException
 import android.os.Bundle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -486,14 +489,90 @@ private fun ChatScreen(
     var voiceReplies by remember { mutableStateOf(true) }
     var pendingVoiceReply by remember { mutableStateOf(false) }
     var isListening by remember { mutableStateOf(false) }
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        isListening = false
-        val recognized = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
-        if (result.resultCode == android.app.Activity.RESULT_OK && !recognized.isNullOrBlank()) {
-            pendingVoiceReply = true
-            onSend(recognized, true)
+    val currentOnSend by rememberUpdatedState(onSend)
+    val speechRecognizer = remember(context) {
+        if (SpeechRecognizer.isRecognitionAvailable(context)) {
+            SpeechRecognizer.createSpeechRecognizer(context)
         } else {
-            Toast.makeText(context, "Konuşma algılanamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
+            null
+        }
+    }
+    val speechIntent = remember {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        }
+    }
+    DisposableEffect(speechRecognizer) {
+        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                isListening = true
+            }
+
+            override fun onBeginningOfSpeech() {
+                isListening = true
+            }
+
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+
+            override fun onEndOfSpeech() {
+                isListening = false
+            }
+
+            override fun onError(error: Int) {
+                isListening = false
+                pendingVoiceReply = false
+                Toast.makeText(context, "Dinleme tamamlanamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
+            }
+
+            override fun onResults(results: Bundle?) {
+                isListening = false
+                val recognized = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.trim()
+                if (!recognized.isNullOrBlank()) {
+                    pendingVoiceReply = true
+                    currentOnSend(recognized, true)
+                } else {
+                    pendingVoiceReply = false
+                    Toast.makeText(context, "Konuşma algılanamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            override fun onPartialResults(partialResults: Bundle?) = Unit
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+        onDispose {
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
+        }
+    }
+    val startListening = {
+        if (speechRecognizer == null) {
+            Toast.makeText(context, "Bu telefonda konuşma tanıma hizmeti bulunamadı.", Toast.LENGTH_LONG).show()
+        } else {
+            isListening = false
+            try {
+                speechRecognizer.startListening(speechIntent)
+            } catch (_: Exception) {
+                isListening = false
+                Toast.makeText(context, "Dinleme başlatılamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startListening()
+        } else {
+            isListening = false
+            Toast.makeText(context, "Sesli mesaj için mikrofon izni gerekiyor.", Toast.LENGTH_LONG).show()
         }
     }
     val listState = rememberLazyListState()
@@ -600,23 +679,15 @@ private fun ChatScreen(
             )
             IconButton(
                 onClick = {
-                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
-                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Lala’ya söyle...")
-                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                    }
-                    isListening = true
-                    try { speechLauncher.launch(intent) }
-                    catch (_: ActivityNotFoundException) {
-                        isListening = false
-                        Toast.makeText(context, "Bu telefonda konuşma tanıma hizmeti bulunamadı.", Toast.LENGTH_LONG).show()
+                    if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        startListening()
+                    } else {
+                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 },
-                enabled = !isSending,
+                enabled = !isSending && !isListening,
                 modifier = Modifier.size(48.dp)
-            ) { Icon(Icons.Default.Mic, contentDescription = "Konuşarak mesaj gönder") }
+            ) { Icon(Icons.Default.Mic, contentDescription = "Lala içinde konuşarak mesaj gönder") }
             Button(
                 onClick = {
                     val value = draft.trim()
