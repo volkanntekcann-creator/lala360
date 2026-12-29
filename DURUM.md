@@ -377,3 +377,15 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Merge sonrası main CI başarılı; fiziksel cihaz testi henüz yapılmadı.
 - Uygulama cihazına yükleme, mağaza/yayın veya production deploy yapılmadı. Mevcut kurulum korunuyor.
 - Sıradaki görev: aynı uygulama paket kimliği ve sürüm yükseltme koşullarını doğrulayıp mevcut kurulum üzerine güncelleme yapılabilecek test APK'sını hazırlamak; fiziksel cihaz davranışını kullanıcı cihazında gözlemlemek.
+
+
+## 2026-12-29 — ORB cihaz testi için APK hazırlandı
+
+- Main CI #52512621825 başarıyla tamamlandı; Worker testleri, D1 migration uyumluluğu, Android unit testleri, Debug APK build ve APK signature verification başarılı.
+- APK: `com.lala360.app`, versionName `0.3.2`, versionCode `5`, minSdk 26 (Android 8.0+).
+- CI imza anahtarı cache üzerinden geri yüklendi (`lala360-debug-keystore-v2`); sertifika SHA-256 parmak izi önceki PR doğrulamasındakiyle aynı: `0D:2C:5E:FF:0A:4E:95:AD:D6:11:65:0B:8A:10:0A:2E:45:8A:4E:D1:58:ED:71:51:3F:36:7C:48:EA:EF:D3:ED`.
+- APK artifact ID `18141161397`; GitHub artifact SHA-256 `e70a4d671a3e9f2249d27880cbf787ea2de32c400dd392f3322f76a7d6c72a13`.
+- ZIP içinden çıkarılan APK dosyası SHA-256 `c3b3762951f8d4329f54daf95034c80acac9d7375d27729516f486467fd735ff`.
+- APK, cihazda mevcut kurulumu kaldırmadan güncelleme testi için hazırlandı. Ancak mevcut telefondaki kurulu APK'nın imza parmak izi bağımsız okunamadığından cihaz üstünde yükseltme uyumluluğu henüz kesin doğrulanmadı.
+- Hiçbir cihaz kurulumu, kullanıcı verisi, Worker, D1, production veya yayın değişikliği yapılmadı.
+- Sıradaki görev: kullanıcının mevcut Lala360 kurulumunu kaldırmadan 0.3.2 APK üzerine güncelleme testi; ardından ORB'nin gerçek cihaz davranışını doğrulamak.
