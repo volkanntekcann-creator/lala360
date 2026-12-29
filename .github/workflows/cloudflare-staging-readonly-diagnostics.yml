@@ -8,6 +8,9 @@ on:
         required: true
         type: boolean
         default: false
+  push:
+    branches:
+      - fix/staging-legacy-chat-secret-preflight
 
 permissions:
   contents: read
@@ -18,8 +21,8 @@ concurrency:
 
 jobs:
   diagnose:
-    # Dispatch the workflow from the default branch (main), but inspect only staging resources.
-    if: github.ref == 'refs/heads/main' && inputs.confirm_read_only == true
+    # Manual runs are restricted to main; the dedicated fix branch runs the same read-only checks automatically.
+    if: (github.ref == 'refs/heads/main' && inputs.confirm_read_only == true) || github.ref == 'refs/heads/fix/staging-legacy-chat-secret-preflight'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -87,6 +90,26 @@ jobs:
         working-directory: backend/cloudflare-worker
         run: npx --yes wrangler@4 secret list --name lala360-staging --config wrangler.staging.toml --format json
 
+      - name: Verify legacy /chat token secret name only
+        id: legacy_chat_secret
+        continue-on-error: true
+        working-directory: backend/cloudflare-worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 secret list --name lala360-staging --config wrangler.staging.toml --format json > /tmp/staging-api-secret-names.json
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const parsed = JSON.parse(fs.readFileSync("/tmp/staging-api-secret-names.json", "utf8"));
+            const entries = Array.isArray(parsed) ? parsed : (parsed.result || []);
+            const names = entries.map(item => item.name).filter(Boolean);
+            if (!names.includes("LALA_CLIENT_TOKEN")) {
+              console.error("Required legacy /chat secret name LALA_CLIENT_TOKEN is absent on lala360-staging.");
+              process.exit(1);
+            }
+            console.log("LALA_CLIENT_TOKEN secret name is present on lala360-staging; its value was never requested or printed.");
+          '
+
       - name: List staging token issuer secret names only
         id: issuer_secret_names
         continue-on-error: true
@@ -105,12 +128,13 @@ jobs:
             echo "| Staging D1 and migrations | ${{ steps.d1_inspection.outcome || 'not run' }} |"
             echo "| Vectorize index and metadata filter | ${{ steps.vectorize_inspection.outcome || 'not run' }} |"
             echo "| API Worker secret names | ${{ steps.api_secret_names.outcome || 'not run' }} |"
+            echo "| Legacy /chat LALA_CLIENT_TOKEN name | ${{ steps.legacy_chat_secret.outcome || 'not run' }} |"
             echo "| Token issuer secret names | ${{ steps.issuer_secret_names.outcome || 'not run' }} |"
             echo
             echo "Read-only only: no resource creation, migration writes, secret changes, or deployments."
             echo "Secret values are never requested or printed."
           } >> "$GITHUB_STEP_SUMMARY"
-          if [[ "${{ steps.cloudflare_auth.outcome }}" != "success" || "${{ steps.d1_inspection.outcome }}" != "success" || "${{ steps.vectorize_inspection.outcome }}" != "success" || "${{ steps.api_secret_names.outcome }}" != "success" || "${{ steps.issuer_secret_names.outcome }}" != "success" ]]; then
+          if [[ "${{ steps.cloudflare_auth.outcome }}" != "success" || "${{ steps.d1_inspection.outcome }}" != "success" || "${{ steps.vectorize_inspection.outcome }}" != "success" || "${{ steps.api_secret_names.outcome }}" != "success" || "${{ steps.legacy_chat_secret.outcome }}" != "success" || "${{ steps.issuer_secret_names.outcome }}" != "success" ]]; then
             echo "::error::One or more Cloudflare read-only diagnostics failed. Review the individual step logs."
             exit 1
           fi
