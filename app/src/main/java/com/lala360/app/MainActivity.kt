@@ -10,6 +10,8 @@ import android.os.Bundle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.net.HttpURLConnection
 import java.net.URL
 import androidx.activity.ComponentActivity
@@ -67,6 +69,7 @@ private const val GOOGLE_WEB_CLIENT_ID = "148096020239-o7b4atfb4oeeiadqehdeslcgr
 
 class MainActivity : ComponentActivity() {
     private var speechOutput: TextToSpeech? = null
+    private val memorySyncMutex = Mutex()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         speechOutput = TextToSpeech(this) { status ->
@@ -90,27 +93,6 @@ class MainActivity : ComponentActivity() {
             var offlineMode by remember { mutableStateOf(false) }
             var authBusy by remember { mutableStateOf(false) }
             var authError by remember { mutableStateOf<String?>(null) }
-
-            LaunchedEffect(authSession?.accessExpiresAtMillis) {
-                val current = authSession
-                if (current != null && current.accessExpiresAtMillis <= System.currentTimeMillis() + 60_000L) {
-                    try {
-                        val refreshed = withContext(Dispatchers.IO) {
-                            AuthApi(STAGING_API_URL).refresh(current.refreshToken)
-                        }
-                        check(sessionVault.save(refreshed)) { "Oturum güvenli alana kaydedilemedi." }
-                        authSession = refreshed
-                    } catch (failure: Exception) {
-                        if (failure is AuthApiException && failure.httpStatus == 401) {
-                            sessionVault.clear()
-                            authSession = null
-                            authError = "Oturumun sona erdi. Google hesabınla yeniden giriş yap."
-                        } else {
-                            authError = "Oturum şu anda doğrulanamadı. İnternet bağlantını kontrol et."
-                        }
-                    }
-                }
-            }
 
             if (authSession == null && !offlineMode) {
                 GoogleSignInScreen(
@@ -152,6 +134,17 @@ class MainActivity : ComponentActivity() {
                                     }
                                     authSession = session
                                     offlineMode = false
+                                    if (store.getBoolean(MEMORY_TRANSFER_ENABLED, false)) {
+                                        runCatching {
+                                            syncCloudMemories(store, session, includeUploads = true, fetchRemote = true)
+                                        }.onFailure {
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "Giriş yapıldı; hafıza eşitlemesi bağlantı kurulunca yeniden denenecek.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
                                 } catch (failure: Exception) {
                                     authError = when (failure) {
                                         is AuthApiException -> when (failure.code) {
@@ -240,12 +233,18 @@ class MainActivity : ComponentActivity() {
                                             throw failure
                                         }
                                     } else current
+                                    val syncedMemories = if (memoryTransferEnabled) {
+                                        syncCloudMemories(
+                                            store, validSession, includeUploads = true, fetchRemote = true
+                                        ) ?: memories
+                                    } else emptyList()
                                     withContext(Dispatchers.IO) {
                                         AuthApi(STAGING_API_URL).chat(
                                             validSession.accessToken,
                                             text,
                                             withUserMessage.dropLast(1),
-                                            memoryTransferEnabled
+                                            memoryTransferEnabled,
+                                            syncedMemories.map { it.id }
                                         )
                                     }
                                 } else if (gatewayUrl.isNotBlank() && clientToken.isNotBlank()) {
@@ -294,11 +293,37 @@ class MainActivity : ComponentActivity() {
                     onMemoryTransferChanged = { enabled ->
                         memoryTransferEnabled = enabled
                         store.edit().putBoolean(MEMORY_TRANSFER_ENABLED, enabled).apply()
+                        val current = authSession
+                        if (enabled && current != null) {
+                            lifecycleScope.launch {
+                                runCatching {
+                                    syncCloudMemories(store, current, includeUploads = true, fetchRemote = true)
+                                }.onSuccess { synced ->
+                                    if (synced != null) memories = synced
+                                }.onFailure {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "Hafıza izni açıldı; eşitleme bağlantı kurulunca yeniden denenecek.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
                     },
                     onAdd = { item ->
                         val updatedMemories = listOf(item) + memories
                         if (saveMemoryMutation(store, updatedMemories, item, MemoryMutationType.UPSERT)) {
                             memories = updatedMemories
+                            val current = authSession
+                            if (memoryTransferEnabled && current != null) {
+                                lifecycleScope.launch {
+                                    runCatching {
+                                        syncCloudMemories(store, current, includeUploads = true, fetchRemote = true)
+                                    }.onSuccess { synced ->
+                                        if (synced != null) memories = synced
+                                    }
+                                }
+                            }
                             true
                         } else false
                     },
@@ -311,6 +336,26 @@ class MainActivity : ComponentActivity() {
                             )) {
                             memories = updatedMemories
                             messages = scrubbedMessages
+                            val current = authSession
+                            if (current != null) {
+                                lifecycleScope.launch {
+                                    runCatching {
+                                        syncCloudMemories(
+                                            store, current,
+                                            includeUploads = memoryTransferEnabled,
+                                            fetchRemote = memoryTransferEnabled
+                                        )
+                                    }.onSuccess { synced ->
+                                        if (synced != null) memories = synced
+                                    }.onFailure {
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Silme işlemi yerelde tamamlandı; sunucuya iletim yeniden denenecek.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            }
                             if (removedMessageCount > 0) {
                                 Toast.makeText(
                                     this@MainActivity,
@@ -338,6 +383,42 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    private suspend fun syncCloudMemories(
+        store: android.content.SharedPreferences,
+        session: AuthSession,
+        includeUploads: Boolean,
+        fetchRemote: Boolean
+    ): List<MemoryItem>? = memorySyncMutex.withLock {
+        val decoded = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+        check(decoded.isValid) { "Hafıza işlem kuyruğu okunamadı; kayıtlar korunuyor." }
+        val pending = decoded.entries.filter {
+            includeUploads || it.operation == MemoryMutationType.DELETE
+        }
+        if (pending.isNotEmpty()) {
+            val acknowledged = withContext(Dispatchers.IO) {
+                AuthApi(STAGING_API_URL).syncOutbox(session.accessToken, pending)
+            }
+            val current = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+            val remaining = acknowledged.fold(current.entries) { entries, operationId ->
+                acknowledgeMemoryMutation(entries, operationId)
+            }
+            check(store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()) {
+                "Hafıza işlem kuyruğu güncellenemedi."
+            }
+        }
+        if (!fetchRemote) return@withLock null
+
+        val remote = withContext(Dispatchers.IO) {
+            AuthApi(STAGING_API_URL).listMemories(session.accessToken)
+        }
+        val local = loadMemories(store)
+        val merged = (local + remote).distinctBy { it.id }
+        check(store.edit().putString(MEMORY, encodeMemories(merged)).commit()) {
+            "Eşitlenen hafıza kayıtları telefona kaydedilemedi."
+        }
+        merged
     }
 
     override fun onDestroy() {
