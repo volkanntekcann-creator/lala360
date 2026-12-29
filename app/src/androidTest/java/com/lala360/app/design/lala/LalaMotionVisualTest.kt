@@ -14,9 +14,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
@@ -48,9 +51,9 @@ class LalaMotionVisualTest {
         composeRule.waitForIdle()
         Thread.sleep(1100)
 
-        val bitmap = requireNotNull(
-            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-        ) { "Emulator screenshot capture returned null" }
+        // Capture the Compose test root directly; UiAutomation.takeScreenshot() can
+        // return null on headless GitHub Actions emulators.
+        val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
 
         val context = InstrumentationRegistry.getInstrumentation().context
         val outputDir = requireNotNull(context.getExternalFilesDir("lala-visual-tests"))
