@@ -259,15 +259,9 @@ private fun requestLalaWeatherGateway(
     token: String,
     weatherContext: WeatherContext
 ): LalaReply {
-    val body = JSONObject()
-    when {
-        !weatherContext.city.isNullOrBlank() -> body.put("city", weatherContext.city)
-        weatherContext.latitude != null && weatherContext.longitude != null -> {
-            body.put("latitude", weatherContext.latitude)
-            body.put("longitude", weatherContext.longitude)
-        }
-        else -> throw IllegalArgumentException("Hava durumu için geçerli konum bulunamadı")
-    }
+    val city = weatherContext.city?.trim()?.takeIf { it.isNotEmpty() }
+        ?: throw IllegalArgumentException("Hava durumu için şehir adı bulunamadı")
+    val body = JSONObject().put("city", city)
     val connection = (URL(baseUrl.trimEnd('/') + "/weather").openConnection() as HttpURLConnection).apply {
         requestMethod = "POST"
         connectTimeout = 12000
@@ -562,19 +556,17 @@ private fun ChatScreen(
 
     fun resolveWeatherAtCurrentLocation(text: String, fromVoice: Boolean) {
         coroutineScope.launch {
-            val coordinates = try {
-                getApproximateCoordinates(context)
+            val city = try {
+                val coordinates = getApproximateCoordinates(context)
+                coordinates?.let { getApproximateCity(context, it) }
             } catch (_: Exception) {
                 null
             }
             resolvingWeatherLocation = false
-            val weatherContext = if (coordinates == null) {
+            val weatherContext = if (city.isNullOrBlank()) {
                 WeatherContext(locationUnavailable = true)
             } else {
-                WeatherContext(
-                    latitude = coordinates.latitude,
-                    longitude = coordinates.longitude
-                )
+                WeatherContext(city = city)
             }
             currentOnSend(text, fromVoice, weatherContext)
         }
