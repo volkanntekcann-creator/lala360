@@ -469,7 +469,9 @@ private fun LalaApp(
     onMemoryTransferChanged: (Boolean) -> Unit,
     onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    isGoogleSignedIn: Boolean,
+    onSignOut: () -> Unit
 ) {
     var tab by remember { mutableStateOf(Tab.Chat) }
     val darkTheme = isSystemInDarkTheme()
@@ -577,7 +579,8 @@ private fun LalaApp(
                     )
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(
-                        gatewayUrl, clientToken, memoryTransferEnabled, onSaveSettings, onMemoryTransferChanged
+                        gatewayUrl, clientToken, memoryTransferEnabled, onSaveSettings,
+                        onMemoryTransferChanged, isGoogleSignedIn, onSignOut
                     )
                 }
             }
@@ -888,7 +891,9 @@ private fun GatewaySettingsScreen(
     currentToken: String,
     memoryTransferEnabled: Boolean,
     onSave: (String, String) -> Boolean,
-    onMemoryTransferChanged: (Boolean) -> Unit
+    onMemoryTransferChanged: (Boolean) -> Unit,
+    isGoogleSignedIn: Boolean,
+    onSignOut: () -> Unit
 ) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
@@ -927,6 +932,19 @@ private fun GatewaySettingsScreen(
                 )
             }
         }
+        if (isGoogleSignedIn) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Google hesabı bağlı", fontWeight = FontWeight.SemiBold)
+                    Text("Sohbet isteklerin güvenli oturum belirteciyle kullanıcı hesabına gönderilir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
+                        Text("Google hesabından çıkış yap")
+                    }
+                }
+            }
+        } else {
         Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve özel test erişim anahtarını gir. OpenAI API anahtarı buraya girilmez; yalnızca sunucuda saklanır.")
         OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
@@ -935,5 +953,6 @@ private fun GatewaySettingsScreen(
         if (saved) Text("✓ Bağlantı ayarları kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         else Text("Sunucu adresini ve özel bağlantı anahtarını girip kaydet.", style = MaterialTheme.typography.bodySmall)
         Text("Güvenlik notu: Bu özel test anahtarı APK içinde tamamen gizli değildir. Uygulamayı başkalarıyla paylaşmadan önce kullanıcı bazlı kimlik doğrulama ve kota sistemi kurulmalıdır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        }
     }
 }
