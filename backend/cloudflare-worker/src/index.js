@@ -55,6 +55,8 @@ async function handleWeatherRequest(request) {
     unitGroup: "metric",
     include: "current",
     elements: "datetime,temp,feelslike,humidity,precip,precipprob,windspeed,conditions",
+    lang: "tr",
+    appid: "lala360",
     contentType: "json"
   });
   const providerUrl =
