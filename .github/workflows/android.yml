@@ -72,12 +72,29 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon -PLALA360_GOOGLE_WEB_CLIENT_ID="$LALA360_GOOGLE_WEB_CLIENT_ID" assembleDebug
 
+      - name: Re-sign debug APK with explicit V1 and V2 schemes
+        run: |
+          APK_DIR="app/build/outputs/apk/debug"
+          $ANDROID_HOME/build-tools/35.0.0/apksigner sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --out "$APK_DIR/app-debug-signed.apk" \
+            "$APK_DIR/app-debug.apk"
+
       - name: Verify APK signature
-        run: $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+        run: |
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose --print-certs app/build/outputs/apk/debug/app-debug-signed.apk
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app/build/outputs/apk/debug/app-debug-signed.apk | tee signature-check.txt
+          grep -q "Verified using v1 scheme (JAR signing): true" signature-check.txt
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" signature-check.txt
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
           name: lala360-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug-signed.apk
           if-no-files-found: error
