@@ -224,12 +224,15 @@ async function handleMemories(request, env, url, userId, requestId) {
     if (env.MEMORY_INDEX) {
       try {
         await deleteMemoryVector(env.MEMORY_INDEX, id, userId, env.LALA_SESSION_SECRET);
-        await env.DB.prepare(
-          "UPDATE memory_vector_cleanup SET status = 'completed', completed_at = ?, lease_until = NULL WHERE user_id = ? AND memory_id = ?"
-        ).bind(new Date().toISOString(), userId, id).run();
-        await env.DB.prepare(
-          "DELETE FROM memory_vector_sync WHERE user_id = ? AND memory_id = ?"
-        ).bind(userId, id).run();
+        const completedAt = new Date().toISOString();
+        await env.DB.batch([
+          env.DB.prepare(
+            "UPDATE memory_vector_cleanup SET status = 'completed', completed_at = ?, lease_until = NULL, lease_token = NULL WHERE user_id = ? AND memory_id = ?"
+          ).bind(completedAt, userId, id),
+          env.DB.prepare(
+            "DELETE FROM memory_vector_sync WHERE user_id = ? AND memory_id = ?"
+          ).bind(userId, id)
+        ]);
       } catch (error) {
         console.error("Lala360 memory vector cleanup deferred:", String(error?.message || "Unknown vector error").slice(0, 200));
       }
