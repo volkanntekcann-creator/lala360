@@ -140,10 +140,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         } catch (e: Exception) {
-                            LalaReply(
-                                "Bağlantı hatası: " + (e.message ?: "Sunucuya ulaşılamadı") + ". Ayarları kontrol et.",
-                                MEMORY_SOURCE_NONE
-                            )
+                            val errorMessage = e.message ?: "Sunucuya ulaşılamadı"
+                            val displayMessage = if (weatherContext != null) errorMessage
+                                else "Bağlantı hatası: $errorMessage. Ayarları kontrol et."
+                            LalaReply(displayMessage, MEMORY_SOURCE_NONE)
                         }
                         val updatedMessages = messages + ChatMessage(reply.text, false, reply.memorySource)
                         messages = updatedMessages
