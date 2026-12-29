@@ -6,7 +6,8 @@ internal data class WeatherContext(
     val city: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
-    val locationUnavailable: Boolean = false
+    val locationUnavailable: Boolean = false,
+    val forecastUnsupported: Boolean = false
 )
 
 private val turkishLocale = Locale("tr", "TR")
@@ -33,6 +34,14 @@ internal fun isWeatherQuestion(message: String): Boolean {
         "hava durumu", "hava nasıl", "bugün hava", "yarın hava",
         "kaç derece", "sıcaklık", "yağış", "yağmur", "kar yağ",
         "rüzgar", "rüzgâr", "hava soğuk", "hava sıcak", "yağacak mı"
+    ).any(query::contains)
+}
+
+internal fun isWeatherForecastQuestion(message: String): Boolean {
+    val query = message.lowercase(turkishLocale)
+    return listOf(
+        "yarın", "yarin", "yağacak mı", "yağış beklen", "yağmur beklen",
+        "saatlik tahmin", "haftalık tahmin", "hafta sonu", "önümüzdeki gün"
     ).any(query::contains)
 }
 
