@@ -20,33 +20,39 @@ function fakeQueue(rows) {
         },
         async run() {
           if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'processing'")) {
-            const [lease, id, nowA, nowB] = values;
+            const [lease, token, id, nowA, nowB] = values;
             const row = jobs.find(item => item.id === id &&
               ((item.status === "pending" && item.next_attempt_at <= nowA) ||
                (item.status === "processing" && item.lease_until <= nowB)));
             if (!row) return { meta: { changes: 0 } };
-            row.status = "processing"; row.lease_until = lease;
+            Object.assign(row, { status: "processing", lease_until: lease, lease_token: token });
+            return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'completed'")) {
+            const [completed, id, token, now] = values;
+            const row = jobs.find(item => item.id === id && item.status === "processing" &&
+              item.lease_token === token && item.lease_until > now);
+            if (!row) return { meta: { changes: 0 } };
+            Object.assign(row, { status: "completed", completed_at: completed, lease_until: null });
+            return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = ?")) {
+            const [status, attempts, next, id, token, now] = values;
+            const row = jobs.find(item => item.id === id && item.status === "processing" &&
+              item.lease_token === token && item.lease_until > now);
+            if (!row) return { meta: { changes: 0 } };
+            Object.assign(row, { status, attempts, next_attempt_at: next, lease_until: null, last_error_code: "VECTOR_DELETE_FAILED" });
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith("DELETE FROM memory_vector_sync")) {
-            const [user, memory] = values;
+            const [user, memory, jobId, token] = values;
+            const owner = jobs.find(item => item.id === jobId && item.status === "completed" && item.lease_token === token);
+            if (!owner) return { meta: { changes: 0 } };
             const before = sync.length;
             for (let i = sync.length - 1; i >= 0; i--) {
               if (sync[i].user_id === user && sync[i].memory_id === memory) sync.splice(i, 1);
             }
             return { meta: { changes: before - sync.length } };
-          }
-          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'completed'")) {
-            const [completed, id] = values;
-            const row = jobs.find(item => item.id === id);
-            Object.assign(row, { status: "completed", completed_at: completed, lease_until: null });
-            return { meta: { changes: 1 } };
-          }
-          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = ?")) {
-            const [status, attempts, next, id] = values;
-            const row = jobs.find(item => item.id === id);
-            Object.assign(row, { status, attempts, next_attempt_at: next, lease_until: null, last_error_code: "VECTOR_DELETE_FAILED" });
-            return { meta: { changes: 1 } };
           }
           throw new Error("Unexpected SQL " + sql);
         }
@@ -65,7 +71,7 @@ const fixedNow = "2026-12-29T12:00:00.000Z";
 const baseJob = {
   id: 1, user_id: "user-a", memory_id: "m1", vector_id: "exact-vector-id",
   status: "pending", attempts: 0, next_attempt_at: "2026-12-29T11:59:00.000Z",
-  lease_until: null
+  lease_until: null, lease_token: null
 };
 
 test("cleanup deletes the exact persisted vector ID and completes the job", async () => {
@@ -107,6 +113,37 @@ test("cleanup is skipped safely when Vectorize is unavailable", async () => {
   const result = await processVectorCleanupQueue({ DB }, { now: fixedNow });
   assert.deepEqual(result, { processed: 0, skipped: true });
   assert.equal(DB.jobs[0].status, "pending");
+});
+
+test("stale worker failure cannot overwrite a newer worker's completed claim", async () => {
+  const DB = fakeQueue([baseJob]);
+  let rejectFirst;
+  let started;
+  const firstStarted = new Promise(resolve => { started = resolve; });
+  const first = processVectorCleanupQueue({
+    DB,
+    MEMORY_INDEX: { deleteByIds() {
+      return new Promise((_resolve, reject) => {
+        rejectFirst = reject;
+        started();
+      });
+    } }
+  }, { now: fixedNow });
+
+  await firstStarted;
+  const laterNow = "2026-12-29T12:06:00.000Z";
+  await processVectorCleanupQueue({
+    DB, MEMORY_INDEX: { async deleteByIds() {} }
+  }, { now: laterNow });
+
+  assert.equal(DB.jobs[0].status, "completed");
+  const winningToken = DB.jobs[0].lease_token;
+  rejectFirst(new Error("late failure from stale worker"));
+  await first;
+
+  assert.equal(DB.jobs[0].status, "completed");
+  assert.equal(DB.jobs[0].lease_token, winningToken);
+  assert.equal(DB.jobs[0].attempts, 0);
 });
 
 test("cleanup enters terminal failed state only after the six-hour retry", async () => {
