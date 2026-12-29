@@ -367,3 +367,13 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Fiziksel Android cihazda ORB görsel/animasyon, sistem hareket azaltma tercihi ve gerçek konuşma iptali testi henüz yapılmadı.
 - Worker, D1, hafıza/veritabanı şeması, secret, staging, production ve kurulu cihaz değiştirilmedi. Kullanıcıya yayın yapılmadı.
 - Sıradaki görev: main dalındaki merge sonrası kontrolleri doğrulamak; ardından yalnızca mevcut kurulum üzerine güncelleme APK'sı ile cihaz doğrulamasını planlamak. Kullanıcıya yayın için ayrıca onay gerekir.
+
+
+## 2026-12-29 — PR #148 merge sonrası main CI
+
+- Main dalındaki merge commit `1a7d46a30c7d3f10ecac21797aa014b6c962a4f2` için Android CI #52512621825 başarıyla tamamlandı.
+- Başarılı adımlar: Gradle/JDK/Android SDK kurulumu, Cloudflare Worker testleri, D1 migration SQLite uyumluluk kontrolü, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yükleme.
+- Debug APK artifact ID `18141161397`, boyut 15,925,699 byte, SHA-256 `e70a4d671a3e9f2249d27880cbf787ea2de32c400dd392f3322f76a7d6c72a13`. Artifact süresi 2027-03-29.
+- Merge sonrası main CI başarılı; fiziksel cihaz testi henüz yapılmadı.
+- Uygulama cihazına yükleme, mağaza/yayın veya production deploy yapılmadı. Mevcut kurulum korunuyor.
+- Sıradaki görev: aynı uygulama paket kimliği ve sürüm yükseltme koşullarını doğrulayıp mevcut kurulum üzerine güncelleme yapılabilecek test APK'sını hazırlamak; fiziksel cihaz davranışını kullanıcı cihazında gözlemlemek.
