@@ -51,6 +51,8 @@ The existing Android MVP continues to use the legacy `POST /chat` route and its 
 
 Authenticated `/v1` API requests share a per-user rate-limit key through the existing `AUTH_CHALLENGE_LIMITER` binding. With the current Wrangler simple limit, the threshold is 10 requests per 60 seconds per user. The login challenge continues to use a separate IP-prefixed key. If the limiter binding is missing or unavailable, authenticated API requests fail closed with HTTP 503; exceeded limits return HTTP 429.
 
+When a cleanup job reaches its terminal `failed` state, the Worker emits a content-free `Lala360 vector cleanup reached terminal failed state` log event with a fixed error code. The log intentionally omits user IDs, memory IDs, vector IDs, and memory content. This is a signal for Cloudflare Workers Logs/Observability; it is not an automatic notification or guaranteed alert. Operators should periodically inspect the failed-job endpoint while the product has no alert delivery integration.
+
 The staging Worker is configured in `wrangler.staging.toml` and targets the dedicated `lala360-memory-staging` D1 database and `lala360-memory-staging` Vectorize index. It is not the production Worker configuration.
 
 Before any staging deployment, configure the `LALA_SESSION_SECRET` secret in the staging Worker. Never put that value in source control. Apply migrations only to the staging database after its contents and migration history have been independently verified.
