@@ -80,3 +80,6 @@ internal class SharedPreferencesAuthSessionStore(
         const val ENCRYPTED_AUTH_SESSION = "google_auth_session_keystore_v1"
     }
 }
+
+internal fun isAccountBoundToSession(boundUserId: String?, sessionUserId: String): Boolean =
+    sessionUserId.isNotBlank() && (boundUserId.isNullOrBlank() || boundUserId == sessionUserId)
