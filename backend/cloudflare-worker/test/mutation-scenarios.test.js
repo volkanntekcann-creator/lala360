@@ -23,6 +23,7 @@ const headers = () => ({ Authorization: "Bearer " + token(), "Content-Type": "ap
 const request = (path, options = {}) => new Request("https://lala360.test" + path, options);
 const env = DB => ({
   ...envBase, DB,
+  AUTH_CHALLENGE_LIMITER: { limit: async () => ({ success: true }) },
   AI: { run: async () => ({ response: "Sabit sentetik yanıt." }) }
 });
 
