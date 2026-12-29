@@ -1,1 +1,2 @@
-Approved staging API Worker deployment for feature/e-google-session-foundation at bff7f796aee77357f58c21e83c503091c85e2871.
+Approved staging-only deployment of integration/google-session-mainline.
+Scope: lala360-staging API Worker only. No D1 migrations, token issuer, or production resources.

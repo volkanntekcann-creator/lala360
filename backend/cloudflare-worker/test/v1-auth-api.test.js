@@ -37,7 +37,7 @@ async function googleToken(nonce, overrides = {}) {
   const now = Math.floor(Date.now() / 1000);
   const header = encode({ alg: "RS256", typ: "JWT", kid: "test-google-key" });
   const claims = {
-    iss: "https://accounts.google.com", aud: clientId, azp: androidClientId, sub: "google-user-123",
+    iss: "https://accounts.google.com", aud: clientId, sub: "google-user-123",
     iat: now, exp: now + 300, nonce, ...overrides
   };
   const payload = encode(claims);
@@ -147,11 +147,11 @@ async function post(db, path, body) {
   }), { ...env, DB: db });
 }
 
-async function signIn(db) {
+async function signIn(db, tokenOverrides = {}) {
   const challengeResponse = await post(db, "/v1/auth/challenge", {});
   assert.equal(challengeResponse.status, 200);
   const challenge = await challengeResponse.json();
-  const idToken = await googleToken(challenge.nonce);
+  const idToken = await googleToken(challenge.nonce, tokenOverrides);
   const loginResponse = await post(db, "/v1/auth/google", {
     challenge_id: challenge.challenge_id, id_token: idToken
   });
@@ -183,21 +183,84 @@ test("Google login challenge is single-use", async () => {
   assert.equal((await replay.json()).error.code, "CHALLENGE_INVALID");
 });
 
-test("Google ID token accepts Android azp with the configured Web audience", async () => {
+test("Google Android ID token accepts Web audience with configured Android authorized party", async () => {
   const db = new FakeD1();
-  const { loginResponse } = await signIn(db);
+  const { loginResponse } = await signIn(db, { azp: androidClientId });
   assert.equal(loginResponse.status, 200);
+  assert.equal(db.tokens.size, 1);
 });
 
-test("Google ID token rejects an untrusted authorized party", async () => {
+test("Google Android ID token rejects an unconfigured or mismatched authorized party", async () => {
+  const db = new FakeD1();
+  const challenge = await (await post(db, "/v1/auth/challenge", {})).json();
+  const wrongParty = await post(db, "/v1/auth/google", {
+    challenge_id: challenge.challenge_id,
+    id_token: await googleToken(challenge.nonce, { azp: "another-android-client.apps.googleusercontent.com" })
+  });
+  assert.equal(wrongParty.status, 401);
+
+  const challenge2 = await (await post(db, "/v1/auth/challenge", {})).json();
+  const tokenWithoutAndroidConfig = await googleToken(challenge2.nonce, { azp: androidClientId });
+  const response = await worker.fetch(new Request("https://lala360.test/v1/auth/google", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ challenge_id: challenge2.challenge_id, id_token: tokenWithoutAndroidConfig })
+  }), { ...env, GOOGLE_ANDROID_CLIENT_ID: undefined, DB: db });
+  assert.equal(response.status, 401);
+  assert.equal(db.tokens.size, 0);
+});
+
+
+
+test("Google ID token accepts a single-value audience array with configured Android authorized party", async () => {
+  const db = new FakeD1();
+  const { loginResponse } = await signIn(db, {
+    aud: [clientId],
+    azp: androidClientId
+  });
+  assert.equal(loginResponse.status, 200);
+  assert.equal(db.tokens.size, 1);
+});
+
+test("Google ID token rejects untrusted additional audiences even with matching Android authorized party", async () => {
   const db = new FakeD1();
   const challenge = await (await post(db, "/v1/auth/challenge", {})).json();
   const response = await post(db, "/v1/auth/google", {
     challenge_id: challenge.challenge_id,
-    id_token: await googleToken(challenge.nonce, { azp: "untrusted-android-client.apps.googleusercontent.com" })
+    id_token: await googleToken(challenge.nonce, {
+      aud: [clientId, "another-registered-audience.apps.googleusercontent.com"],
+      azp: androidClientId
+    })
   });
   assert.equal(response.status, 401);
-  assert.equal((await response.json()).error.code, "GOOGLE_TOKEN_INVALID");
+  assert.equal(db.tokens.size, 0);
+});
+
+test("Google ID token rejects multiple audiences when authorized party is absent", async () => {
+  const db = new FakeD1();
+  const challenge = await (await post(db, "/v1/auth/challenge", {})).json();
+  const response = await post(db, "/v1/auth/google", {
+    challenge_id: challenge.challenge_id,
+    id_token: await googleToken(challenge.nonce, {
+      aud: [clientId, "another-registered-audience.apps.googleusercontent.com"]
+    })
+  });
+  assert.equal(response.status, 401);
+  assert.equal(db.tokens.size, 0);
+});
+
+test("Google ID token rejects audience arrays that do not include the Web client ID", async () => {
+  const db = new FakeD1();
+  const challenge = await (await post(db, "/v1/auth/challenge", {})).json();
+  const response = await post(db, "/v1/auth/google", {
+    challenge_id: challenge.challenge_id,
+    id_token: await googleToken(challenge.nonce, {
+      aud: ["another-registered-audience.apps.googleusercontent.com"],
+      azp: androidClientId
+    })
+  });
+  assert.equal(response.status, 401);
+  assert.equal(db.tokens.size, 0);
 });
 
 test("Google ID token rejects wrong audience and wrong nonce", async () => {
