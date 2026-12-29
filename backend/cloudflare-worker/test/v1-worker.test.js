@@ -79,6 +79,16 @@ function fakeD1() {
               ({ id, content, type, created_at, updated_at })) };
         },
         async first() {
+          if (sql.includes("AS memory_exists")) {
+            const [memoryId, memoryOwner, syncId, syncOwner, cleanupId, cleanupOwner, tombstoneId, tombstoneOwner] = values;
+            const cleanup = vectorCleanup.find(item => item.user_id === cleanupOwner && item.memory_id === cleanupId);
+            return {
+              memory_exists: rows.some(item => item.id === memoryId && item.user_id === memoryOwner) ? 1 : 0,
+              sync_exists: vectorSync.some(item => item.memory_id === syncId && item.user_id === syncOwner) ? 1 : 0,
+              cleanup_status: cleanup?.status || null,
+              tombstone_exists: deletions.some(item => item.user_id === tombstoneOwner && item.memory_id === tombstoneId) ? 1 : 0
+            };
+          }
           if (sql.includes("FROM memory_deletions")) {
             const [owner, id] = values;
             const row = deletions.find(item => item.user_id === owner && item.memory_id === id);
@@ -488,14 +498,14 @@ test("one user's JWT cannot list, read, update, or delete another user's memory"
   const otherDelete = await worker.fetch(request("/v1/memories/" + created.id, {
     method: "DELETE", headers: otherHeaders
   }), apiEnv({ DB }));
-  assert.equal(otherDelete.status, 200);
-  assert.deepEqual((await otherDelete.json()).data, { deleted: true });
+  assert.equal(otherDelete.status, 404);
+  await assertErrorContract(otherDelete, "MEMORY_NOT_FOUND");
 
   assert.equal(DB.rows[0].content, "private note");
   assert.equal(DB.rows[0].user_id, "owner");
-  assert.equal(DB.deletions.some(item => item.user_id === "other-user" && item.memory_id === created.id), true);
+  assert.equal(DB.deletions.some(item => item.user_id === "other-user" && item.memory_id === created.id), false);
   assert.equal(DB.deletions.some(item => item.user_id === "owner" && item.memory_id === created.id), false);
-  assert.equal(DB.vectorCleanup.some(item => item.user_id === "other-user" && item.memory_id === created.id), true);
+  assert.equal(DB.vectorCleanup.some(item => item.user_id === "other-user" && item.memory_id === created.id), false);
   assert.equal(DB.vectorCleanup.some(item => item.user_id === "owner" && item.memory_id === created.id), false);
 });
 
@@ -766,4 +776,38 @@ test("immediate vector deletion completes its queue record and removes sync meta
   assert.equal(DB.vectorCleanup[0].status, "completed");
   assert.equal(DB.vectorSync.length, 0);
   assert.equal(deletedVectorIds.length, 1);
+});
+
+
+test("nonexistent memory IDs do not create tombstones or vector cleanup jobs", async () => {
+  const DB = fakeD1();
+  const response = await worker.fetch(request("/v1/memories/random-nonexistent-id", {
+    method: "DELETE",
+    headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+
+  assert.equal(response.status, 404);
+  await assertErrorContract(response, "MEMORY_NOT_FOUND");
+  assert.equal(DB.deletions.length, 0);
+  assert.equal(DB.vectorCleanup.length, 0);
+});
+
+test("repeated DELETE requests reuse the existing cleanup job without new queue work", async () => {
+  const DB = fakeD1();
+  DB.rows.push({
+    id: "synthetic-delete-once", user_id: "user-a", content: "synthetic",
+    type: "manual", created_at: new Date().toISOString(), updated_at: new Date().toISOString()
+  });
+  const first = await worker.fetch(request("/v1/memories/synthetic-delete-once", {
+    method: "DELETE", headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+  assert.equal(first.status, 200);
+  assert.equal(DB.vectorCleanup.length, 1);
+
+  const repeated = await worker.fetch(request("/v1/memories/synthetic-delete-once", {
+    method: "DELETE", headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+  assert.equal(repeated.status, 200);
+  assert.equal(DB.deletions.length, 1);
+  assert.equal(DB.vectorCleanup.length, 1);
 });
