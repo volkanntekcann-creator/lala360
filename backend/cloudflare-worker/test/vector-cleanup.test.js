@@ -43,9 +43,9 @@ function fakeQueue(rows) {
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith("UPDATE memory_vector_cleanup SET status = ?")) {
-            const [status, attempts, next, lease, error, id] = values;
+            const [status, attempts, next, id] = values;
             const row = jobs.find(item => item.id === id);
-            Object.assign(row, { status, attempts, next_attempt_at: next, lease_until: lease, last_error_code: error });
+            Object.assign(row, { status, attempts, next_attempt_at: next, lease_until: null, last_error_code: "VECTOR_DELETE_FAILED" });
             return { meta: { changes: 1 } };
           }
           throw new Error("Unexpected SQL " + sql);
@@ -107,4 +107,13 @@ test("cleanup is skipped safely when Vectorize is unavailable", async () => {
   const result = await processVectorCleanupQueue({ DB }, { now: fixedNow });
   assert.deepEqual(result, { processed: 0, skipped: true });
   assert.equal(DB.jobs[0].status, "pending");
+});
+
+test("cleanup enters terminal failed state only after the six-hour retry", async () => {
+  const DB = fakeQueue([{ ...baseJob, attempts: 5 }]);
+  await processVectorCleanupQueue({
+    DB, MEMORY_INDEX: { async deleteByIds() { throw new Error("synthetic outage"); } }
+  }, { now: fixedNow });
+  assert.equal(DB.jobs[0].status, "failed");
+  assert.equal(DB.jobs[0].attempts, 6);
 });
