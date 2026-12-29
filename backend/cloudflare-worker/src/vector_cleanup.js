@@ -1,0 +1,47 @@
+const RETRY_DELAYS_MS = [60_000, 300_000, 900_000, 3_600_000, 21_600_000];
+const MAX_ATTEMPTS = RETRY_DELAYS_MS.length;
+
+export async function processVectorCleanupQueue(env, options = {}) {
+  if (!env?.DB || typeof env.DB.prepare !== "function" ||
+      !env?.MEMORY_INDEX || typeof env.MEMORY_INDEX.deleteByIds !== "function") {
+    return { processed: 0, skipped: true };
+  }
+  const now = options.now ? new Date(options.now) : new Date();
+  const nowIso = now.toISOString();
+  const leaseUntil = new Date(now.getTime() + 5 * 60_000).toISOString();
+  const limit = Math.min(Math.max(Number(options.limit) || 25, 1), 50);
+  const due = await env.DB.prepare(
+    "SELECT id, user_id, memory_id, vector_id, attempts FROM memory_vector_cleanup WHERE status = 'pending' AND next_attempt_at <= ? OR status = 'processing' AND lease_until <= ? ORDER BY next_attempt_at ASC LIMIT ?"
+  ).bind(nowIso, nowIso, limit).all();
+  let processed = 0;
+
+  for (const job of due.results || []) {
+    const claim = await env.DB.prepare(
+      "UPDATE memory_vector_cleanup SET status = 'processing', lease_until = ? WHERE id = ? AND ((status = 'pending' AND next_attempt_at <= ?) OR (status = 'processing' AND lease_until <= ?))"
+    ).bind(leaseUntil, job.id, nowIso, nowIso).run();
+    if (!claim.meta || claim.meta.changes !== 1) continue;
+
+    try {
+      await env.MEMORY_INDEX.deleteByIds([job.vector_id]);
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE memory_vector_cleanup SET status = 'completed', completed_at = ?, lease_until = NULL, last_error_code = NULL WHERE id = ?"
+        ).bind(nowIso, job.id),
+        env.DB.prepare(
+          "DELETE FROM memory_vector_sync WHERE user_id = ? AND memory_id = ?"
+        ).bind(job.user_id, job.memory_id)
+      ]);
+    } catch {
+      const attempts = Number(job.attempts || 0) + 1;
+      const terminal = attempts >= MAX_ATTEMPTS;
+      const nextAttempt = terminal
+        ? nowIso
+        : new Date(now.getTime() + RETRY_DELAYS_MS[attempts - 1]).toISOString();
+      await env.DB.prepare(
+        "UPDATE memory_vector_cleanup SET status = ?, attempts = ?, next_attempt_at = ?, lease_until = NULL, last_error_code = 'VECTOR_DELETE_FAILED' WHERE id = ?"
+      ).bind(terminal ? "failed" : "pending", attempts, nextAttempt, job.id).run();
+    }
+    processed += 1;
+  }
+  return { processed, skipped: false };
+}
