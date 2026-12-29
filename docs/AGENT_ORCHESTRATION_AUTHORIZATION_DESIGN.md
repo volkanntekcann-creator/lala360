@@ -188,7 +188,7 @@ Her çağrı için politika girdisi:
 - `operation`
 - `target`
 - `data_scope`
-- `memory_permission` gibi ilgili kullanıcı izinleri
+- Sunucunun yetkili izin kaynağından doğruladığı hafıza erişim durumu (istemci isteğindeki boolean alan değil)
 - görev bağlamı ve sınırlar
 
 Karar:
@@ -261,14 +261,13 @@ Bu uçlar mevcut değildir; yalnızca öneridir.
   "input": {
     "text": "Kullanıcının analiz edilmesini istediği içerik"
   },
-  "memory_permission": false,
   "include_trace": true
 }
 ```
 
 Kurallar:
 - `user_id` istemci gövdesinden alınmaz.
-- İstemciden gelen `memory_permission` alanı yalnızca bir istek/tercih sinyalidir; tek başına kullanıcı rızasının veya yetkisinin kanıtı değildir. `true` değeri hafıza erişimini otomatik olarak açamaz.
+- İlk API sözleşmesinde istemciden `memory_permission` boolean alanı alınmaz. Hafıza izni istemci parametresi olarak taşınmaz.
 - Sunucu, kullanıcının hafıza erişimine ilişkin güncel ve yetkili izin kaydını doğrulanmış kullanıcı kimliğiyle kendi güvenilir kaynağından kontrol etmelidir. İzin kaydı yoksa, belirsizse, geri çekilmişse veya doğrulama servisi hata verirse hafıza erişimi reddedilir (fail-closed).
 - İstemcinin/modelin gönderdiği `agent_id`, `tool_id`, `operation`, `target`, `data_scope`, araç listesi, rol, policy sonucu veya onay iddiası yetki kaynağı kabul edilmez. Sunucu, ajanı ve aracı statik registry'den çözmeli; izin verilen işlem, hedef ve veri kapsamını sunucu tarafı politika ile doğrulamalıdır.
 - Model yalnızca aday parametre önerebilir. Parametrelerin şeması, sınırları, hedefi ve kullanıcı kapsamı yürütmeden önce sunucuda doğrulanır; doğrulanamayan her alan reddedilir.
@@ -329,7 +328,7 @@ Bunlar mevcut veritabanında yokmuş gibi varsayılanmamalı; önce migration en
 
 - Güvenilir principal yalnızca sunucuda doğrulanmış JWT'den türetilir; istek gövdesi, başlıkta kullanıcı tarafından beyan edilen kimlik veya model çıktısı principal oluşturamaz.
 - `agent_id`, `tool_id`, `task_type`, `operation`, `target`, `data_scope`, kaynak kimlikleri ve parametreler istemci/model kaynaklıysa güvenilmeyen girdidir. Sunucu bunları statik registry, doğrulanmış görev bağlamı ve sunucu politikasıyla eşleştirmeden çalıştırmaz.
-- İstemcinin `memory_permission: true` göndermesi rıza kanıtı değildir. Hafıza izni sunucunun yetkili izin kaynağından, doğrulanmış kullanıcıya bağlı olarak okunur; eksik, geri çekilmiş, tutarsız veya erişilemeyen izin durumunda hafıza aracı çalıştırılmaz.
+- Hafıza izni istemci gövdesinden alınmaz. Sunucu, yetkili izin kaynağını doğrulanmış kullanıcı kimliğiyle sorgular; eksik, geri çekilmiş, tutarsız veya erişilemeyen izin durumunda hafıza aracı çalıştırılmaz.
 - Modelin oluşturduğu araç argümanları tür, uzunluk, izin verilen alan, hedef ve kapsam açısından doğrulanır. Modelin kendi açıklaması, chain-of-thought metni veya “kullanıcı izin verdi” iddiası politika girdisi olarak güvenilmez.
 - Alt ajan ve devredilen görev için izinler üst bağlamın kesişimiyle sınırlandırılır; hiçbir delege yeni kapsam veya daha yüksek yetki üretemez.
 
@@ -363,7 +362,7 @@ Kodlama aşaması ayrıca onaylandığında en az şu testler gerekir:
 - Model çıktısındaki izin iddiası policy kararını değiştiremez.
 
 ### Hafıza ve tenant izolasyonu
-- İstemciden gelen `memory_permission: true` olsa bile sunucu tarafındaki yetkili izin kaydı doğrulanmadığında hafıza aracı çağrılmaz.
+- İstek gövdesinde `memory_permission` alanı bulunsa bile bu alan yok sayılır; sunucu tarafındaki yetkili izin kaydı doğrulanmadığında hafıza aracı çağrılmaz.
 - İzin kaynağı erişilemez, bozuk, tutarsız veya geri çekilmiş olduğunda hafıza erişimi fail-closed reddedilir.
 - İstemci/model tarafından değiştirilen `agent_id`, `tool_id`, `operation`, `target` veya `data_scope` allowlist/policy kontrolünü aşamaz.
 - Kullanıcı A, kullanıcı B'nin hafıza kaydını alamaz.
