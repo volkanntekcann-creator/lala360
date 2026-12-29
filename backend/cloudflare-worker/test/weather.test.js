@@ -35,12 +35,12 @@ test("weather route requires the legacy client token", async () => {
   assert.equal(response.status, 401);
 });
 
-test("weather route rejects invalid coordinates without calling provider", async () => {
+test("weather route rejects invalid city text without calling provider", async () => {
   const originalFetch = globalThis.fetch;
   let called = false;
   globalThis.fetch = async () => { called = true; throw new Error("unexpected fetch"); };
   try {
-    const response = await worker.fetch(weatherRequest({ latitude: 91, longitude: 0 }), env);
+    const response = await worker.fetch(weatherRequest({ city: "<script>" }), env);
     assert.equal(response.status, 400);
     assert.equal(called, false);
   } finally {
