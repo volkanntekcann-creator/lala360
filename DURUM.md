@@ -412,3 +412,12 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Mevcut kurulumu kaldırmadan güncelleme senaryosunu netleştirmek için yalnızca Android uygulama sürümü `0.3.3` / `versionCode 6` olarak yükseltildi. Paket kimliği, imza ayarı, uygulama verileri ve çalışma mantığı değiştirilmedi.
 - Bu değişiklik yalnızca PR #150 dalındadır; CI testleri ve yeni APK imza doğrulaması bekleniyor. Fiziksel cihazda kurulum sonucu henüz doğrulanmadı.
 - Mevcut çalışan uygulama, Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi. PR birleştirilmedi ve kullanıcıya yayın yapılmadı.
+
+
+## 2026-12-29 — Sesli yanıtı durdurma kontrolü
+
+- Ayrı takip dalı `fix/voice-reply-stop-control`, PR #150'nin cihazda doğrulanmış konuşma tanıma kodunu taban alır.
+- Sesli yanıt sürerken sohbet üst alanında "Sesi durdur" kontrolü görünür; kullanıcı bu kontrolle TTS çıktısını anında kesebilir.
+- Sesli yanıtı kapatma düğmesi de devam eden konuşmayı durdurur. Yeni bir mesaj gönderildiğinde önceki TTS çıktısı durdurulur.
+- TTS utterance başlangıç/bitiş/hata callback'leri ses durumunu UI ile eşleştirir.
+- Henüz CI/APK ve fiziksel cihaz doğrulaması yapılmadı. PR açılmadı/merge edilmedi; yayın yok. Worker, D1, hafıza şeması, secret ve mevcut cihaz verileri değiştirilmedi.
