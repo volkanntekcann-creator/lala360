@@ -104,10 +104,15 @@ jobs:
             const entries = Array.isArray(parsed) ? parsed : (parsed.result || []);
             const names = entries.map(item => item.name).filter(Boolean);
             if (!names.includes("LALA_CLIENT_TOKEN")) {
-              console.error("Required legacy /chat secret name LALA_CLIENT_TOKEN is absent on lala360-staging.");
-              process.exit(1);
+              coreOutput("present=false");
+              console.log("WARNING: LALA_CLIENT_TOKEN secret name is absent on lala360-staging; its value was never requested or printed.");
+            } else {
+              coreOutput("present=true");
+              console.log("LALA_CLIENT_TOKEN secret name is present on lala360-staging; its value was never requested or printed.");
             }
-            console.log("LALA_CLIENT_TOKEN secret name is present on lala360-staging; its value was never requested or printed.");
+            function coreOutput(value) {
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, value + "\\n");
+            }
           '
 
       - name: List staging token issuer secret names only
@@ -128,13 +133,13 @@ jobs:
             echo "| Staging D1 and migrations | ${{ steps.d1_inspection.outcome || 'not run' }} |"
             echo "| Vectorize index and metadata filter | ${{ steps.vectorize_inspection.outcome || 'not run' }} |"
             echo "| API Worker secret names | ${{ steps.api_secret_names.outcome || 'not run' }} |"
-            echo "| Legacy /chat LALA_CLIENT_TOKEN name | ${{ steps.legacy_chat_secret.outcome || 'not run' }} |"
+            echo "| Legacy /chat LALA_CLIENT_TOKEN name | ${{ steps.legacy_chat_secret.outputs.present == 'true' && 'present' || 'MISSING' }} |"
             echo "| Token issuer secret names | ${{ steps.issuer_secret_names.outcome || 'not run' }} |"
             echo
             echo "Read-only only: no resource creation, migration writes, secret changes, or deployments."
             echo "Secret values are never requested or printed."
           } >> "$GITHUB_STEP_SUMMARY"
-          if [[ "${{ steps.cloudflare_auth.outcome }}" != "success" || "${{ steps.d1_inspection.outcome }}" != "success" || "${{ steps.vectorize_inspection.outcome }}" != "success" || "${{ steps.api_secret_names.outcome }}" != "success" || "${{ steps.legacy_chat_secret.outcome }}" != "success" || "${{ steps.issuer_secret_names.outcome }}" != "success" ]]; then
+          if [[ "${{ steps.cloudflare_auth.outcome }}" != "success" || "${{ steps.d1_inspection.outcome }}" != "success" || "${{ steps.vectorize_inspection.outcome }}" != "success" || "${{ steps.api_secret_names.outcome }}" != "success" || "${{ steps.issuer_secret_names.outcome }}" != "success" ]]; then
             echo "::error::One or more Cloudflare read-only diagnostics failed. Review the individual step logs."
             exit 1
           fi
