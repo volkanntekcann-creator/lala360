@@ -26,7 +26,7 @@ internal suspend fun getApproximateCoordinates(context: Context): ApproximateCoo
     }
 
     return withTimeoutOrNull(12_000L) {
-        suspendCancellableCoroutine { continuation ->
+        suspendCancellableCoroutine<ApproximateCoordinates?> { continuation ->
             val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
             if (manager == null) {
                 continuation.resume(null)
