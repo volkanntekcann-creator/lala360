@@ -33,7 +33,11 @@ const authHeaders = (userId = "user-a") => ({
   Authorization: "Bearer " + sessionToken(userId),
   "Content-Type": "application/json"
 });
-const apiEnv = extra => ({ ...envBase, ...extra });
+const apiEnv = extra => ({
+  ...envBase,
+  AUTH_CHALLENGE_LIMITER: { limit: async () => ({ success: true }) },
+  ...extra
+});
 
 function assertErrorContract(response, expectedCode) {
   return response.json().then(body => {
@@ -61,6 +65,12 @@ function fakeD1() {
       return {
         bind(...args) { values = args; return this; },
         async all() {
+          if (sql.includes("FROM memory_vector_cleanup")) {
+            const [owner] = values;
+            return { results: vectorCleanup.filter(row => row.user_id === owner && row.status === "failed")
+              .slice(0, 25).map(({ memory_id, status, attempts, next_attempt_at, last_error_code, created_at }) =>
+                ({ memory_id, status, attempts, next_attempt_at, last_error_code, created_at })) };
+          }
           if (sql.includes("FROM memory_vector_sync")) {
             const [owner] = values;
             return { results: vectorSync.filter(row => row.user_id === owner) };
@@ -101,6 +111,17 @@ function fakeD1() {
           return safe;
         },
         async run() {
+          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'pending'")) {
+            const [next_attempt_at, user_id, memory_id] = values;
+            const row = vectorCleanup.find(item => item.user_id === user_id &&
+              item.memory_id === memory_id && item.status === "failed");
+            if (!row) return { meta: { changes: 0 } };
+            Object.assign(row, {
+              status: "pending", attempts: 0, next_attempt_at,
+              lease_until: null, lease_token: null, last_error_code: null
+            });
+            return { meta: { changes: 1 } };
+          }
           if (sql.startsWith("INSERT INTO memory_vector_cleanup")) {
             const [user_id, memory_id, vector_id, next_attempt_at, created_at] = values;
             if (!vectorCleanup.some(item => item.user_id === user_id && item.memory_id === memory_id)) {
@@ -810,4 +831,78 @@ test("repeated DELETE requests reuse the existing cleanup job without new queue 
   assert.equal(repeated.status, 200);
   assert.equal(DB.deletions.length, 1);
   assert.equal(DB.vectorCleanup.length, 1);
+});
+
+
+test("failed cleanup diagnostics expose only the authenticated user's sanitized jobs", async () => {
+  const DB = fakeD1();
+  DB.vectorCleanup.push(
+    { user_id: "user-a", memory_id: "own-failed", status: "failed", attempts: 6,
+      next_attempt_at: "2026-12-29T12:00:00.000Z", last_error_code: "VECTOR_DELETE_FAILED",
+      created_at: "2026-12-29T11:00:00.000Z", vector_id: "must-not-leak" },
+    { user_id: "user-b", memory_id: "other-failed", status: "failed", attempts: 6,
+      next_attempt_at: "2026-12-29T12:00:00.000Z", last_error_code: "VECTOR_DELETE_FAILED",
+      created_at: "2026-12-29T11:00:00.000Z", vector_id: "other-vector" },
+    { user_id: "user-a", memory_id: "own-pending", status: "pending", attempts: 1,
+      next_attempt_at: "2026-12-29T12:00:00.000Z", created_at: "2026-12-29T11:00:00.000Z" }
+  );
+  const response = await worker.fetch(request("/v1/memory-cleanup", {
+    headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+  assert.equal(response.status, 200);
+  const jobs = (await response.json()).data;
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].memory_id, "own-failed");
+  assert.equal("vector_id" in jobs[0], false);
+  assert.equal(JSON.stringify(jobs).includes("other-failed"), false);
+});
+
+test("failed cleanup retry is user-scoped and requeues only terminal failed jobs", async () => {
+  const DB = fakeD1();
+  DB.vectorCleanup.push(
+    { user_id: "user-a", memory_id: "own-failed", status: "failed", attempts: 6,
+      next_attempt_at: "2026-12-29T12:00:00.000Z", lease_until: "expired",
+      lease_token: "old-lease", last_error_code: "VECTOR_DELETE_FAILED" },
+    { user_id: "user-a", memory_id: "own-pending", status: "pending", attempts: 1,
+      next_attempt_at: "2026-12-29T12:00:00.000Z" }
+  );
+  const forbidden = await worker.fetch(request("/v1/memory-cleanup/own-failed/retry", {
+    method: "POST", headers: authHeaders("user-b")
+  }), apiEnv({ DB }));
+  assert.equal(forbidden.status, 404);
+  assert.equal(DB.vectorCleanup[0].status, "failed");
+
+  const response = await worker.fetch(request("/v1/memory-cleanup/own-failed/retry", {
+    method: "POST", headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+  assert.equal(response.status, 202);
+  assert.deepEqual((await response.json()).data, { queued: true, memory_id: "own-failed" });
+  assert.equal(DB.vectorCleanup[0].status, "pending");
+  assert.equal(DB.vectorCleanup[0].attempts, 0);
+  assert.equal(DB.vectorCleanup[0].lease_until, null);
+  assert.equal(DB.vectorCleanup[0].lease_token, null);
+  assert.equal(DB.vectorCleanup[0].last_error_code, null);
+
+  const pendingRetry = await worker.fetch(request("/v1/memory-cleanup/own-pending/retry", {
+    method: "POST", headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+  assert.equal(pendingRetry.status, 404);
+});
+
+test("authenticated API is rate limited by user and fails closed when limiter is unavailable", async () => {
+  const DB = fakeD1();
+  const denied = await worker.fetch(request("/v1/memories", {
+    headers: authHeaders("user-a")
+  }), apiEnv({ DB, AUTH_CHALLENGE_LIMITER: { limit: async ({ key }) => {
+    assert.equal(key, "api:user-a");
+    return { success: false };
+  } } }));
+  assert.equal(denied.status, 429);
+  await assertErrorContract(denied, "USER_RATE_LIMITED");
+
+  const unavailable = await worker.fetch(request("/v1/memories", {
+    headers: authHeaders("user-a")
+  }), apiEnv({ DB, AUTH_CHALLENGE_LIMITER: null }));
+  assert.equal(unavailable.status, 503);
+  await assertErrorContract(unavailable, "USER_RATE_LIMITER_UNAVAILABLE");
 });
