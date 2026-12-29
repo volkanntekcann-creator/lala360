@@ -232,3 +232,37 @@ test("delegated child can use a subset of parent scopes", () => {
   });
   assert.equal(decision(input).decision, "allow");
 });
+
+
+test("client memory_permission false cannot override valid server consent", () => {
+  const base = validContext();
+  const context = {
+    ...base,
+    agent: {
+      id: "memory_context.v1",
+      enabled: true,
+      versionAllowed: true,
+      allowedTaskTypes: ["recall"],
+      allowedToolIds: ["memory.search"],
+      allowedDataScopes: ["memory.read"]
+    },
+    task: { type: "recall" },
+    tool: {
+      id: "memory.search",
+      enabled: true,
+      operation: "search",
+      allowedOperations: ["search"],
+      readOnly: true,
+      sideEffect: false
+    },
+    resource: {
+      resolved: true,
+      target: "memory-set:user-a",
+      ownerUserId: "user-a",
+      dataScope: "memory.read"
+    },
+    consent: { verified: true, memoryReadAllowed: true, version: "consent-v1" },
+    memory_permission: false
+  };
+  assert.equal(decision(context).decision, "allow");
+});
