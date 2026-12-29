@@ -45,6 +45,59 @@ internal class AuthApi(
         request("/v1/auth/logout", "POST", JSONObject().put("refresh_token", refreshToken))
     }
 
+    fun upsertMemory(accessToken: String, item: MemoryItem) {
+        val content = JSONObject().put("title", item.title).put("detail", item.detail).toString()
+        request(
+            "/v1/memories",
+            "POST",
+            JSONObject().put("id", item.id).put("content", content).put("type", "manual"),
+            accessToken
+        )
+    }
+
+    fun deleteMemory(accessToken: String, memoryId: String) {
+        require(memoryId.isNotBlank())
+        request("/v1/memories/" + java.net.URLEncoder.encode(memoryId, "UTF-8"), "DELETE", null, accessToken)
+    }
+
+    fun listMemories(accessToken: String): List<MemoryItem> {
+        val envelope = request("/v1/memories", "GET", null, accessToken)
+        val data = envelope.optJSONArray("data") ?: JSONArray()
+        return (0 until data.length()).mapNotNull { index ->
+            val row = data.optJSONObject(index) ?: return@mapNotNull null
+            val content = row.optString("content")
+            val decoded = runCatching { JSONObject(content) }.getOrNull()
+            val title = decoded?.optString("title").orEmpty()
+            val detail = decoded?.optString("detail").orEmpty()
+            if (title.isBlank() || detail.isBlank()) null
+            else MemoryItem(title, detail, row.optString("id"))
+        }
+    }
+
+    fun syncOutbox(accessToken: String, entries: List<MemoryOutboxEntry>): List<String> {
+        val acknowledged = mutableListOf<String>()
+        entries.sortedBy { it.createdAtMillis }.forEach { entry ->
+            when (entry.operation) {
+                MemoryMutationType.UPSERT -> {
+                    val content = JSONObject()
+                        .put("title", entry.title)
+                        .put("detail", entry.detail)
+                        .toString()
+                    request(
+                        "/v1/memories",
+                        "POST",
+                        JSONObject().put("id", entry.memoryId)
+                            .put("content", content).put("type", "manual"),
+                        accessToken
+                    )
+                }
+                MemoryMutationType.DELETE -> deleteMemory(accessToken, entry.memoryId)
+            }
+            acknowledged += entry.operationId
+        }
+        return acknowledged
+    }
+
     fun chat(
         accessToken: String,
         message: String,
@@ -90,7 +143,7 @@ internal class AuthApi(
     private fun request(
         path: String,
         method: String,
-        body: JSONObject,
+        body: JSONObject?,
         accessToken: String? = null
     ): JSONObject {
         require(baseUrl.startsWith("https://")) { "Güvenli sunucu adresi gerekli." }
