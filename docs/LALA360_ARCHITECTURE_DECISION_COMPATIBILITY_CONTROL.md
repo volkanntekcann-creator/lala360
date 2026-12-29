@@ -190,10 +190,10 @@ Koşullar:
 ### 10.4 PR #145 doğrulama kaydı
 
 - PR #145 yalnızca bu doküman dosyasını ekler; Android/Worker kaynak kodu veya veri şeması değişikliği içermez.
-- PR head commit'i `2da7350de2ad726696565f3203bbfab682a4f85b` için Android CI #978 başarılıdır.
+- Güncel PR head commit'i `11e3fc597e135efeaf05efc41a2891adfd867eca` için Android CI #979 başarılıdır. Önceki commit `2da7350de2ad726696565f3203bbfab682a4f85b` için CI #978 de başarılı tamamlanmıştır.
 - Workflow adımları arasında Worker birim testleri, D1 migration SQLite uyumluluk kontrolü, Android unit testleri, debug APK derlemesi, APK imza kontrolü ve artifact yükleme başarılı tamamlanmıştır.
 - Bu CI sonucu dokümanın içerik doğruluğunu, gerçek cihaz davranışını, canlı staging/production durumunu veya ajan sisteminin çalıştığını kanıtlamaz.
-- Cloudflare botunun aynı commit için `volkan-os` adlı ayrı Worker'a ait başarısız ve dağıtılmamış build kaydı, Lala360 API Worker dağıtımı olarak yorumlanmamalıdır.
+- Cloudflare botunun önceki doküman commit'i `2da7350` için verdiği `volkan-os` adlı ayrı Worker'a ait başarısız ve dağıtılmamış build kaydı, Lala360 API Worker dağıtımı olarak yorumlanmamalıdır. Bu kayıt güncel PR head'i için doğrulanmış bir Lala360 API build sonucu değildir.
 
 ## 11. Değişiklik kaydı
 
