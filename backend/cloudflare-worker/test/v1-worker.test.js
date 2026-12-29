@@ -736,3 +736,34 @@ test("P0 M07: stale vector matches for a deleted memory are revalidated against 
   assert.equal(body.data.trace.retrieval_status, "ok");
   assert.equal(JSON.stringify(received).includes("SENTETIK_SILINMIS_NOT_7F31"), false);
 });
+
+
+test("immediate vector deletion completes its queue record and removes sync metadata", async () => {
+  const DB = fakeD1();
+  const created = await worker.fetch(request("/v1/memories", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({ id: "memory-immediate-cleanup", content: "synthetic note" })
+  }), apiEnv({ DB }));
+  assert.equal(created.status, 201);
+
+  DB.vectorSync.push({
+    user_id: "user-a", memory_id: "memory-immediate-cleanup",
+    content_hash: "synthetic-hash", embedding_model: "synthetic-model",
+    tenant_key: "synthetic-tenant", updated_at: new Date().toISOString()
+  });
+  const deletedVectorIds = [];
+  const response = await worker.fetch(request("/v1/memories/memory-immediate-cleanup", {
+    method: "DELETE",
+    headers: authHeaders("user-a")
+  }), apiEnv({
+    DB,
+    MEMORY_INDEX: { async deleteByIds(ids) { deletedVectorIds.push(...ids); } }
+  }));
+
+  assert.equal(response.status, 200);
+  assert.equal(DB.vectorCleanup.length, 1);
+  assert.equal(DB.vectorCleanup[0].status, "completed");
+  assert.equal(DB.vectorSync.length, 0);
+  assert.equal(deletedVectorIds.length, 1);
+});
