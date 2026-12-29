@@ -1,0 +1,62 @@
+package com.lala360.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AuthSessionVaultTest {
+    @Test fun encryptsAndRestoresSessionWithoutStoringPlainTokens() {
+        val store = FakeStore()
+        val vault = AuthSessionVault(store, PrefixCipher())
+        val session = AuthSession("access-value", "refresh-value", 123456789L, "google:user")
+
+        assertTrue(vault.save(session))
+        assertTrue(store.value!!.startsWith("encrypted:"))
+        assertFalse(store.value!!.contains("access-value"))
+        assertFalse(store.value!!.contains("refresh-value"))
+        assertEquals(session, vault.load())
+    }
+
+    @Test fun clearRemovesOnlyTheEncryptedSession() {
+        val store = FakeStore("encrypted:existing")
+        val vault = AuthSessionVault(store, PrefixCipher())
+        assertTrue(vault.clear())
+        assertNull(vault.load())
+        assertNull(store.value)
+    }
+
+    @Test fun rejectsIncompleteSessionWithoutOverwritingExistingValue() {
+        val store = FakeStore("encrypted:existing")
+        val vault = AuthSessionVault(store, PrefixCipher())
+        assertFalse(vault.save(AuthSession("", "refresh", 100L, "user")))
+        assertEquals("encrypted:existing", store.value)
+    }
+
+    @Test fun invalidCiphertextDoesNotReturnAPlaintextSession() {
+        val store = FakeStore("corrupt")
+        assertNull(AuthSessionVault(store, PrefixCipher()).load())
+        assertEquals("corrupt", store.value)
+    }
+
+    private class FakeStore(var value: String? = null) : AuthSessionStore {
+        override fun readEncryptedSession(): String? = value
+        override fun writeEncryptedSession(value: String): Boolean {
+            this.value = value
+            return true
+        }
+        override fun clearEncryptedSession(): Boolean {
+            value = null
+            return true
+        }
+    }
+
+    private class PrefixCipher : TokenCipher {
+        override fun encrypt(plainText: String): String = "encrypted:$plainText"
+        override fun decrypt(envelope: String): String {
+            require(envelope.startsWith("encrypted:"))
+            return envelope.removePrefix("encrypted:")
+        }
+    }
+}
