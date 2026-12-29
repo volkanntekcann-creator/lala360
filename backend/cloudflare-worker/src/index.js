@@ -33,7 +33,7 @@ async function handleWeatherRequest(request) {
   }
 
   const city = typeof body.city === "string" ? body.city.trim() : "";
-  if (!city || city.length > 80 || !/^[\\p{L}\\p{M}\\s.'-]{2,80}$/u.test(city)) {
+  if (!city || city.length > 80 || !/^[\p{L}\p{M}\s.'-]{2,80}$/u.test(city)) {
     return json({ error: "A valid city name is required" }, 400);
   }
   // The Android client resolves the city locally; raw device coordinates never reach this endpoint.
