@@ -1,9 +1,9 @@
 # Lala360 — Ajan Orkestrasyonu ve Merkezi Yetkilendirme Teknik Tasarımı
 
 **Belge türü:** Teknik tasarım / karar önerisi  
-**Sürüm:** 0.1-draft  
+**Sürüm:** 0.2-review  
 **Tarih:** 2026-12-29  
-**Durum:** Taslak — inceleme ve karar bekliyor  
+**Durum:** Güncellenmiş tasarım taslağı — teknik inceleme ve karar bekliyor  
 **Kapsam:** Salt okunur ajan orkestrasyonu, araç yetkilendirme ve mevcut mimariyle uyumluluk
 
 > Bu belge yalnızca tasarımdır. Kod, API, D1/Vectorize, secrets, Cloudflare yapılandırması, staging, production veya Android uygulaması değiştirme yetkisi vermez.
@@ -268,7 +268,10 @@ Bu uçlar mevcut değildir; yalnızca öneridir.
 
 Kurallar:
 - `user_id` istemci gövdesinden alınmaz.
-- `memory_permission` varsayılanı false; yalnızca açık boolean true ile hafıza erişimi değerlendirilebilir.
+- İstemciden gelen `memory_permission` alanı yalnızca bir istek/tercih sinyalidir; tek başına kullanıcı rızasının veya yetkisinin kanıtı değildir. `true` değeri hafıza erişimini otomatik olarak açamaz.
+- Sunucu, kullanıcının hafıza erişimine ilişkin güncel ve yetkili izin kaydını doğrulanmış kullanıcı kimliğiyle kendi güvenilir kaynağından kontrol etmelidir. İzin kaydı yoksa, belirsizse, geri çekilmişse veya doğrulama servisi hata verirse hafıza erişimi reddedilir (fail-closed).
+- İstemcinin/modelin gönderdiği `agent_id`, `tool_id`, `operation`, `target`, `data_scope`, araç listesi, rol, policy sonucu veya onay iddiası yetki kaynağı kabul edilmez. Sunucu, ajanı ve aracı statik registry'den çözmeli; izin verilen işlem, hedef ve veri kapsamını sunucu tarafı politika ile doğrulamalıdır.
+- Model yalnızca aday parametre önerebilir. Parametrelerin şeması, sınırları, hedefi ve kullanıcı kapsamı yürütmeden önce sunucuda doğrulanır; doğrulanamayan her alan reddedilir.
 - İstemcinin araç listesi veya izin seviyesi göndererek yetki yükseltmesine izin verilmez.
 - İstek boyutu, adım sayısı, model çağrısı ve çıktı token sınırı uygulanır.
 - İlk sürüm tek HTTP isteği içinde tamamlanır; kalıcı görev kuyruğu yoktur.
@@ -322,19 +325,29 @@ Bunlar mevcut veritabanında yokmuş gibi varsayılanmamalı; önce migration en
 
 ## 8. Güvenlik ve gizlilik gereksinimleri
 
+### 8.1 Güven sınırları ve yetki girdileri
+
+- Güvenilir principal yalnızca sunucuda doğrulanmış JWT'den türetilir; istek gövdesi, başlıkta kullanıcı tarafından beyan edilen kimlik veya model çıktısı principal oluşturamaz.
+- `agent_id`, `tool_id`, `task_type`, `operation`, `target`, `data_scope`, kaynak kimlikleri ve parametreler istemci/model kaynaklıysa güvenilmeyen girdidir. Sunucu bunları statik registry, doğrulanmış görev bağlamı ve sunucu politikasıyla eşleştirmeden çalıştırmaz.
+- İstemcinin `memory_permission: true` göndermesi rıza kanıtı değildir. Hafıza izni sunucunun yetkili izin kaynağından, doğrulanmış kullanıcıya bağlı olarak okunur; eksik, geri çekilmiş, tutarsız veya erişilemeyen izin durumunda hafıza aracı çalıştırılmaz.
+- Modelin oluşturduğu araç argümanları tür, uzunluk, izin verilen alan, hedef ve kapsam açısından doğrulanır. Modelin kendi açıklaması, chain-of-thought metni veya “kullanıcı izin verdi” iddiası politika girdisi olarak güvenilmez.
+- Alt ajan ve devredilen görev için izinler üst bağlamın kesişimiyle sınırlandırılır; hiçbir delege yeni kapsam veya daha yüksek yetki üretemez.
+
 Zorunlu ilkeler:
 1. **Deny-by-default:** Açıkça izin verilmemiş tüm ajan/araç/işlem kombinasyonları reddedilir.
 2. **JWT principal:** Kullanıcı kimliği yalnızca doğrulanmış claim'den alınır.
-3. **Tenant izolasyonu:** Her hafıza sorgusu kullanıcı kapsamlıdır; sonuçlar kaynak veride yeniden doğrulanır.
-4. **İzin ayrımı:** Hafıza bağlamı, hafıza senkronizasyonu ve gelecekteki dış işlem izinleri ayrı kalır.
-5. **Prompt injection savunması:** Hafıza, dosya ve web içeriği güvenilmeyen veri kabul edilir.
-6. **Yetki devri:** Alt ajan yetkisi üst ajan yetkisini aşamaz.
-7. **Sır yönetimi:** Token/secret modele, istemciye veya loglara aktarılmaz.
-8. **Tekrar oynatma koruması:** Dış etkili işlemler ilk sürümde yoktur; gelecekte eklenirse tekil işlem kimliği ve idempotency gerekir.
-9. **Kaynak sınırı:** İstek boyutu, model çağrısı, adım sayısı, çalışma süresi ve çıktı sınırı uygulanır.
-10. **Veri minimizasyonu:** Sadece görev için gereken bağlam gönderilir; gereksiz hafıza notları modele taşınmaz.
-11. **Hata davranışı:** Auth, policy veya hafıza doğrulama servisi hata verirse ilgili araç çalıştırılmaz.
-12. **Güvenilir sonuç:** Yapılmayan işlem yapılmış gibi anlatılmaz; kaynak ve belirsizlik açıkça belirtilir.
+3. **Sunucu kaynaklı yetki:** Ajan, araç, işlem, hedef ve veri kapsamı sunucudaki registry ve politika ile doğrulanır; istemci/model bunları yetkilendiremez.
+4. **Yetkili izin kaynağı:** Hafıza rızası istemci boolean'ından değil, sunucunun doğruladığı kullanıcı izin kaydından gelir; doğrulama başarısızsa erişim reddedilir.
+5. **Tenant izolasyonu:** Her hafıza sorgusu kullanıcı kapsamlıdır; sonuçlar kaynak veride yeniden doğrulanır.
+6. **İzin ayrımı:** Hafıza bağlamı, hafıza senkronizasyonu ve gelecekteki dış işlem izinleri ayrı kalır.
+7. **Prompt injection savunması:** Hafıza, dosya ve web içeriği güvenilmeyen veri kabul edilir.
+8. **Yetki devri:** Alt ajan yetkisi üst ajan yetkisini aşamaz.
+9. **Sır yönetimi:** Token/secret modele, istemciye veya loglara aktarılmaz.
+10. **Tekrar oynatma koruması:** Dış etkili işlemler ilk sürümde yoktur; gelecekte eklenirse tekil işlem kimliği ve idempotency gerekir.
+11. **Kaynak sınırı:** İstek boyutu, model çağrısı, adım sayısı, çalışma süresi ve çıktı sınırı uygulanır.
+12. **Veri minimizasyonu:** Sadece görev için gereken bağlam gönderilir; gereksiz hafıza notları modele taşınmaz.
+13. **Hata davranışı:** Auth, policy veya hafıza doğrulama servisi hata verirse ilgili araç çalıştırılmaz.
+14. **Güvenilir sonuç:** Yapılmayan işlem yapılmış gibi anlatılmaz; kaynak ve belirsizlik açıkça belirtilir.
 
 ## 9. Test ve kabul kriterleri
 
@@ -350,7 +363,9 @@ Kodlama aşaması ayrıca onaylandığında en az şu testler gerekir:
 - Model çıktısındaki izin iddiası policy kararını değiştiremez.
 
 ### Hafıza ve tenant izolasyonu
-- Hafıza izni false/eksik olduğunda hafıza aracı çağrılmaz.
+- İstemciden gelen `memory_permission: true` olsa bile sunucu tarafındaki yetkili izin kaydı doğrulanmadığında hafıza aracı çağrılmaz.
+- İzin kaynağı erişilemez, bozuk, tutarsız veya geri çekilmiş olduğunda hafıza erişimi fail-closed reddedilir.
+- İstemci/model tarafından değiştirilen `agent_id`, `tool_id`, `operation`, `target` veya `data_scope` allowlist/policy kontrolünü aşamaz.
 - Kullanıcı A, kullanıcı B'nin hafıza kaydını alamaz.
 - Silinmiş hafıza sonucu bağlama eklenmez.
 - D1 veya Vectorize hatasında fail-closed davranılır.
@@ -424,7 +439,7 @@ Bu soruların yanıtı olmadan kodlama kapsamı genişletilmemelidir.
 - Bu belgeyi tasarım adayı olarak incelemeye al.
 - İlk uygulama hedefini yalnızca Authorization Engine saf politika fonksiyonları ve test tasarımıyla sınırla.
 - Android UI, API, D1, Vectorize, Worker dağıtımı ve harici araç entegrasyonunu bu aşamaya dahil etme.
-- Önce PR #145 karar koruma belgesini ayrı olarak kabul et; bu tasarım belgesini de ayrı incele.
+- PR #145 karar koruma belgesi 2026-12-29 tarihinde squash merge ile `main` dalına alınmıştır (merge commit: `030e88ae0397eeed905cb5fccd0a43f4a64e7858`). Bu belge artık tasarımın uyumluluk kontrolü için ana dala alınmış referans belgedir; PR #146 yine bağımsız teknik inceleme gerektirir.
 - Kodlama, merge, staging, production ve harcama için ayrı açık onay iste.
 
 **Bu belgenin PR olarak açılması, önerilen tasarımın kabul edildiği veya uygulanmasına izin verildiği anlamına gelmez.**
