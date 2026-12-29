@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS memory_vector_cleanup (
   attempts INTEGER NOT NULL DEFAULT 0,
   next_attempt_at TEXT NOT NULL,
   lease_until TEXT,
+  lease_token TEXT,
   last_error_code TEXT,
   created_at TEXT NOT NULL,
   completed_at TEXT,
