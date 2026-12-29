@@ -23,7 +23,7 @@ const sampleWeather = {
     precip: 0,
     precipprob: 10,
     windspeed: 8.2,
-    conditions: "Partially cloudy"
+    conditions: "Parçalı bulutlu"
   }
 };
 
@@ -74,6 +74,8 @@ test("weather route returns real provider fields and attribution for a city", as
     assert.match(body.reply, /Visual Crossing/);
     assert.match(requestedUrl, /Eski%C5%9Fehir/);
     assert.doesNotMatch(requestedUrl, /key=/i);
+    assert.match(requestedUrl, /lang=tr/);
+    assert.match(requestedUrl, /appid=lala360/);
     assert.equal(cacheOptions.cacheTtl, 600);
   } finally {
     globalThis.fetch = originalFetch;
