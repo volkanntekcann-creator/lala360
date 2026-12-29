@@ -151,13 +151,15 @@ internal class AuthApi(
             requestMethod = method
             connectTimeout = 15000
             readTimeout = 45000
-            doOutput = true
+            doOutput = body != null
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             accessToken?.let { setRequestProperty("Authorization", "Bearer $it") }
         }
         try {
-            connection.outputStream.use {
-                it.write(body.toString().toByteArray(Charsets.UTF_8))
+            if (body != null) {
+                connection.outputStream.use {
+                    it.write(body.toString().toByteArray(Charsets.UTF_8))
+                }
             }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
