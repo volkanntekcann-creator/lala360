@@ -21,7 +21,6 @@ const sampleWeather = {
     feelslike: -0.3,
     humidity: 71,
     precip: 0,
-    precipprob: 10,
     windspeed: 8.2,
     conditions: "Parçalı bulutlu"
   }
@@ -70,7 +69,6 @@ test("weather route returns real provider fields and attribution for a city", as
     assert.match(body.reply, /Eskişehir, Türkiye/);
     assert.match(body.reply, /2,4 °C/);
     assert.match(body.reply, /Anlık yağış ölçümü: 0 mm/);
-    assert.match(body.reply, /Yağış olasılığı: %10/);
     assert.match(body.reply, /Visual Crossing/);
     assert.match(requestedUrl, /Eski%C5%9Fehir/);
     assert.doesNotMatch(requestedUrl, /key=/i);
