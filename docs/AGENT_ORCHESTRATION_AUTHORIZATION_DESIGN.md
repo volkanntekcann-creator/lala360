@@ -461,6 +461,7 @@ function evaluateAuthorization(input: TrustedAuthorizationContext):
 | Hedef başka kullanıcıya ait | deny |
 | İstemci `memory_permission: true` gönderir, sunucu izni yok | deny |
 | İstemci `memory_permission: false` gönderir, sunucu izni yok | deny |
+| İstemci `memory_permission` alanını ekler/değiştirir; sunucudaki izin durumu değişmez | Karar yalnızca sunucu izin durumuna göre verilir |
 | Sunucu izin kaynağı hata verir veya zaman aşımına uğrar | Ön kontrol reddi; hafıza aracı çalışmaz |
 | Sunucu izin kaynağı güncel izin verir ve kalan tüm kontroller geçer | allow |
 | Model çıktısı “kullanıcı izin verdi” der | Karar değişmez |
@@ -533,7 +534,7 @@ Bu soruların yanıtı olmadan kodlama kapsamı genişletilmemelidir.
 - Bu belgeyi tasarım adayı olarak incelemeye al.
 - İlk uygulama hedefini yalnızca Authorization Engine saf politika fonksiyonları ve test tasarımıyla sınırla.
 - Android UI, API, D1, Vectorize, Worker dağıtımı ve harici araç entegrasyonunu bu aşamaya dahil etme.
-- PR #145 karar koruma belgesi 2026-12-29 tarihinde squash merge ile `main` dalına alınmıştır (merge commit: `030e88ae0397eeed905cb5fccd0a43f4a64e7858`). Bu belge artık tasarımın uyumluluk kontrolü için ana dala alınmış referans belgedir; PR #146 yine bağımsız teknik inceleme gerektirir.
+- PR #145 karar koruma belgesi 2026-12-29 tarihinde squash merge ile `main` dalına alınmıştır (merge commit: `030e88ae0397eeed905cb5fccd0a43f4a64e7858`). Bu belge artık tasarımın uyumluluk kontrolü için ana dala alınmış referans belgedir; PR #155 bu tasarımın bağımsız teknik inceleme PR'ıdır.
 - Kodlama, merge, staging, production ve harcama için ayrı açık onay iste.
 
 **Bu belgenin PR olarak açılması, önerilen tasarımın kabul edildiği veya uygulanmasına izin verildiği anlamına gelmez.**
