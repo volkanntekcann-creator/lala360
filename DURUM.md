@@ -1,3 +1,357 @@
 # LALA360 DURUM RAPORU
 
+## 2026-12-28 — Living Universe ORB v1.0 prototipi
 
+- Kullanıcı onayıyla A — Living Universe görsel yönü için izole Jetpack Compose Canvas prototipi hazırlandı.
+- Yeni bileşen: `LivingUniverseOrb.kt`; beş açık semantik durum (hazır, dinliyor, düşünüyor, hatırlatıyor, uyarıyor), Türkçe erişilebilirlik açıklamaları ve Reduced Motion parametresi içerir.
+- Yeni birim testleri: `LivingUniverseOrbStateTest.kt`; beş durumun etiketlerini ve kapsamını kontrol eder.
+- Mevcut `MainActivity.kt` içindeki ORB henüz değiştirilmedi; prototip uygulamaya bağlanmadı. Mikrofon, hatırlatma veya uyarı tetikleyicisi eklenmedi.
+- Worker, D1, hafıza/veritabanı şeması, secret, staging, production ve kurulu cihazdaki uygulama/veriler değiştirilmedi.
+- GitHub Actions Android CI başarılı (run #958, commit `043b5c21f19e1ab497b1da1ec0c3566d3b6408ac`). Worker testleri, SQLite uyumluluk motorunda D1 migration testleri, Android unit testleri, Debug APK derlemesi ve APK imza doğrulaması geçti; APK artifact olarak yüklendi.
+- Gerçek cihaz görsel/performance testi yapılmadı; PR birleştirilmedi ve yayın yapılmadı.
+
+
+## 2026-12-26 — Android Keystore PR #115 birleştirme
+
+- PR #115 squash yöntemiyle birleştirildi: https://github.com/volkanntekcann-creator/lala360/pull/115.
+- Birleştirme commit'i: `1bc8837b887e35f30624075b4ce46c37d4e8becc`.
+- Beş dosya değişti: `DURUM.md`, `app/build.gradle.kts`, `MainActivity.kt`, `TokenVault.kt`, `TokenVaultTest.kt`.
+- PR öncesi CI run #747 başarılıydı; Worker testleri, SQLite/D1 migration uyumluluk kontrolü, Android testleri, debug APK derlemesi, imza doğrulaması ve artifact yükleme tamamlandı. PR sonrası main dalında yeni Android CI run #754 (ID `51848998344`) başlatıldı; bu rapor hazırlanırken devam ediyordu.
+- Önceki PR kontrolündeki Cloudflare `Workers Builds: volkan-os` başarısızlığı açıklanmış değildir. PR #115 yalnız Android kaynaklarını değiştirdi; Worker/D1, migration, secret, staging ve production değişikliği yapılmadı. Cloudflare build loguna erişim sağlanamadığı için hata nedeni hâlâ açık risk.
+- Gerçek Android cihaz üzerinde Keystore davranışı ve release signing henüz doğrulanmadı. CI debug APK imza kontrolü release signing key kanıtı değildir.
+
+
+Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğrulama durumu
+
+## Proje durumu
+- Android uygulamasının mevcut çalışan sürümü korunacak; hiçbir görev mevcut uygulamayı silme, sıfırlama veya yeniden kurma gerektirmeyecek.
+- Ana geliştirme dalı: `main`.
+- Bu dosya, repo ve PR durumunu takip etmek için doğrulanmış bilgilerle güncellenir.
+
+## Tamamlananlar
+- **PR #9 – Connect local saved memories to Lala AI:** 15 Aralık 2026 tarihinde birleştirildi.
+- Yerel kullanıcı hafızası notlarının AI isteğine bağlam olarak eklenmesi ve Worker tarafında doğrulanması PR #9 kapsamında tamamlandı.
+- Yerel hafıza notları cihazda tutulur; PR #9 tek başına bulut veritabanı veya otomatik hafıza çıkarımı getirmemiştir.
+- **PR #16 – Lala360 çalışma kuralları ve durum raporu:** 19 Aralık 2026 tarihinde birleştirildi (squash merge).
+  - Birleştirme commit'i: `96dc778673d6ec039ba4d1cddc2e3529390628fa`.
+  - PR kapsamı yalnızca `DURUM.md` ve `LALA360_CALISMA_KURALLARI.md` dosyalarının eklenmesidir; uygulama kaynak koduna dokunulmamıştır.
+  - Çalışma kuralları; mevcut uygulamayı koruma, teknik işi mümkün olduğunca kendin yürütme ve PR merge/veritabanı-hafıza değişikliği/yayın için kullanıcı onayı şartlarını içerir.
+
+## Sürenler / açık PR'lar
+- **PR #10 – PostgreSQL-backed persistent memory API:** Açık. FastAPI + PostgreSQL tabanlı kalıcı hafıza API'si ve Android bağlantısını öneriyor. PostgreSQL sunucusu/veritabanı kurulumu ve canlı dağıtım PR kapsamı dışında.
+- **PR #13 – Cloudflare D1 persistent memory:** Açık taslak. D1 tabanlı alternatif kalıcı hafıza uygulamasını içeriyor; staging altyapısı ve uçtan uca doğrulama gerektiriyor.
+- **PR #14 – Turkish memory benchmark and evaluator regression coverage:** Açık taslak. Türkçe hafıza benchmark'ı ve regresyon testleri; son commit için CI sonucu ayrıca doğrulanmalı.
+- **PR #15 – Scheduled Lala360 maintenance watchdog:** Açık taslak. Salt okunur zamanlanmış kalite kontrolü; merge edilmedi ve dağıtım yapmıyor.
+- `feature/persistent-memory-backend` dalı mevcut.
+
+## Yeni teknik plan (19 Aralık 2026)
+- **PR #18 – Kalıcı hafıza mimari karar ve uygulama planı:** Açık; yalnızca `docs/PERSISTENT_MEMORY_DECISION_PLAN.md` ve `DURUM.md` dokümantasyonu. Mimari seçenekler, maliyet/işletim/ölçek/backup, auth/refresh, gizlilik/KVKK, ortak hata düzeltmeleri ve merge öncesi kapılar belgelendi. Head commit için GitHub Actions run görünmüyor; APK build dokümantasyon-only değişiklik için uygulanabilir değil.
+- Kullanıcının ilettiği Claude bağımsız denetim özeti dikkate alındı. Ham Claude raporu bu çalışma alanında bulunmadığından, Claude'ye atfedilen ek bulgular kullanıcının aktardığı beş maddeyle sınırlı.
+- PR #10 ve #13 açık; hiçbir mimari seçilmedi, DB oluşturulmadı, şema değiştirilmedi, PR merge edilmedi, staging/production dağıtımı yapılmadı.
+- PR #17 ve #18 ikisi de `DURUM.md` değiştiriyor. PR #17 merge edilirse PR #18'in bu dosyası ana dala göre yeniden güncellenip kontroller tekrarlanmalı.
+- Önerilen ortak düzeltmeler ayrı küçük PR'lar: PR-A form/yerel outbox güvenliği; PR-B UUID/idempotent aktarım; PR-D Android Keystore token storage. PR-C `default` owner fallback'ini yalnızca PR #10 seçilirse kaldırır. PR-E auth/refresh; PR-F encryption/audio retention; PR-G export/delete/audit.
+- Kullanıcı Cloudflare Worker + D1 mimarisini (A) seçti. KVKK yurt dışı aktarım incelemesi genel yayın öncesi zorunlu kapıdır.
+
+## Sıradaki görev
+1. Kullanıcı A (Cloudflare Worker + D1) veya B (FastAPI + PostgreSQL) mimarisini seçsin; bu karar verilmeden backend'e özgü kod/şema değişikliği yok.
+2. Seçimden sonra PR-A, PR-B ve PR-D'yi ayrı küçük PR'lar olarak hazırla; PR-B için mevcut id alanının yeterliliğini kontrol et, yeni şema gerekiyorsa önce açık onay al.
+3. PR #10 seçilirse PR-C; her iki seçenekte gerçek auth ve refresh için PR-E.
+4. Gizlilik, export/delete/audit ve ses veri saklama için PR-F/PR-G; KVKK hukuk/uyum incelemesi.
+5. Merge öncesi legacy `/chat`, package/signature, güncel CI, Cloudflare preview ve gerçek DB staging kapılarını tamamla.
+6. Kalıcı hafıza kararlı hale geldikten sonra ses tetikleme ve uyarı motoruna geç.
+
+## Açık riskler / sorular
+- PR #10 ve PR #13 farklı kalıcı hafıza altyapıları öneriyor. Tek mimari seçilmeden ikisini birden üretime almak veri tutarlılığı ve bakım karmaşası yaratabilir.
+- PR #10'da `LALA_MEMORY_USER_ID` tanımsızsa `default` kullanıcı fallback'i var (`backend/memory-api/app/main.py:68-70`).
+- PR #10/#13 Android hafıza formu API sonucu beklenmeden temizleniyor (PR #10 `MainActivity.kt:519-520`; PR #13 `:514-515`); API hatasında not kaybolabilir.
+- Her iki PR'da istemci token'ları SharedPreferences düz metin tutuluyor (PR #10 `MainActivity.kt:83,139-143`; PR #13 `:78,134-138`).
+- Yerel->uzak aktarım title/detail eşleşmesine dayanıyor; istemci UUID'si ve idempotent retry garantisi kanıtlanmadı.
+- Cloudflare D1 jurisdiction seçeneklerinde Türkiye yok; KVKK yurt dışı aktarım mekanizması hukuk/uyum incelemesi gerektirir.
+- PR #13 için staging ortamı, token issuer, D1 kaynakları ve Android uçtan uca testleri doğrulanmadan canlı kullanım uygun değil.
+- PR #14'teki küçük/sentetik benchmark sonuçları üretim doğruluğu kanıtı değildir; gerçek kullanıcı verisi kullanılmadan, gizlilik korumalı daha geniş testlerle doğrulanmalıdır.
+- PR #15'in zamanlanmış workflow'u yalnızca kalite kontrolü yapar; kodu kendiliğinden düzeltmez veya dağıtmaz.
+- PR #16 dokümantasyon-only değişiklikti; Android/APK derlemesi gerektirmiyordu. PR açıldıktan sonra GitHub API'sinde check run/workflow run görünmediği için CI sonucu doğrulanamadı.
+
+## Onay bekleyenler
+- Kalıcı hafıza yığını: Cloudflare Worker + D1 mi, FastAPI + PostgreSQL mi?
+- Gerçek kullanıcı girişi: Google Credential Manager, Firebase email-link veya başka sağlayıcı mı?
+- Şifreleme/anahtar yönetimi, ses saklama, veri dışa aktarma/silme ve log saklama politikası.
+- PR #10 / PR #13 arasında kalıcı hafıza mimarisi seçimi ve buna bağlı veritabanı/hafıza modeli kararı.
+- İlgili PR'ların birleştirilmesi.
+- Herhangi bir staging/production dağıtımı veya kullanıcıya sürüm yayınlama.
+
+## Onaylanan uygulama kararı ve yetki sınırları
+- Mimari: Cloudflare Worker + D1. PR #10 (FastAPI/PostgreSQL) reddedildi; PR #13 main'e merge edilmeyecek, yalnız doğrulanmış bileşenleri aktarılacak.
+- PR #17 birleştirildi: `04c9838dd99190280247a31a1a52b90f67a41327`.
+- PR #18 bu kararı ve yürütme kapılarını belgeleyen dokümantasyon PR'ıdır.
+- Kod dalı: `feature/d1-persistent-memory`, güncel main tabanlı. PR-A, PR-B, PR-D, PR-E ayrı ve sıralı; bir önceki incelenip entegrasyon dalına alınmadan sonraki açılmaz.
+- PR-E: ilk sürümde yalnız Google Credential Manager; backend ID token doğrulaması yapar. `user-a/user-b` test issuer üretim koduna taşınmaz. Firebase/e-posta girişi sonraki aşamadır.
+- PR-C kapsam dışı. Per-user ayrı encryption key ertelendi. İlk sürüm öncesi PR-A/B/D/E + backup/restore provası + yerel hafıza taşıma testi gerekir. Genel yayın öncesi PR-G + KVKK metinleri gerekir.
+- Üretim Worker'ına dokunulmaz; yeni sürüm ayrı staging Worker'da çalışır. Staging kaynağı, migration, dağıtım ve her şema değişikliği için ayrı açık onay gerekir.
+- APK imzası debug/release olarak kanıtlanacak. Sabit release keystore önerisi ve iki konumlu şifreli yedekleme planı hazırlanacak; kullanıcı onayı olmadan anahtar üretilmeyecek.
+- Her PR, staging ve APK için geri alma planı ve mevcut telefondaki yerel hafızanın kayıpsız taşınma testi zorunludur.
+
+## Güncel sıradaki görev
+1. PR #18'in son dokümantasyon commit'inde CI ve mergeability kanıtını kontrol etmek; dosya listesini kullanıcıya sunmak ve dokümantasyon yetkisi kapsamında birleştirmek.
+2. PR #18 merge edildikten sonra `feature/d1-persistent-memory` dalını güncel main üzerinden oluşturmak.
+3. PR #13'ten doğrulanmış D1 bileşenlerini salt kod incelemesiyle seçmek; test issuer'ı hariç tutmak. Şema/staging/deploy yok.
+4. PR-A'yı tek başına geliştirmek, test etmek ve açmak; review/integration sonrası PR-B, ardından PR-D ve PR-E.
+
+
+## 2026-12-21 — Staging rollout workflow keşif düzeltmesi
+
+- PR #61 ile eklenen `.github/workflows/staging-memory-deletion-rollout.yml` yalnızca `staging` dalında bulunuyordu. GitHub Actions arayüzü workflow'u listemedi; bu nedenle önceki dispatch denemesi tetiklenemedi.
+- Düzeltme: Aynı kontrollü workflow, GitHub `workflow_dispatch` tetikleyicisinin varsayılan dalda keşfedilebilmesi için `main` tabanlı ayrı bir PR ile eklenecek.
+- Workflow yine yalnızca `staging` ref'i ve `confirm_staging=true` ile çalışır; D1 hedefi `lala360-memory-staging`, Worker hedefi `lala360-staging`. Production kaynaklarına erişim adımı yoktur.
+- Bu değişiklik workflow tanımını varsayılan dala görünür kılar; migration veya Worker dağıtımı kendiliğinden başlatmaz. PR birleştirme ve sonrasında staging rollout ayrı onay kapılarıdır.
+
+
+## 2026-12-21 — Lala360 görsel kimlik ilk uygulama
+
+- Ayrı çalışma dalı: `feat/premium-cosmic-visual-identity`.
+- İlk görsel iyileştirme mevcut Android sohbet ekranına uygulandı: kozmik koyu arka plan, mor/cyan vurgu paleti, markalı üst alan ve Lala karşılama kartı.
+- Aynı görsel dil Hafızam ve Ayarlar ekranlarına genişletildi; hafıza/ayar tanıtım kartları ve alt gezinme renkleri eklendi.
+- Sohbet gönderimi, yerel mesaj saklama, hafıza CRUD, ses tanıma/TTS ve Worker bağlantı akışlarının iş mantığı değiştirilmedi.
+- Değişiklik henüz PR/CI/APK doğrulamasından geçmedi; mevcut telefondaki kurulu uygulama ve veriler değiştirilmedi.
+- Sonraki kontrol: PR CI'sinde Android unit testleri, Debug APK build ve imza doğrulaması. Ekran boyutları ve metin taşmaları ayrıca gözden geçirilecek.
+
+
+## 2026-12-21 — Adaptive Cosmic arayüz geliştirmesi
+
+- Kullanıcının A2 (Adaptive Cosmic), sistem temasına otomatik uyum ve yatırımcı ilk izlenimi + günlük kullanım dengesi kararı doğrultusunda tasarım uygulandı.
+- PR #65, 21 Aralık 2026 tarihinde birleştirildi; merge commit'i `9ce2cea699cab6cf514cc77edbf51fb6b4b8ee14`. Birleşen sürümde Android sisteminin açık/koyu tema tercihi `isSystemInDarkTheme()` ile izleniyor; cyan/mor marka vurguları korunuyor.
+- Sohbet, Hafızam, Ayarlar, üst/alt gezinme ve kart yüzeyleri tema semantiğine dayalı renk şemalarına geçirildi. Sohbet ekranına Lala küresi eklendi.
+- PR #65 CI Run #586 başarılı: Worker testleri, Android Debug APK derlemesi, APK imza doğrulaması ve artifact yükleme adımları tamamlandı.
+- PR #65'in birleştirilmesinden sonra dar ekranlarda orb/metin çakışmasını önleme ve Hafızam ekranının boş durum/kaydırma düzenini iyileştirme değişiklikleri hazırlandı.
+- Bu takip çalışması PR #66 olarak açıldı; iki dosya değişiyor: `app/src/main/java/com/lala360/app/MainActivity.kt` ve `DURUM.md`. PR #66 CI Run #590 başarılı: Worker testleri, Android Debug APK derlemesi, APK imza doğrulaması ve artifact yükleme adımları tamamlandı.
+- Sohbet, hafıza CRUD, ses tanıma/TTS, Worker istekleri ve yerel kayıt akışlarının iş mantığı değiştirilmedi. Veritabanı/hafıza şeması, staging ve production ortamlarına dokunulmadı.
+- Gerçek Android cihazda açık/koyu tema, küçük ekran ve büyük yazı boyutu doğrulaması henüz yapılmadı.
+
+
+## 2026-12-21 — Araştırma ve kalite laboratuvarları envanteri
+
+- Kullanıcı, Hafıza Laboratuvarı ve Tasarım Laboratuvarı'nın korunup güçlendirilmesini; Davranış Laboratuvarı ve ortak deney/kanıt standardı oluşturulmasını onayladı.
+- İlk çalışma salt dokümantasyon kapsamındadır. Envanter ve işletim standardı `docs/RESEARCH_QUALITY_LABS.md` dosyasına eklendi.
+- Hafıza Laboratuvarı kaynakları `staging:backend/memory-lab/` altında doğrulandı. `dataset.tr.json` v2: 48 sentetik hafıza kaydı, 67 retrieval sorgusu ve 16 mutation senaryosu içeriyor.
+- Hafıza Laboratuvarı'nın mevcut evaluator, veri doğrulama, mutation testleri, deney kontrol döngüsü, embedding benchmark ve Colab notebook bileşenleri korunacak; bu PR'da taşınmayacak veya yeniden yazılmayacak.
+- Main dalındaki `memory-lab-autonomy.yml` ve `memory-lab-model-experiments.yml` workflow'ları kaynak kodu `staging` dalından checkout ediyor; kalıcı deney durumu `memory-lab-state` dalında. Bu durum main ile staging kaynaklarının aynı olduğu anlamına gelmez.
+- Tasarım tarafında Android Compose uygulamasında sistem temasına uyum, Material 3 açık/koyu renk şemaları, cyan/mor vurgular ve LalaOrb mevcut. Ancak ayrı ve belgelenmiş bir Tasarım Laboratuvarı test/deney yapısı henüz doğrulanmadı.
+- Davranış Laboratuvarı ayrı bir laboratuvar olarak henüz doğrulanmadı; yeni bir mevcut sistem varmış gibi kabul edilmeyecek.
+- Bu çalışma Android, Worker, D1, veri şeması, staging veya production üzerinde değişiklik yapmaz.
+- Sonraki adım: Tasarım Laboratuvarı'nın dokümantasyon/test temelini ayrı PR olarak oluşturmak; ardından Hafıza Laboratuvarı'nın main/staging kaynak ve CI kanıtlarını ayrı doğrulamak, sonra Davranış Laboratuvarı senaryo formatını kurmak.
+
+
+## 2026-12-21 — Tasarım Laboratuvarı temel protokolü
+
+- PR #67, `docs/RESEARCH_QUALITY_LABS.md` ve `DURUM.md` değişiklikleriyle main'e birleştirildi. Merge commit: `a010c95dae50f2ec0c0fa9dfb97e24eceb96b308`.
+- PR #67 CI Run #593 başarılı: Cloudflare Worker testleri, Android Debug APK build, APK imza doğrulaması ve artifact yükleme adımları tamamlandı.
+- Ayrı Tasarım Laboratuvarı temel belgesi `docs/DESIGN_LAB_FOUNDATION.md` olarak hazırlandı. Mevcut Compose arayüzünü koruyan ekran/görev envanteri, tasarım token kategorileri, deney kayıt alanları, cihaz/tema/yazı ölçeği test matrisi, erişilebilirlik kapıları, görsel regresyon stratejisi ve ilk deney backlog'u tanımlandı.
+- Bu çalışma salt dokümantasyondur; Android/Worker/D1 kodu, Gradle bağımlılıkları, veri şeması, staging veya production değiştirilmedi. Henüz otomatik screenshot testi veya gerçek cihaz testi yapıldığı iddia edilmez.
+- Sonraki adım: Tasarım Laboratuvarı belgesini CI ile doğrulayıp ayrı PR olarak sunmak; merge onayından sonra Hafıza Laboratuvarı main/staging kaynak ve workflow kanıtlarını incelemek.
+
+
+## 2026-12-21 — PR #68 ve laboratuvar kanıt denetimi
+
+- PR #68 (docs/DESIGN_LAB_FOUNDATION.md, DURUM.md) main'e birleştirildi. Merge commit: caf11278527cd43e7ed05abb10a647d7dc92df9c.
+- PR CI Run #595 ve main push CI Run #596 başarılı: Worker testleri, Android Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi tamamlandı.
+- Tasarım Laboratuvarı'nın dokümantasyon temeli main'de mevcut; otomatik screenshot testi veya gerçek cihaz erişilebilirlik testi henüz çalıştırılmış değildir.
+- Hafıza Laboratuvarı staging kaynakları ve main'deki kontrol workflow'u incelendi. Run #1 başarılı; dataset v2 için 48/67/16 sayıları doğrulandı. Kontrol kuyruğunda retrieval benchmark, mutation benchmark ve veri kümesini genişletme işleri bekliyor. Bu nedenle retrieval/mutation kalite kapıları henüz geçilmiş sayılmaz.
+- Davranış eval'inin staging'de zaten bulunduğu doğrulandı: 40 sentetik Türkçe vaka, 9 kategori, deterministik scorer ve 5 scorer regresyon testi. Önceki envanterdeki "ayrı davranış laboratuvarı doğrulanmadı" ifadesi bu nedenle düzeltildi.
+- Worker adapter kaynakta mevcut ve mock tabanlı testlere sahip; fakat trace action_observed=false ve scoreable=false üretiyor. Gerçek ürün davranış skoru ve gerçek staging D1/Vectorize E2E kanıtı yok.
+- Staging'deki memory-lab-validation.yml behavior eval ve adapter testlerini çalıştıracak şekilde tanımlı; gözlenen Actions geçmişinde bu workflow için doğrulanmış run bulunamadı. Main'deki zamanlanmış kontrol döngüsü behavior eval testlerini çalıştırmıyor.
+- Bu denetim salt dokümantasyondur. Android/Worker/D1 kodu, veri şeması, staging veya production değiştirilmedi.
+- Sonraki görev: davranış eval CI kanıtı ve gerçek staging adapter E2E sınırlarını ayrı küçük işlerle ele almak; staging kaynaklarını toplu merge etmemek.
+
+
+## 2026-12-21 — PR #69 ve D1 kalıcı hafıza denetimi
+
+- PR #69 (Araştırma ve Kalite Laboratuvarları kanıt denetimi) GitHub'da merge edilmiş durumda. Merge commit: `031c39e8d1a4389230ce4ef876674a15bbbed8fe`; main ref aynı commit'i gösteriyor.
+- PR #69 CI Run #597 (ID `50871848055`) başarılı: Worker testleri, Debug APK build, APK imza doğrulaması ve artifact upload adımları tamamlandı.
+- PR #13 son head SHA `fd22d874c297874d893e3f8aac488dc6c014099d`; CI Run `50318058182` başarılı. Ancak bu run'da Android `testDebugUnitTest` adımı yok.
+- PR #13 için gerçek D1 CRUD/kalıcılık, gerçek staging kullanıcı izolasyonu, gerçek token issuer ve Android cihaz uçtan uca kanıtı yok. PR açık ve merge edilmedi.
+- PR #13'te `/chat` → `/v1/chat` değişimi, SharedPreferences token saklama, istemci hafıza aktarımının idempotency eksikleri ve D1 migration onayı ayrı engeller olarak belgelendi.
+- Ayrıntılı salt-okunur denetim `docs/PERSISTENT_MEMORY_PR13_AUDIT.md` dosyasına eklendi.
+- Bu PR yalnızca dokümantasyon güncellemesidir. Android/Worker/D1 kaynak kodu, migration, secret, staging veya production değiştirilmedi.
+- Eski bölümlerdeki PR #18'in açık olduğu ve mimari seçimin beklediği yönündeki kayıtlar tarihsel olarak geçersizdir: PR #18 19 Aralık 2026'da merge edilmiştir; Cloudflare Worker + D1 mimarisi onaylı yöndür. Güncel açık PR listesinde #10, #11, #12, #13, #14 ve #15 bulunmaktadır.
+- Sıradaki teknik iş: PR #13'ü merge etmek yerine, mevcut D1 taslağından güvenli ve küçük uygulama düzeltmelerini ayrı PR'lara ayırmak. D1 migration veya staging kaynak işlemi için önceden açık onay alınmalıdır.
+
+## 2026-12-21 — D1 kalıcı hafıza güvenli ayırma planı
+
+- Kullanıcı, PR #13'teki Cloudflare Worker + D1 taslağının güvenli ve küçük bileşenlere ayrılması yönünde devam onayı verdi. Bu onay PR merge, D1 migration, staging dağıtımı veya production değişikliği onayı değildir.
+- `docs/D1_MEMORY_EXTRACTION_PLAN.md` eklendi. Plan; A) Android yerel veri/form güvenliği, B) idempotent D1 aktarımı, C) Android Keystore token saklama, D) Worker auth ve staging doğrulamasını ayrı kapılar olarak tanımlar.
+- İlk uygulama işi A aşamasıdır: yerel hafıza UUID'si ve form/state güvenliği. Mevcut Android kayıtlarıyla geriye uyumluluk korunacak; bu aşamada Worker, D1, migration, secret, staging veya production değişikliği yapılmayacak.
+- B aşamasında mevcut D1 primary key davranışı testlerle doğrulanacak. Yeni migration veya herhangi bir veritabanı/hafıza şeması değişikliği gerekirse kullanıcıdan ayrıca açık onay alınacak.
+- PR #13 açık kalır; içindeki test issuer, staging config, Worker API ve migration topluca main'e taşınmayacak.
+- Bu PR yalnızca plan dokümantasyonudur; kod, APK, Worker, D1, secret, staging ve production değişikliği içermez.
+- Sıradaki görev: dokümantasyon PR CI'sini doğrulamak; ardından A aşamasının tek kapsamlı uygulama PR'ını hazırlamak.
+
+
+## 2026-12-21 — Maintenance Watchdog kaynak dalı düzeltmesi
+
+- PR #15, 21 Aralık 2026 tarihinde main'e birleştirildi; zamanlanmış salt-okunur kalite kontrolü etkin.
+- Sonraki kaynak denetiminde watchdog'un main checkout üzerinde staging'e ait `backend/memory-lab/` dosyalarını çalıştırmaya çalıştığı doğrulandı. Bu dosyalar main'de bulunmuyor; staging dalında bulunuyor.
+- Düzeltme dalı: `fix/watchdog-staging-lab-checkout`.
+- Workflow, Android ve Cloudflare Worker kontrollerini tetiklenen commit üzerinde tutacak; Hafıza Laboratuvarı kontrolleri için ayrıca `staging` dalını `lab-source/` dizinine checkout edecek.
+- Düzeltme dalındaki ilk GitHub Actions çalışması (#73, run ID `50879513133`) tetiklendi. Worker, staging Memory Lab Python/JavaScript kontrolleri, veri kümesi, evaluator regresyonları ve Android unit-test görevi başarılı oldu.
+- APK derlemesi ilk denemede `app/build.gradle.kts` içindeki `ciDebug` imzalama yapılandırmasının beklediği `~/.android/debug.keystore` dosyası CI runner'ında bulunmadığı için başarısız oldu. Bu, uygulama kaynak kodu veya release imzası hatası değil; CI'nin geçici debug anahtarı hazırlamaması.
+- Workflow'a yalnız CI işi boyunca geçerli olacak geçici Android debug keystore üretim adımı eklendi. Sabit release anahtarı, secret, uygulama imza konfigürasyonu veya kullanıcı cihazındaki veri değiştirilmedi.
+- Yeni commit: `80bd2caaed34ad88189ff3a82348597e8d4d6d13`. Yeni CI çalışmasının APK derleme, imza doğrulama ve artifact sonucu bekleniyor; sonuç doğrulanmadan PR açılmayacak ve merge yapılmayacaktır.
+- Bu değişiklik yalnızca GitHub Actions workflow'u ve bu durum kaydını kapsar. Android uygulaması, D1/veritabanı şeması, staging verisi ve production Worker değiştirilmez.
+
+- Son doğrulama (21.12.2026): PR #72 kontrol çalışması #75 (run ID `50881423966`) ve Android CI #606 (run ID `50881423977`) başarılı tamamlandı. APK derlendi, imzası doğrulandı ve `lala360-watchdog-debug-apk` artifact'i (15,900,050 byte) yüklendi; artifact 28.12.2026 tarihine kadar saklanıyor.
+- Android `testDebugUnitTest` görevi başarılı durum koduyla tamamlandı ancak `NO-SOURCE` raporladı; bu nedenle gerçek Android unit testleri çalıştırılmış sayılmaz. Gerçek cihaz testi de yapılmadı.
+- PR #72 açık ve merge edilmedi. Değişiklikler yalnızca `.github/workflows/maintenance-watchdog.yml` ile `DURUM.md` dosyalarını kapsıyor. Merge öncesi kullanıcı onayı gereklidir.
+
+
+## 2026-12-22 — Design System mevcut kod denetimi
+
+- `docs/DESIGN_SYSTEM_1_0.md` ve `docs/DESIGN_LAB_FOUNDATION.md` main dalında zaten mevcut; aynı belgeler yeniden oluşturulmadı.
+- Main Android uygulaması salt-okunur incelendi: tek `MainActivity.kt`, üç sekme (Sohbet/Hafızam/Ayarlar), statik Lala Orb, yerel UUID'li hafıza modeli; minSdk 26 / targetSdk 35. Hayat Haritam, Günlük Planım, İlerlemem ve Living Universe henüz mevcut ekran/işlev olarak doğrulanmadı.
+- Kod ile dokümantasyon arasında hafıza notlarının AI isteğine aktarımı konusunda tutarsızlık ve yazılı yanıtın otomatik seslendirilmesi için varsayılan açık tercih bulundu; ayrıntılar `docs/DESIGN_IMPLEMENTATION_AUDIT.md` dosyasında belgelendi.
+- Tasarım uygulama denetimi yalnız dokümantasyondur; Android/Gradle, Worker, D1, veri modeli, secret, staging, production ve kullanıcı cihazı değiştirilmedi. Gerçek cihaz testi yapılmadı.
+- Değişiklikler `docs/design-implementation-audit-2026-12-22` dalında PR olarak sunulacak; merge için kullanıcı onayı gereklidir.
+
+## 2026-12-22 — Boş vektör aramasında doğrulanmış hafıza geri dönüşü
+
+- Kalıcı hafıza API'sinin /v1/chat akışında, Vectorize sorgusu başarılı fakat boş sonuç döndürdüğünde Android istemcisinden gelen D1 ile doğrulanmış hafıza kimliklerinin gereksiz yere elendiği tespit edildi.
+- Düzeltme: vektör araması en az bir D1-doğrulanmış sonuç döndürürse sunucu sonuçları kullanılır; başarılı arama boşsa veya hata verirse, mevcut JWT kullanıcısına ait ve D1 üzerinden doğrulanmış istemci hafızaları korunur.
+- İzleme alanı context_source, fiilen kullanılan bağlamı server_verified olarak raporlar; retrieval durumu ayrıca korunur.
+- Regresyon testi, daha önce indekslenmiş hafızanın Vectorize boş sonuç döndürdüğü durumda da modele aktarıldığını doğrular.
+- Değişiklik dalı: feature/verified-memory-empty-retrieval-fallback.
+- Güncel PR doğrulaması: Cloudflare Worker testleri, Android CI, debug APK derlemesi, APK imza doğrulaması ve artifact yükleme başarılı; GitHub Actions Android CI run 51041801258. Maintenance Watchdog run 51041800949 de başarılı.
+- Android unit-test görevi CI'da başarılı olsa da mevcut projedeki NO-SOURCE sınırlaması nedeniyle gerçek Android unit-test kapsamı olarak yorumlanmamalıdır.
+- D1 migrasyonu, staging/production dağıtımı, Android uygulama entegrasyonu ve PR birleştirmesi bu değişikliğin kapsamında değildir.
+
+
+## 2026-12-22 — Hafıza aktarımı açık izin P0 hazırlığı
+
+- Android hafıza aktarımı varsayılan olarak kapalıdır; kullanıcı Ayarlar bölümünden açıkça etkinleştirebilir.
+- Worker izin sözleşmesi üç durumlu olarak uygulanır: alan yok/geçersizse notlar ve tüm asistan geçmişi atılır; `false` ise notlar atılır ve istemcinin süzdüğü geçmiş korunur; `true` ise izin verilen notlar ve geçmiş kullanılabilir.
+- Android sohbet kayıtlarına tek `memorySource` alanı eklendi: `none`, `local`, `model`, `unknown`. Eski asistan kayıtları `unknown` olarak okunur. İzin kapalıyken `local`, `model` ve `unknown` asistan mesajları giden geçmişten çıkarılır; yerel ekranda korunur.
+- Hafıza rozeti yalnız `local` ve `model` kaynaklarında görünür: “Hafıza notlarıyla yanıtlandı”. `model`, notların model yanıt üretimine verildiğini ifade eder.
+- `/chat` ve `/v1/chat` için sentetik verili, sabit sahte AI yanıtlı üç izin durumu testleri eklendi. Android mesaj geçmişi/provenance birim testleri eklendi.
+- Android sürümü versionCode 2'den 3'e, versionName 0.2.0'dan 0.3.0'a yükseltildi. Geri dönüş, daha düşük versionCode ile downgrade değil; en az versionCode 4 olan ileri düzeltme sürümü olarak planlandı.
+- Değişiklik dalı: `fix/memory-transfer-consent-p0`. Tasarım/geri dönüş notu: `docs/MEMORY_TRANSFER_CONSENT_P0.md`.
+- `LALA360_CALISMA_KURALLARI.md` bu PR kapsamı dışındadır. Bu kayıt kod hazırlığını açıklar; merge veya production dağıtım onayı değildir.
+
+
+## 2026-12-22 — Auth challenge rate limit ve süreli kayıt temizliği
+
+- /v1/auth/challenge uç noktası için Cloudflare Rate Limiting binding'i eklendi: istemci IP'si başına 60 saniyede en fazla 10 challenge isteği.
+- Rate-limit binding'i eksik veya hatalıysa challenge üretimi fail-closed davranır; D1'e yeni challenge yazılmaz. Limit aşımında HTTP 429 ve Retry-After: 60 döner.
+- Challenge isteği kabul edilmeden önce, mevcut expiry indeksini kullanarak süresi dolmuş kayıtlardan en fazla 100 tanesi silinir. Temizlik başarısız olursa işlem loglanır ve yeni challenge üretimi sürer.
+- D1 migration, tablo/kolon/index değişikliği, token issuer veya Android istemci değişikliği yoktur. Rate-limit namespace'leri staging API ve production API yapılandırmalarında birbirinden ve token issuer namespace'inden ayrıdır.
+- Limit Cloudflare'ın edge/colo kapsamlı rate-limit davranışına dayanır; küresel ve kesin bir hesap kotası değildir. IP paylaşımı (NAT/VPN) meşru kullanıcıları birlikte sınırlayabilir. Staging/production deploy yapılmadı.
+- PR #87 (Protect auth challenge creation and clean expired records) açıldı: https://github.com/volkanntekcann-creator/lala360/pull/87. İlk CI denemesinde mevcut Google auth test fixture'larının yeni zorunlu limiter binding'ini sağlamadığı görüldü; test fixture'ı düzeltildi. Sonraki doğrulamada Worker testleri 64/64 geçti; Android CI ve Maintenance Watchdog başarılı tamamlandı. Debug APK derlendi, imzası doğrulandı ve artifact yüklendi. Android testDebugUnitTest görevi başarılı durum koduyla tamamlansa da NO-SOURCE raporladı; gerçek Android unit-test kapsamı yoktur.
+
+## 2026-12-23 — D1 staging preflight, CORS ve migration CI doğrulaması
+
+- Yeni değişiklik dalı `feature/d1-preflight-cors-migration-tests`, güncel `main` üzerine kuruldu; eski PR #77 dalı doğrudan birleştirilmedi.
+- Google auth yanıtlarına ve v1 API yanıtlarına açık CORS origin başlığı eklendi.
+- Staging preflight, staging ve production Worker `main` entrypoint dosyalarının gerçekten var olduğunu ve Worker dizini dışına çıkmadığını doğrulayacak şekilde güçlendirildi.
+- API Worker içinde zaten uygulanmış Google auth akışı nedeniyle kullanılmayan ayrı token-issuer staging Wrangler yapılandırması kaldırıldı.
+- D1 migration dosyaları CI'da SQLite uyumluluk motorunda çalıştırılacak; legacy kayıt korunumu ve kullanıcı/hafıza bileşik kimliği doğrulanacak.
+- Android CI'ya migration yürütme testi eklendi; gerçek/uzak D1 üzerinde migration uygulanmadı.
+- Bu değişiklikler kod hazırlığıdır; PR merge, D1 migration, staging/production dağıtımı veya kullanıcıya yayın onayı değildir. CI sonucu bekleniyor.
+
+
+## 2026-12-24 — Android yerel hafıza outbox hazırlığı
+
+- Kullanıcı onayıyla feature/android-memory-outbox dalında yerel hafıza aktarım kuyruğu eklendi.
+- Hafıza ekleme ve silme işlemleri, güncel yerel hafıza görüntüsüyle aynı SharedPreferences commit işleminde kalıcı bekleyen operasyon olarak yazılır.
+- Kuyruk operasyonları UUID tabanlıdır; aynı hafıza için yeni işlem önceki bekleyen işlemi son durumla değiştirir. Silme işlemi DELETE tombstone olarak saklanır.
+- Eski kurulumlarda kuyruk anahtarı yoksa boş kuyruk varsayılır. Bozuk kuyruk JSON'u üzerine yazılmaz; işlem güvenli biçimde reddedilir.
+- Bu PR ağ üzerinden aktarım yapmaz. Google/JWT kimlik doğrulaması ve /v1 senkronizasyonu tamamlanana kadar kuyruk cihazda bekler. Staging, D1, Worker, secret ve production değiştirilmez.
+- Test ve CI/APK sonucu bekleniyor; PR henüz açılmadı veya birleştirilmedi.
+
+
+## 2026-12-25 — Android Keystore token saklama mainline uyarlaması
+
+- Eski PR #99 dalı doğrudan birleştirilmedi; değişiklikler güncel `main` üzerinden açılan `fix/keystore-token-vault-mainline` dalına seçici olarak taşındı.
+- Android bağlantı tokenı AES-256-GCM ile Android Keystore anahtarı kullanılarak saklanır. Eski düz metin token, şifreli kayıt yazılıp doğrulanmadan silinmez; başarısız geçişte eski kayıt korunur.
+- Ayarlar ekranı token kaydı başarısız olduğunda başarı mesajı göstermez. Gateway URL yalnız token güvenli kaydedildiğinde güncellenir.
+- Android versionCode 4'ten 5'e, versionName 0.3.1'den 0.3.2'ye yükseltildi; mevcut kurulum üzerine güncelleme uyumluluğu korunur.
+- Worker, D1, migration, secret, staging ve production değişikliği yoktur. Mevcut yerel sohbet ve hafıza kayıtlarına dokunulmadı.
+- CI/APK ve test sonuçları bu dal için henüz doğrulanmadı; PR açılmadan önce doğrulanacaktır.
+
+- CI tetikleme dalı, Android workflow'unun mevcut `feature/**` push filtresine uygun olacak şekilde `feature/keystore-token-vault-mainline` olarak ayrıldı.
+- İlk CI run #725 (run ID `51828404611`) başarılı tamamlandı: Worker testleri, SQLite migration uyumluluk testi, Android unit testleri, Debug APK derlemesi, imza doğrulaması ve artifact yükleme adımları geçti.
+- Son kod incelemesinde şifreli token commit edildikten sonra legacy düz metin temizliği başarısızsa Ayarlar'ın işlemi hatalı biçimde başarısız gösterdiği düzeltildi. Şifreli token commit'i artık başarılı sayılır; eski kayıt silinemezse sonraki yüklemede temizlik yeniden denenir.
+- Düzeltme sonrası CI run #729'da 25 Android testinden 24'ü geçti; tek başarısız test eski davranış beklentisini (legacy kaydı koruma) taşıyordu. Test beklentisi yeni temizleme politikasına göre güncellendi. Worker ve SQLite migration testleri başarılı; APK adımları Android test hatası nedeniyle atlandı.
+- Güncel test beklentisiyle CI/APK doğrulaması yeniden çalıştırılıyor.
+
+
+## 2026-12-25 — Android Keystore token vault PR #115 doğrulaması
+
+- Seçici mainline uyarlaması `feature/keystore-token-vault-mainline` dalında tamamlandı; PR #115 açıldı: https://github.com/volkanntekcann-creator/lala360/pull/115.
+- PR kapsamı beş dosya: `DURUM.md`, `app/build.gradle.kts`, `MainActivity.kt`, yeni `TokenVault.kt`, yeni `TokenVaultTest.kt`.
+- Android Keystore destekli AES-256-GCM token saklama, legacy düz metin token geçişi ve başarısız temizliğin sonraki yüklemede yeniden denenmesi uygulanmıştır.
+- CI run #747 (run ID `51845361826`) başarılı: Cloudflare Worker testleri, SQLite/D1 migration uyumluluk kontrolü, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yükleme tamamlandı.
+- PR açıldıktan sonraki ek kontroller de başarılı: Android/Worker/Hafıza Laboratuvarı kontrolü run ID `51845829360`; ana Android build run ID `51845829338`. Hafıza Laboratuvarı Python/JavaScript, dataset ve evaluator regresyon testleri de geçti.
+- GitHub PR kontrol listesinde Cloudflare `Workers Builds: volkan-os` kontrolü başarısız görünüyor. Kontrolün verdiği özet yalnız build ID ve Worker adını içeriyor; Cloudflare Dashboard ayrıntısı bu oturumda bot engeline takıldığı için gerçek hata nedeni doğrulanamadı. Bu PR yalnız Android kaynaklarını değiştiriyor; Worker/D1 kaynak dosyası, migration, secret, staging veya production dağıtımı değiştirmiyor. Bu nedenle Cloudflare kontrolü açıklığa kavuşmadan merge önerilmez.
+- PR #115 açık, merge edilmedi. Gerçek fiziksel Android cihaz üzerinde Keystore saklama/geri yükleme testi henüz yapılmadı. CI'daki debug APK imza kontrolü release signing key kanıtı değildir.
+- Sıradaki adım: Cloudflare başarısız kontrolünün gerçek nedenini Dashboard üzerinden doğrulamak ve Android cihaz testi için güvenli doğrulama planını tamamlamak. Kullanıcı onayı olmadan PR merge, Worker/D1 değişikliği veya yayın yapılmayacaktır.
+
+
+## 2026-12-26 — Cloudflare teşhis çıktısı görünürlüğü
+
+- Salt-okunur Cloudflare teşhis workflow'unda yapılandırma ve son build durumları yalnızca GitHub Actions Summary alanına yazıldığı için connector üzerinden okunamıyordu.
+- Güvenli yapılandırma alanları ve son build durumları artık aynı zamanda job loglarına aktarılacak; script tag/build UUID gibi dahili kimlikler log çıktısından çıkarıldı. Secret, token değeri, ortam değişkeni ve build logları yazdırılmaz.
+- Worker/Build API çağrıları GET-only kalır. Worker, D1, secret, route, staging ve production üzerinde değişiklik yoktur.
+- Düzeltme dalı: `fix/cloudflare-diagnostics-visible-output`. PR açılmadan önce workflow statik kontrolü ve mevcut CI/APK kontrolleri doğrulanacaktır.
+
+
+## 2026-12-28 — Living Universe ORB v1.0 son CI doğrulaması
+
+- Reduced Motion kapalıyken ORB nefes animasyonu `rememberInfiniteTransition` ile yürütülür; Reduced Motion açıkken animasyon transition'ı oluşturulmadan sabit çizim yapılır.
+- Son kod commit'i: `6256ac64f156c3260d0f3d2eb11819abad0e0c17`.
+- GitHub Actions CI run #965 (ID `52296662098`) başarılı: Cloudflare Worker testleri, SQLite uyumluluk motorunda D1 migration testleri, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yükleme adımları geçti.
+- Son APK artifact'i: `lala360-debug-apk`, artifact ID `18049434832`, SHA-256 `8b097bf3f9b1b2f5b27dfb1a3fda4d8da816c35262825f8f54b47abcc88078b1`; 28 Mart 2027'ye kadar saklanacak.
+- Testler enum durum/etiket davranışını doğrular; Canvas'ın görsel kalitesini, animasyon zamanlamasını veya fiziksel cihaz performansını kanıtlamaz. Gerçek cihaz testi yapılmadı.
+- Mevcut `MainActivity.kt` ve çalışan ORB değiştirilmedi; prototip uygulamaya bağlanmadı. Worker/D1/şema, secret, staging, production ve kurulu cihazdaki uygulama/veriler değiştirilmedi.
+- PR #144 açık taslak ve merge edilmedi. Birleştirme/yayın için ayrıca kullanıcı onayı gerekir.
+
+
+## 2026-12-28 — Living Universe ORB bağımsız kod denetimi
+
+- PR #144 kaynakları salt-okunur incelendi; mevcut Android ekranı/ORB değiştirilmedi.
+- Son PR head commit'i `1bc7a01ed3f198a2b30c18e65bde51ff1560775f` için Android CI run #967 (ID `52297794158`) başarılı: Worker testleri, SQLite uyumluluk motorunda D1 migration testleri, `testDebugUnitTest`, Debug APK derlemesi, APK v2 imza doğrulaması ve artifact yükleme tamamlandı. APK artifact ID `18051197737`, SHA-256 `d2256fc7e4a908ec8b2c5b39db412fba89f026817cce01e48fec8147a02f3667`.
+- Maintenance Watchdog run #198 (ID `52297794120`) başarılı; Worker, Memory Lab, Android test/build ve APK imza adımları tamamlandı.
+- Görsel denetim bulgusu: IDLE ve LISTENING aynı cyan vurgu rengini kullanıyor; bu iki durum görsel olarak yeterince ayrışmıyor. Entegrasyon öncesi LISTENING için ayrı, ölçülü bir görsel imza (ör. halka/ışık davranışı) ve durum bazlı görsel test önerilir.
+- `LivingUniverseOrb.kt` dosyasında açık package bildirimi yok; buna rağmen son CI'da Kotlin ana kaynak ve birim test derleme görevleri başarılı tamamlandı. Paket konusu derleme açısından hata olarak doğrulanmadı; entegrasyon PR'ında açık package bildirimi eklenmesi kod tutarlılığı açısından önerilir.
+- Birim test görevi başarılı olsa da mevcut testler yalnız enum etiketlerini ve durum sayısını doğrular; Canvas piksel/görsel davranışı ve gerçek cihaz animasyon performansı doğrulanmamıştır.
+- PR #144 güncel durumda açık ve draft; GitHub `mergeable=false` döndürüyor, neden bu incelemede belirlenemedi. Cloudflare botu `volkan-os` Worker build'ini başarısız ve dağıtılmamış olarak raporladı; bu Android ORB değişikliğinden ayrı bir kontrol olup üretim dağıtımı yapılmadı.
+- PR birleştirilmedi; MainActivity, Worker, D1, şema, secret, staging, production ve kurulu cihazdaki uygulama/veriler değiştirilmedi.
+- Entegrasyon planı: (1) PR #144 mergeability ve Cloudflare Worker kontrolünün nedenini ayrı ayrı netleştir; (2) ORB'yi MainActivity'ye bağlayan ayrı küçük PR aç; (3) IDLE/LISTENING görsel ayrımını ve gerçek state mapping'ini ekle; (4) Reduced Motion sistem tercihiyle bağla; (5) Compose UI/semantics testleri ve CI/APK doğrulaması yap; (6) fiziksel cihaz doğrulamasından sonra entegrasyon için ayrıca merge onayı al.
+
+
+## 2026-12-29 — Living Universe ORB sohbet entegrasyonu (PR adayı)
+
+- PR #144 squash merge ile main dalına alındı; merge commit: `2ef56ac2879dc45cd13ebf0947861f65e0bbc2dc`.
+- Ayrı dal: `feat/living-universe-orb-chat-integration`. ORB, sohbet başlığındaki mevcut 58dp Lala simgesinin yerine bağlandı; sohbet ekranının geri kalanı ve mesaj/hafıza akışları korunuyor.
+- ORB durumu yalnızca gözlemlenebilir olaylardan türetiliyor: normalde IDLE, Android konuşma tanıma etkinliği açıkken LISTENING, yanıt hazırlanırken THINKING. Tanıma sonucu veya iptali geldiğinde LISTENING kapanıyor; başlatma hatasında da durum temizleniyor.
+- REMINDING ve WARNING durumları henüz gerçek hatırlatma/uyarı olayı bulunmadığı için tetiklenmiyor. Sahte durum gösterimi eklenmedi.
+- IDLE rengi nötr gümüş, LISTENING cyan olacak şekilde ayrıldı. ORB kaynağına açık package bildirimi eklendi.
+- Durum eşleme birim testleri eklendi. Henüz PR açılmadı; CI/APK doğrulaması bekleniyor. Fiziksel cihaz görsel testi yapılmadı.
+- Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi; uygulama yayınlanmadı.
+
+
+## 2026-12-29 — PR #148 kod incelemesi ve erişilebilirlik düzeltmesi
+
+- Son kod incelemesinde sohbet ORB entegrasyonunun prototipteki `reduceMotion` parametresini Android sistem animasyon tercihiyle bağlamadığı tespit edildi.
+- Sohbet ekranı artık Android `ValueAnimator.areAnimatorsEnabled()` sonucunu ORB'nin reduced-motion parametresine aktarıyor. Proje minSdk 26 olduğundan API tabanı uygundur.
+- Reduced-motion eşlemesi için iki yönlü birim testi eklendi: sistem animasyonları kapalıysa reduced motion açık; animasyonlar açıksa kapalı.
+- Konuşma tanıma dönüşünde yalnızca `Activity.RESULT_OK` sonucu kabul ediliyor; iptal edilen sonuçta ORB dinleme durumundan çıkar ve tanınan metin gönderilmez.
+- Fiziksel Android cihazda sistem animasyon tercihi, gerçek konuşma iptali ve görsel/animasyon davranışı henüz doğrulanmadı. Yeni commit sonrası CI/APK sonucu bekleniyor.
+- Worker, D1, hafıza/veritabanı şeması, secret, staging, production ve kurulu cihaz değiştirilmedi. PR #148 açık; merge ve yayın yapılmadı.
+
+
+## 2026-12-29 — PR #148 son doğrulama
+
+- Güncel PR head commit'i: `10a05fbce56425e5b8185481b09aa2a2b21eabfa`.
+- Android CI #1002 (run ID `52511954767`) başarılı: Worker testleri, D1 migration uyumluluk kontrolü, Android test/build ve APK imza doğrulaması tamamlandı.
+- Maintenance Watchdog #209 (run ID `52511954753`) başarılı: Memory Lab Python/JavaScript doğrulaması, benchmark dataset, evaluator regresyonu, Android testleri, Worker testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yükleme tamamlandı.
+- APK artifact ID `18141365578`, boyut 15,925,699 byte, SHA-256 `f07c26e67c3f33dc611322f4daf4f56252427935460e4950e5e231aa6867e4df`.
+- PR #148 değişikliği dört dosya ile sınırlıdır; sohbet ORB state mapping, Android sistem reduced-motion bağlantısı ve iptal edilmiş konuşma tanıma sonucunun reddi kapsanır.
+- Fiziksel Android cihazda ORB görsel/animasyon ve gerçek konuşma iptali doğrulaması henüz yapılmadı. Bu, birleştirme sonrası cihaz doğrulaması için açık risktir.
+- Worker, D1, hafıza/veritabanı şeması, secret, staging, production ve kurulu cihaz değiştirilmedi. Kullanıcıya yayın yapılmadı.
