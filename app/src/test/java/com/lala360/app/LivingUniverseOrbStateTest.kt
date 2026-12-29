@@ -17,4 +17,18 @@ class LivingUniverseOrbStateTest {
     fun prototypeExposesExactlyFiveApprovedVisualStates() {
         assertEquals(5, LivingUniverseOrbState.entries.size)
     }
+
+    @Test
+    fun systemAnimatorSettingControlsReducedMotion() {
+        assertEquals(true, resolveSystemReduceMotion(areAnimatorsEnabled = false))
+        assertEquals(false, resolveSystemReduceMotion(areAnimatorsEnabled = true))
+    }
+
+    @Test
+    fun chatActivityMapsOnlyObservableStates() {
+        assertEquals(LivingUniverseOrbState.IDLE, resolveLivingUniverseOrbState(false, false))
+        assertEquals(LivingUniverseOrbState.LISTENING, resolveLivingUniverseOrbState(true, false))
+        assertEquals(LivingUniverseOrbState.THINKING, resolveLivingUniverseOrbState(false, true))
+        assertEquals(LivingUniverseOrbState.LISTENING, resolveLivingUniverseOrbState(true, true))
+    }
 }

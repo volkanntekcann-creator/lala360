@@ -320,6 +320,7 @@ private fun LalaApp(
     onClear: () -> Unit
 ) {
     var tab by remember { mutableStateOf(Tab.Chat) }
+    val reduceMotion = resolveSystemReduceMotion(android.animation.ValueAnimator.areAnimatorsEnabled())
     val darkTheme = isSystemInDarkTheme()
     val lalaDarkColors = darkColorScheme(
         primary = Color(0xFF65E5EF),
@@ -421,7 +422,7 @@ private fun LalaApp(
                 when (tab) {
                     Tab.Chat -> ChatScreen(
                         messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(),
-                        memoryTransferEnabled, isSending, onSpeak
+                        memoryTransferEnabled, isSending, onSpeak, reduceMotion
                     )
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(
@@ -477,15 +478,18 @@ private fun ChatScreen(
     isConnected: Boolean,
     memoryTransferEnabled: Boolean,
     isSending: Boolean,
-    onSpeak: (String) -> Unit
+    onSpeak: (String) -> Unit,
+    reduceMotion: Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var draft by remember { mutableStateOf("") }
     var voiceReplies by remember { mutableStateOf(true) }
     var pendingVoiceReply by remember { mutableStateOf(false) }
+    var isListening by remember { mutableStateOf(false) }
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        isListening = false
         val recognized = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
-        if (!recognized.isNullOrBlank()) {
+        if (result.resultCode == android.app.Activity.RESULT_OK && !recognized.isNullOrBlank()) {
             pendingVoiceReply = true
             onSend(recognized, true)
         } else {
@@ -513,7 +517,11 @@ private fun ChatScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            LalaOrb()
+            LivingUniverseOrb(
+                state = resolveLivingUniverseOrbState(isListening = isListening, isSending = isSending),
+                diameter = 58.dp,
+                reduceMotion = reduceMotion
+            )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("Lala360", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text("Kişisel yol arkadaşın", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -599,8 +607,10 @@ private fun ChatScreen(
                         putExtra(RecognizerIntent.EXTRA_PROMPT, "Lala’ya söyle...")
                         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                     }
+                    isListening = true
                     try { speechLauncher.launch(intent) }
                     catch (_: ActivityNotFoundException) {
+                        isListening = false
                         Toast.makeText(context, "Bu telefonda konuşma tanıma hizmeti bulunamadı.", Toast.LENGTH_LONG).show()
                     }
                 },

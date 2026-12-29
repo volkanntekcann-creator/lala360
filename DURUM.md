@@ -323,3 +323,35 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - PR #144 güncel durumda açık ve draft; GitHub `mergeable=false` döndürüyor, neden bu incelemede belirlenemedi. Cloudflare botu `volkan-os` Worker build'ini başarısız ve dağıtılmamış olarak raporladı; bu Android ORB değişikliğinden ayrı bir kontrol olup üretim dağıtımı yapılmadı.
 - PR birleştirilmedi; MainActivity, Worker, D1, şema, secret, staging, production ve kurulu cihazdaki uygulama/veriler değiştirilmedi.
 - Entegrasyon planı: (1) PR #144 mergeability ve Cloudflare Worker kontrolünün nedenini ayrı ayrı netleştir; (2) ORB'yi MainActivity'ye bağlayan ayrı küçük PR aç; (3) IDLE/LISTENING görsel ayrımını ve gerçek state mapping'ini ekle; (4) Reduced Motion sistem tercihiyle bağla; (5) Compose UI/semantics testleri ve CI/APK doğrulaması yap; (6) fiziksel cihaz doğrulamasından sonra entegrasyon için ayrıca merge onayı al.
+
+
+## 2026-12-29 — Living Universe ORB sohbet entegrasyonu (PR adayı)
+
+- PR #144 squash merge ile main dalına alındı; merge commit: `2ef56ac2879dc45cd13ebf0947861f65e0bbc2dc`.
+- Ayrı dal: `feat/living-universe-orb-chat-integration`. ORB, sohbet başlığındaki mevcut 58dp Lala simgesinin yerine bağlandı; sohbet ekranının geri kalanı ve mesaj/hafıza akışları korunuyor.
+- ORB durumu yalnızca gözlemlenebilir olaylardan türetiliyor: normalde IDLE, Android konuşma tanıma etkinliği açıkken LISTENING, yanıt hazırlanırken THINKING. Tanıma sonucu veya iptali geldiğinde LISTENING kapanıyor; başlatma hatasında da durum temizleniyor.
+- REMINDING ve WARNING durumları henüz gerçek hatırlatma/uyarı olayı bulunmadığı için tetiklenmiyor. Sahte durum gösterimi eklenmedi.
+- IDLE rengi nötr gümüş, LISTENING cyan olacak şekilde ayrıldı. ORB kaynağına açık package bildirimi eklendi.
+- Durum eşleme birim testleri eklendi. Henüz PR açılmadı; CI/APK doğrulaması bekleniyor. Fiziksel cihaz görsel testi yapılmadı.
+- Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi; uygulama yayınlanmadı.
+
+
+## 2026-12-29 — PR #148 kod incelemesi ve erişilebilirlik düzeltmesi
+
+- Son kod incelemesinde sohbet ORB entegrasyonunun prototipteki `reduceMotion` parametresini Android sistem animasyon tercihiyle bağlamadığı tespit edildi.
+- Sohbet ekranı artık Android `ValueAnimator.areAnimatorsEnabled()` sonucunu ORB'nin reduced-motion parametresine aktarıyor. Proje minSdk 26 olduğundan API tabanı uygundur.
+- Reduced-motion eşlemesi için iki yönlü birim testi eklendi: sistem animasyonları kapalıysa reduced motion açık; animasyonlar açıksa kapalı.
+- Konuşma tanıma dönüşünde yalnızca `Activity.RESULT_OK` sonucu kabul ediliyor; iptal edilen sonuçta ORB dinleme durumundan çıkar ve tanınan metin gönderilmez.
+- Fiziksel Android cihazda sistem animasyon tercihi, gerçek konuşma iptali ve görsel/animasyon davranışı henüz doğrulanmadı. Yeni commit sonrası CI/APK sonucu bekleniyor.
+- Worker, D1, hafıza/veritabanı şeması, secret, staging, production ve kurulu cihaz değiştirilmedi. PR #148 açık; merge ve yayın yapılmadı.
+
+
+## 2026-12-29 — PR #148 son doğrulama
+
+- Güncel PR head commit'i: `10a05fbce56425e5b8185481b09aa2a2b21eabfa`.
+- Android CI #1002 (run ID `52511954767`) başarılı: Worker testleri, D1 migration uyumluluk kontrolü, Android test/build ve APK imza doğrulaması tamamlandı.
+- Maintenance Watchdog #209 (run ID `52511954753`) başarılı: Memory Lab Python/JavaScript doğrulaması, benchmark dataset, evaluator regresyonu, Android testleri, Worker testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yükleme tamamlandı.
+- APK artifact ID `18141365578`, boyut 15,925,699 byte, SHA-256 `f07c26e67c3f33dc611322f4daf4f56252427935460e4950e5e231aa6867e4df`.
+- PR #148 değişikliği dört dosya ile sınırlıdır; sohbet ORB state mapping, Android sistem reduced-motion bağlantısı ve iptal edilmiş konuşma tanıma sonucunun reddi kapsanır.
+- Fiziksel Android cihazda ORB görsel/animasyon ve gerçek konuşma iptali doğrulaması henüz yapılmadı. Bu, birleştirme sonrası cihaz doğrulaması için açık risktir.
+- Worker, D1, hafıza/veritabanı şeması, secret, staging, production ve kurulu cihaz değiştirilmedi. Kullanıcıya yayın yapılmadı.
