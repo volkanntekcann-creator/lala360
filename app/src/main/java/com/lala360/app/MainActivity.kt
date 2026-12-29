@@ -489,6 +489,7 @@ private fun ChatScreen(
     var voiceReplies by remember { mutableStateOf(true) }
     var pendingVoiceReply by remember { mutableStateOf(false) }
     var isListening by remember { mutableStateOf(false) }
+    var cancellingSpeech by remember { mutableStateOf(false) }
     val currentOnSend by rememberUpdatedState(onSend)
     val speechRecognizer = remember(context) {
         if (SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -526,7 +527,11 @@ private fun ChatScreen(
             override fun onError(error: Int) {
                 isListening = false
                 pendingVoiceReply = false
-                Toast.makeText(context, "Dinleme tamamlanamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
+                if (cancellingSpeech) {
+                    cancellingSpeech = false
+                } else {
+                    Toast.makeText(context, "Dinleme tamamlanamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
+                }
             }
 
             override fun onResults(results: Bundle?) {
@@ -548,6 +553,7 @@ private fun ChatScreen(
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
         })
         onDispose {
+            speechRecognizer?.setRecognitionListener(null)
             speechRecognizer?.cancel()
             speechRecognizer?.destroy()
         }
@@ -679,15 +685,25 @@ private fun ChatScreen(
             )
             IconButton(
                 onClick = {
-                    if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    if (isListening) {
+                        cancellingSpeech = true
+                        speechRecognizer?.cancel()
+                        isListening = false
+                        pendingVoiceReply = false
+                    } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         startListening()
                     } else {
                         permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 },
-                enabled = !isSending && !isListening,
+                enabled = !isSending,
                 modifier = Modifier.size(48.dp)
-            ) { Icon(Icons.Default.Mic, contentDescription = "Lala içinde konuşarak mesaj gönder") }
+            ) {
+                Icon(
+                    Icons.Default.Mic,
+                    contentDescription = if (isListening) "Dinlemeyi durdur" else "Lala içinde konuşarak mesaj gönder"
+                )
+            }
             Button(
                 onClick = {
                     val value = draft.trim()
