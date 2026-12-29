@@ -397,4 +397,10 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Mikrofon izni `RECORD_AUDIO` manifest'e eklendi ve ilk kullanımda Android runtime izni isteniyor. İzin reddedilirse mikrofon kullanılmıyor; arka planda veya sürekli dinleme başlatılmıyor.
 - ORB LISTENING durumu yalnızca konuşma tanıma servisinin `onReadyForSpeech` / `onBeginningOfSpeech` callback'lerinde etkinleşiyor; sonuç, hata ve ekran kapanışında kapatılıyor.
 - Değişiklik kapsamı: `MainActivity.kt`, `AndroidManifest.xml`, `DURUM.md`. Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değişmiyor; mevcut yerel sohbet/hafıza verisine dokunulmuyor.
-- Draft PR #150 Android CI/APK doğrulamasını tetiklemek için açıldı; kontrollerin sonuçları bekleniyor. Fiziksel cihazda mikrofon izni ve uygulama içi dinleme henüz doğrulanmadı. PR açılmadan önce statik inceleme ve CI sonucu beklenecek.
+- PR #150: https://github.com/volkanntekcann-creator/lala360/pull/150 (taslak, açık; birleştirilmedi). Son head: `d7ac44ce9b1ab49bbe0a258eb088eb675175d139`.
+- Android CI #1020 (run ID `52529588867`) ve push CI #1019 (run ID `52529582959`) başarılı; Worker testleri, SQLite uyumluluk motorunda D1 migration testleri, Android unit testleri, Debug APK derlemesi ve APK imza doğrulaması geçti.
+- Maintenance Watchdog #214 (run ID `52529589004`) başarılı; Worker, Memory Lab veri/evaluator kontrolleri, Android testleri, Debug APK derlemesi ve imza doğrulaması tamamlandı.
+- APK artifact ID `18148262711`; ZIP SHA-256 `edcabad123654990d11e132b945fac6582b3cdf4fc42f2ca036ccb72f60f57a1`; çıkarılmış APK dosyası `/mnt/data/lala360-pr150-debug.apk`, SHA-256 `d1f2e6c4d37b5309520f9f7971a7e46a8f17e2bc65f366f1ca1b2771942d5e7e`.
+- APK paketi `com.lala360.app`, versionName `0.3.2`, versionCode `5`; aynı uygulama kurulumunun üzerine güncelleme testi için hazırlandı. Dosya CI imza doğrulamasından geçti.
+- Fiziksel cihazda mikrofon izin istemi, uygulama içi dinleme, ORB LISTENING durumu, Türkçe metin tanıma ve iptal davranışı henüz doğrulanmadı. Kullanıcı cihaz testi bekleniyor.
+- Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi; uygulama birleştirilmedi veya yayınlanmadı.
