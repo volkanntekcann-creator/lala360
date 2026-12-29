@@ -42,7 +42,7 @@ async function handleWeatherRequest(request) {
   const parameters = new URLSearchParams({
     unitGroup: "metric",
     include: "current",
-    elements: "datetime,temp,feelslike,humidity,precip,precipprob,windspeed,conditions",
+    elements: "datetime,temp,feelslike,humidity,precip,windspeed,conditions",
     lang: "tr",
     appid: "lala360",
     contentType: "json"
@@ -94,9 +94,7 @@ async function handleWeatherRequest(request) {
       ? `Anlık yağış ölçümü: ${current.precip.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} mm.`
       : "Anlık yağış ölçümü: 0 mm.");
   }
-  if (typeof current.precipprob === "number" && Number.isFinite(current.precipprob)) {
-    lines.push(`Yağış olasılığı: %${Math.round(current.precipprob)}.`);
-  }
+
   if (typeof current.humidity === "number" && Number.isFinite(current.humidity)) {
     lines.push(`Nem: %${Math.round(current.humidity)}.`);
   }
