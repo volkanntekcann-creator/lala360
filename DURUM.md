@@ -334,3 +334,13 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - IDLE rengi nötr gümüş, LISTENING cyan olacak şekilde ayrıldı. ORB kaynağına açık package bildirimi eklendi.
 - Durum eşleme birim testleri eklendi. Henüz PR açılmadı; CI/APK doğrulaması bekleniyor. Fiziksel cihaz görsel testi yapılmadı.
 - Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi; uygulama yayınlanmadı.
+
+
+## 2026-12-29 — PR #148 kod incelemesi ve erişilebilirlik düzeltmesi
+
+- Son kod incelemesinde sohbet ORB entegrasyonunun prototipteki `reduceMotion` parametresini Android sistem animasyon tercihiyle bağlamadığı tespit edildi.
+- Sohbet ekranı artık Android `ValueAnimator.areAnimatorsEnabled()` sonucunu ORB'nin reduced-motion parametresine aktarıyor. Proje minSdk 26 olduğundan API tabanı uygundur.
+- Reduced-motion eşlemesi için iki yönlü birim testi eklendi: sistem animasyonları kapalıysa reduced motion açık; animasyonlar açıksa kapalı.
+- Konuşma tanıma dönüşünde yalnızca `Activity.RESULT_OK` sonucu kabul ediliyor; iptal edilen sonuçta ORB dinleme durumundan çıkar ve tanınan metin gönderilmez.
+- Fiziksel Android cihazda sistem animasyon tercihi, gerçek konuşma iptali ve görsel/animasyon davranışı henüz doğrulanmadı. Yeni commit sonrası CI/APK sonucu bekleniyor.
+- Worker, D1, hafıza/veritabanı şeması, secret, staging, production ve kurulu cihaz değiştirilmedi. PR #148 açık; merge ve yayın yapılmadı.
