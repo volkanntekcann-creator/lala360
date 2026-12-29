@@ -42,10 +42,9 @@ export async function processVectorCleanupQueue(env, options = {}) {
         "UPDATE memory_vector_cleanup SET status = ?, attempts = ?, next_attempt_at = ?, lease_until = NULL, last_error_code = 'VECTOR_DELETE_FAILED' WHERE id = ? AND status = 'processing' AND lease_token = ? AND lease_until > ?"
       ).bind(terminal ? "failed" : "pending", attempts, nextAttempt, job.id, leaseToken, nowIso).run();
       if (terminal && failureUpdate?.meta?.changes === 1) {
-        // Content-free signal for Cloudflare Worker logs; never include user or memory identifiers.
-        console.error("Lala360 vector cleanup reached terminal failed state", {
-          error_code: "VECTOR_DELETE_FAILED"
-        });
+        // A synthetic Error makes the terminal event detectable by Workers Issues.
+        // It contains no user, memory, vector, or provider-error details.
+        console.error(new Error("LALA360_VECTOR_CLEANUP_TERMINAL_FAILURE"));
       }
     }
     processed += 1;
