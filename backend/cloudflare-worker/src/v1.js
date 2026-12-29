@@ -1,5 +1,5 @@
 import { handleAuthRequest } from "./auth_api.js";
-import { deleteMemoryVector, retrieveRelevantMemories } from "./memory_retrieval.js";
+import { deleteMemoryVector, retrieveRelevantMemories, vectorIdForUserMemory } from "./memory_retrieval.js";
 
 const MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 const MAX_CHAT_BYTES = 24000;
@@ -209,22 +209,29 @@ async function handleMemories(request, env, url, userId, requestId) {
 
   if (id && request.method === "DELETE") {
     const deletedAt = new Date().toISOString();
+    const vectorId = await vectorIdForUserMemory(id, userId, env.LALA_SESSION_SECRET);
     await env.DB.batch([
       env.DB.prepare(
         "INSERT INTO memory_deletions (user_id, memory_id, deleted_at) VALUES (?, ?, ?) ON CONFLICT(user_id, memory_id) DO NOTHING"
       ).bind(userId, id, deletedAt),
       env.DB.prepare(
         "DELETE FROM memories WHERE id = ? AND user_id = ?"
-      ).bind(id, userId)
+      ).bind(id, userId),
+      env.DB.prepare(
+        "INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, status, attempts, next_attempt_at, created_at) VALUES (?, ?, ?, 'pending', 0, ?, ?) ON CONFLICT(user_id, memory_id) DO NOTHING"
+      ).bind(userId, id, vectorId, deletedAt, deletedAt)
     ]);
     if (env.MEMORY_INDEX) {
       try {
         await deleteMemoryVector(env.MEMORY_INDEX, id, userId, env.LALA_SESSION_SECRET);
         await env.DB.prepare(
+          "UPDATE memory_vector_cleanup SET status = 'completed', completed_at = ?, lease_until = NULL WHERE user_id = ? AND memory_id = ?"
+        ).bind(new Date().toISOString(), userId, id).run();
+        await env.DB.prepare(
           "DELETE FROM memory_vector_sync WHERE user_id = ? AND memory_id = ?"
         ).bind(userId, id).run();
       } catch (error) {
-        console.error("Lala360 memory vector cleanup failed:", String(error?.message || "Unknown vector error").slice(0, 200));
+        console.error("Lala360 memory vector cleanup deferred:", String(error?.message || "Unknown vector error").slice(0, 200));
       }
     }
     return json({ deleted: true }, 200, requestId);
