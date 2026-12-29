@@ -146,8 +146,11 @@ async function handleMemoryCleanup(request, env, url, userId, requestId) {
     ).bind(userId).all();
     return json(result.results || [], 200, requestId);
   }
-  const match = /^\\/v1\\/memory-cleanup\\/([A-Za-z0-9_-]{1,128})\\/retry$/.exec(url.pathname);
-  if (!match || request.method !== "POST") {
+  const prefix = "/v1/memory-cleanup/";
+  const suffix = "/retry";
+  const memoryId = url.pathname.startsWith(prefix) && url.pathname.endsWith(suffix)
+    ? url.pathname.slice(prefix.length, -suffix.length) : "";
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(memoryId) || request.method !== "POST") {
     return fail("NOT_FOUND", "İstenen kaynak bulunamadı.", 404, requestId);
   }
   const now = new Date().toISOString();
@@ -408,11 +411,14 @@ export default {
     if (!isChat && !isMemories && !isCleanup) {
       return fail("NOT_FOUND", "İstenen kaynak bulunamadı.", 404, requestId);
     }
+    const cleanupRetryPath = url.pathname.startsWith("/v1/memory-cleanup/") &&
+      url.pathname.endsWith("/retry") &&
+      /^[A-Za-z0-9_-]{1,128}$/.test(url.pathname.slice("/v1/memory-cleanup/".length, -"/retry".length));
     if ((isChat && request.method !== "POST") ||
         (isMemories && !["GET", "POST", "PUT", "DELETE"].includes(request.method)) ||
         (isCleanup && !(
           (url.pathname === "/v1/memory-cleanup" && request.method === "GET") ||
-          (/^\\/v1\\/memory-cleanup\\/[A-Za-z0-9_-]{1,128}\\/retry$/.test(url.pathname) && request.method === "POST")
+          (cleanupRetryPath && request.method === "POST")
         ))) {
       return fail("METHOD_NOT_ALLOWED", "Bu HTTP yöntemi bu kaynak için desteklenmiyor.", 405, requestId);
     }
