@@ -1,3 +1,5 @@
+package com.lala360.app
+
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -26,6 +28,16 @@ internal enum class LivingUniverseOrbState(val accessibilityLabel: String) {
     THINKING("Lala düşünüyor"),
     REMINDING("Lala hatırlatıyor"),
     WARNING("Lala uyarıyor")
+}
+
+/** Maps only observable chat activity to a truthful ORB state. */
+internal fun resolveLivingUniverseOrbState(
+    isListening: Boolean,
+    isSending: Boolean
+): LivingUniverseOrbState = when {
+    isListening -> LivingUniverseOrbState.LISTENING
+    isSending -> LivingUniverseOrbState.THINKING
+    else -> LivingUniverseOrbState.IDLE
 }
 
 /**
@@ -134,7 +146,7 @@ private fun LivingUniverseOrbCanvas(
 }
 
 private fun LivingUniverseOrbState.accentColor(): Color = when (this) {
-    LivingUniverseOrbState.IDLE -> Color(0xFF75D7E8)
+    LivingUniverseOrbState.IDLE -> Color(0xFFA7ADBD)
     LivingUniverseOrbState.LISTENING -> Color(0xFF75D7E8)
     LivingUniverseOrbState.THINKING -> Color(0xFFA99BFF)
     LivingUniverseOrbState.REMINDING -> Color(0xFFFFC078)
