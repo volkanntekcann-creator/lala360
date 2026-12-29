@@ -32,24 +32,12 @@ async function handleWeatherRequest(request) {
     return json({ error: "Invalid request body" }, 400);
   }
 
-  let location;
   const city = typeof body.city === "string" ? body.city.trim() : "";
-  if (city) {
-    if (city.length > 80 || !/^[\p{L}\p{M}\s.'-]{2,80}$/u.test(city)) {
-      return json({ error: "Invalid city" }, 400);
-    }
-    location = city;
-  } else {
-    const latitude = body.latitude;
-    const longitude = body.longitude;
-    if (typeof latitude !== "number" || !Number.isFinite(latitude) ||
-        typeof longitude !== "number" || !Number.isFinite(longitude) ||
-        latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
-      return json({ error: "Valid coordinates or city are required" }, 400);
-    }
-    // Keep location precision coarse; exact device coordinates are not needed for a city-level forecast.
-    location = `${latitude.toFixed(2)},${longitude.toFixed(2)}`;
+  if (!city || city.length > 80 || !/^[\\p{L}\\p{M}\\s.'-]{2,80}$/u.test(city)) {
+    return json({ error: "A valid city name is required" }, 400);
   }
+  // The Android client resolves the city locally; raw device coordinates never reach this endpoint.
+  const location = city;
 
   const parameters = new URLSearchParams({
     unitGroup: "metric",
