@@ -223,7 +223,8 @@ async function handleMemories(request, env, url, userId, requestId) {
     ]);
     if (env.MEMORY_INDEX) {
       try {
-        await deleteMemoryVector(env.MEMORY_INDEX, id, userId, env.LALA_SESSION_SECRET);
+        const vectorDeleted = await deleteMemoryVector(env.MEMORY_INDEX, id, userId, env.LALA_SESSION_SECRET);
+        if (!vectorDeleted) throw new Error("Vector deletion unavailable");
         const completedAt = new Date().toISOString();
         await env.DB.batch([
           env.DB.prepare(
