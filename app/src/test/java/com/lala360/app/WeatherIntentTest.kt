@@ -11,6 +11,8 @@ class WeatherIntentTest {
         assertTrue(isWeatherQuestion("Bugün hava nasıl?"))
         assertTrue(isWeatherQuestion("Eskişehir'de yağmur yağacak mı?"))
         assertTrue(isWeatherQuestion("Yarın hava kaç derece olacak?"))
+        assertTrue(isWeatherForecastQuestion("Yarın hava nasıl olacak?"))
+        assertFalse(isWeatherForecastQuestion("Şu anda hava nasıl?"))
         assertFalse(isWeatherQuestion("Bugün ne yapalım?"))
     }
 
