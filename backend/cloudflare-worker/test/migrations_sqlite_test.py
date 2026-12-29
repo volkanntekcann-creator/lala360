@@ -66,6 +66,56 @@ def main() -> None:
     ).fetchone()
     assert index and "user_id, updated_at DESC" in index[0], index
 
+    apply(db, "0007_memory_vector_cleanup.sql")
+    columns = {
+        row[1]: row[2]
+        for row in db.execute("PRAGMA table_info(memory_vector_cleanup)").fetchall()
+    }
+    expected_columns = {
+        "id", "user_id", "memory_id", "vector_id", "status", "attempts",
+        "next_attempt_at", "lease_until", "last_error_code", "created_at", "completed_at",
+    }
+    assert expected_columns.issubset(columns), sorted(columns)
+    assert columns["user_id"] == "TEXT" and columns["memory_id"] == "TEXT"
+    assert columns["vector_id"] == "TEXT"
+    unique_indexes = db.execute(
+        "PRAGMA index_list(memory_vector_cleanup)"
+    ).fetchall()
+    unique_columns = [
+        tuple(row[2] for row in db.execute(f"PRAGMA index_info('{item[1]}')").fetchall())
+        for item in unique_indexes if item[2]
+    ]
+    assert ("user_id", "memory_id") in unique_columns, unique_columns
+    due_index = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?",
+        ("idx_memory_vector_cleanup_due",),
+    ).fetchone()
+    assert due_index and "status, next_attempt_at, lease_until" in due_index[0], due_index
+
+    # Validate the status CHECK constraint and queue's unique tenant/memory identity.
+    db.execute(
+        "INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?)",
+        ("google:user-a", "deleted-memory-1", "vector-a", "2026-01-06", "2026-01-06"),
+    )
+    try:
+        db.execute(
+            "INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?)",
+            ("google:user-a", "deleted-memory-1", "vector-a-duplicate", "2026-01-06", "2026-01-06"),
+        )
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Cleanup queue did not enforce unique (user_id, memory_id)")
+    try:
+        db.execute(
+            "INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, status, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            ("google:user-a", "deleted-memory-2", "vector-b", "unknown", "2026-01-06", "2026-01-06"),
+        )
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Cleanup queue accepted an unsupported status")
+
     plan = db.execute(
         """
         EXPLAIN QUERY PLAN
@@ -84,7 +134,7 @@ def main() -> None:
     plan_details = " ".join(row[3] for row in plan)
     assert "idx_memories_user_updated" in plan_details, plan_details
     assert "USE TEMP B-TREE FOR ORDER BY" not in plan_details, plan_details
-    print("SQLite migration execution passed; updated_at query uses the new index without a temporary sort.")
+    print("SQLite migration execution passed; 0007 cleanup queue schema and updated_at index verified.")
 
 if __name__ == "__main__":
     main()
