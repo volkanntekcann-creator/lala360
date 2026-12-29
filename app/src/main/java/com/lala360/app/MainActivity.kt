@@ -108,6 +108,11 @@ class MainActivity : ComponentActivity() {
                     lifecycleScope.launch {
                         val reply = try {
                             when {
+                                weatherContext?.forecastUnsupported == true ->
+                                    LalaReply(
+                                        "Şu anda yalnızca güncel hava koşullarını sorgulayabiliyorum. Yarın veya gelecek günlerin tahminini henüz doğrulanmış veriyle sunamıyorum.",
+                                        MEMORY_SOURCE_NONE
+                                    )
                                 weatherContext?.locationUnavailable == true ->
                                     LalaReply(
                                         "Yaklaşık konum alınamadı veya konum izni verilmedi. Şehrin adını yazarsan hava durumunu o şehir için sorgulayabilirim.",
@@ -593,6 +598,10 @@ private fun ChatScreen(
     }
 
     fun submitMessage(text: String, fromVoice: Boolean) {
+        if (isWeatherQuestion(text) && isWeatherForecastQuestion(text)) {
+            currentOnSend(text, fromVoice, WeatherContext(forecastUnsupported = true))
+            return
+        }
         if (!isWeatherQuestion(text)) {
             currentOnSend(text, fromVoice, null)
             return
