@@ -404,3 +404,11 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - APK paketi `com.lala360.app`, versionName `0.3.2`, versionCode `5`; aynı uygulama kurulumunun üzerine güncelleme testi için hazırlandı. Dosya CI imza doğrulamasından geçti.
 - Fiziksel cihazda mikrofon izin istemi, uygulama içi dinleme, ORB LISTENING durumu, Türkçe metin tanıma ve iptal davranışı henüz doğrulanmadı. Kullanıcı cihaz testi bekleniyor.
 - Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi; uygulama birleştirilmedi veya yayınlanmadı.
+
+
+## 2026-12-29 — APK güncelleme uyumluluğu için sürüm artışı
+
+- PR #150 incelemesinde mevcut APK ile aynı paket kimliği (`com.lala360.app`) ve aynı imza sertifikası doğrulandı; ancak yeni APK'nın `versionCode` değeri de önceki 0.3.2 sürümüyle aynıydı. Bu durum tek başına kurulum hatasının kök nedenini kanıtlamaz.
+- Mevcut kurulumu kaldırmadan güncelleme senaryosunu netleştirmek için yalnızca Android uygulama sürümü `0.3.3` / `versionCode 6` olarak yükseltildi. Paket kimliği, imza ayarı, uygulama verileri ve çalışma mantığı değiştirilmedi.
+- Bu değişiklik yalnızca PR #150 dalındadır; CI testleri ve yeni APK imza doğrulaması bekleniyor. Fiziksel cihazda kurulum sonucu henüz doğrulanmadı.
+- Mevcut çalışan uygulama, Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi. PR birleştirilmedi ve kullanıcıya yayın yapılmadı.
