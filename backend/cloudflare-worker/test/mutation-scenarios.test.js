@@ -29,8 +29,9 @@ const env = DB => ({
 function fakeD1() {
   const rows = [];
   const deletions = [];
+  const vectorCleanup = [];
   return {
-    rows, deletions,
+    rows, deletions, vectorCleanup,
     prepare(sql) {
       let values = [];
       return {
@@ -59,6 +60,13 @@ function fakeD1() {
           return safe;
         },
         async run() {
+          if (sql.startsWith("INSERT INTO memory_vector_cleanup")) {
+            const [user_id, memory_id, vector_id, next_attempt_at, created_at] = values;
+            if (!vectorCleanup.some(item => item.user_id === user_id && item.memory_id === memory_id)) {
+              vectorCleanup.push({ user_id, memory_id, vector_id, status: "pending", attempts: 0, next_attempt_at, created_at });
+            }
+            return { meta: { changes: 1 } };
+          }
           if (sql.startsWith("INSERT INTO memory_deletions")) {
             const [user_id, memory_id, deleted_at] = values;
             if (!deletions.some(item => item.user_id === user_id && item.memory_id === memory_id)) {
