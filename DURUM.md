@@ -355,3 +355,15 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - PR #148 değişikliği dört dosya ile sınırlıdır; sohbet ORB state mapping, Android sistem reduced-motion bağlantısı ve iptal edilmiş konuşma tanıma sonucunun reddi kapsanır.
 - Fiziksel Android cihazda ORB görsel/animasyon ve gerçek konuşma iptali doğrulaması henüz yapılmadı. Bu, birleştirme sonrası cihaz doğrulaması için açık risktir.
 - Worker, D1, hafıza/veritabanı şeması, secret, staging, production ve kurulu cihaz değiştirilmedi. Kullanıcıya yayın yapılmadı.
+
+
+## 2026-12-29 — PR #148 birleştirildi
+
+- PR #148 `feat(android): connect Living Universe ORB to chat activity` squash yöntemiyle main dalına birleştirildi.
+- PR: https://github.com/volkanntekcann-creator/lala360/pull/148
+- Merge commit: `1a7d46a30c7d3f10ecac21797aa014b6c962a4f2`.
+- Birleştirilen kapsam dört dosyadır: ORB bileşeni, MainActivity sohbet entegrasyonu, ORB durum/reduced-motion birim testleri ve bu durum raporu.
+- Birleştirme öncesi aynı kod head'i için Android CI #1002 ve Maintenance Watchdog #209 başarılıydı. Sonraki dokümantasyon commit'i uygulama kaynak kodunu değiştirmedi.
+- Fiziksel Android cihazda ORB görsel/animasyon, sistem hareket azaltma tercihi ve gerçek konuşma iptali testi henüz yapılmadı.
+- Worker, D1, hafıza/veritabanı şeması, secret, staging, production ve kurulu cihaz değiştirilmedi. Kullanıcıya yayın yapılmadı.
+- Sıradaki görev: main dalındaki merge sonrası kontrolleri doğrulamak; ardından yalnızca mevcut kurulum üzerine güncelleme APK'sı ile cihaz doğrulamasını planlamak. Kullanıcıya yayın için ayrıca onay gerekir.
