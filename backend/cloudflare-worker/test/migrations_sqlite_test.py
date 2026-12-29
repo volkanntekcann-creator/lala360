@@ -73,7 +73,7 @@ def main() -> None:
     }
     expected_columns = {
         "id", "user_id", "memory_id", "vector_id", "status", "attempts",
-        "next_attempt_at", "lease_until", "last_error_code", "created_at", "completed_at",
+        "next_attempt_at", "lease_until", "lease_token", "last_error_code", "created_at", "completed_at",
     }
     assert expected_columns.issubset(columns), sorted(columns)
     assert columns["user_id"] == "TEXT" and columns["memory_id"] == "TEXT"
