@@ -389,3 +389,12 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - APK, cihazda mevcut kurulumu kaldırmadan güncelleme testi için hazırlandı. Ancak mevcut telefondaki kurulu APK'nın imza parmak izi bağımsız okunamadığından cihaz üstünde yükseltme uyumluluğu henüz kesin doğrulanmadı.
 - Hiçbir cihaz kurulumu, kullanıcı verisi, Worker, D1, production veya yayın değişikliği yapılmadı.
 - Sıradaki görev: kullanıcının mevcut Lala360 kurulumunu kaldırmadan 0.3.2 APK üzerine güncelleme testi; ardından ORB'nin gerçek cihaz davranışını doğrulamak.
+
+
+## 2026-12-29 — Sohbet içinde yerel konuşma tanıma (PR hazırlığı)
+
+- Google/Android harici konuşma tanıma Activity ekranı yerine Android `SpeechRecognizer` doğrudan sohbet ekranına bağlandı; dinleme, sonuç ve hata callback'leri Lala360 içinde yönetiliyor.
+- Mikrofon izni `RECORD_AUDIO` manifest'e eklendi ve ilk kullanımda Android runtime izni isteniyor. İzin reddedilirse mikrofon kullanılmıyor; arka planda veya sürekli dinleme başlatılmıyor.
+- ORB LISTENING durumu yalnızca konuşma tanıma servisinin `onReadyForSpeech` / `onBeginningOfSpeech` callback'lerinde etkinleşiyor; sonuç, hata ve ekran kapanışında kapatılıyor.
+- Değişiklik kapsamı: `MainActivity.kt`, `AndroidManifest.xml`, `DURUM.md`. Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değişmiyor; mevcut yerel sohbet/hafıza verisine dokunulmuyor.
+- CI, Android birim testleri, Debug APK ve imza doğrulaması PR öncesi çalıştırılacak. Fiziksel cihazda mikrofon izni ve uygulama içi dinleme henüz doğrulanmadı. PR açılmadan önce statik inceleme ve CI sonucu beklenecek.
