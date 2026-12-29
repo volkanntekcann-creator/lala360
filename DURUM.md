@@ -397,4 +397,4 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Mikrofon izni `RECORD_AUDIO` manifest'e eklendi ve ilk kullanımda Android runtime izni isteniyor. İzin reddedilirse mikrofon kullanılmıyor; arka planda veya sürekli dinleme başlatılmıyor.
 - ORB LISTENING durumu yalnızca konuşma tanıma servisinin `onReadyForSpeech` / `onBeginningOfSpeech` callback'lerinde etkinleşiyor; sonuç, hata ve ekran kapanışında kapatılıyor.
 - Değişiklik kapsamı: `MainActivity.kt`, `AndroidManifest.xml`, `DURUM.md`. Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değişmiyor; mevcut yerel sohbet/hafıza verisine dokunulmuyor.
-- CI, Android birim testleri, Debug APK ve imza doğrulaması PR öncesi çalıştırılacak. Fiziksel cihazda mikrofon izni ve uygulama içi dinleme henüz doğrulanmadı. PR açılmadan önce statik inceleme ve CI sonucu beklenecek.
+- CI, Android birim testleri, Debug APK ve imza doğrulaması feature dalı push'u ile tetiklenerek PR öncesi çalıştırılıyor. Fiziksel cihazda mikrofon izni ve uygulama içi dinleme henüz doğrulanmadı. PR açılmadan önce statik inceleme ve CI sonucu beklenecek.
