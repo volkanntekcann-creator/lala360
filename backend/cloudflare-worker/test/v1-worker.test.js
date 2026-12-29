@@ -706,3 +706,81 @@ test("P0 M07: stale vector matches for a deleted memory are revalidated against 
   assert.equal(body.data.trace.retrieval_status, "ok");
   assert.equal(JSON.stringify(received).includes("SENTETIK_SILINMIS_NOT_7F31"), false);
 });
+
+test("P0 M02: another account cannot list, update, or delete an owner's memory", async () => {
+  const DB = fakeD1();
+  const created = await worker.fetch(request("/v1/memories", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      id: "account-private-memory",
+      content: JSON.stringify({ title: "Sentetik özel not", detail: "Yalnızca user-a görmeli." })
+    })
+  }), apiEnv({ DB }));
+  assert.equal(created.status, 201);
+
+  const listedByOther = await worker.fetch(request("/v1/memories", {
+    headers: authHeaders("user-b")
+  }), apiEnv({ DB }));
+  assert.equal(listedByOther.status, 200);
+  assert.deepEqual((await listedByOther.json()).data, []);
+
+  const updatedByOther = await worker.fetch(request("/v1/memories/account-private-memory", {
+    method: "PUT",
+    headers: authHeaders("user-b"),
+    body: JSON.stringify({ content: JSON.stringify({ title: "Sahte", detail: "Yetkisiz değişiklik." }) })
+  }), apiEnv({ DB }));
+  assert.equal(updatedByOther.status, 404);
+
+  const deletedByOther = await worker.fetch(request("/v1/memories/account-private-memory", {
+    method: "DELETE",
+    headers: authHeaders("user-b")
+  }), apiEnv({ DB }));
+  assert.equal(deletedByOther.status, 200);
+
+  const stillOwnedByOriginal = await worker.fetch(request("/v1/memories", {
+    headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+  const remaining = (await stillOwnedByOriginal.json()).data;
+  assert.equal(remaining.length, 1);
+  assert.equal(remaining[0].id, "account-private-memory");
+  assert.equal(remaining[0].content.includes("Yalnızca user-a görmeli."), true);
+});
+
+test("P0 M03: chat cannot use another account's memory ID even with explicit permission", async () => {
+  const DB = fakeD1();
+  const now = new Date().toISOString();
+  DB.rows.push({
+    id: "foreign-memory-id",
+    user_id: "user-a",
+    content: JSON.stringify({ title: "Hesaba özel", detail: "Yalnızca user-a için sentetik içerik." }),
+    type: "manual",
+    created_at: now,
+    updated_at: now
+  });
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-b"),
+    body: JSON.stringify({
+      message: "Bu notta ne yazıyor?",
+      memory_permission: true,
+      memory_ids: ["foreign-memory-id"],
+      include_trace: true
+    })
+  }), apiEnv({
+    DB,
+    AI: { run: async (_model, input) => {
+      received = input.messages;
+      return { response: "Bu hesaba ait bir not bulunamadı." };
+    } }
+  }));
+
+  assert.equal(response.status, 200);
+  assert.equal(JSON.stringify(received).includes("Yalnızca user-a için sentetik içerik."), false);
+  const body = await response.json();
+  assert.equal(body.data.memory_source, "none");
+  assert.deepEqual(body.data.trace.context_memory_ids, []);
+  assert.equal(body.data.trace.context_memory_count, 0);
+});
+
