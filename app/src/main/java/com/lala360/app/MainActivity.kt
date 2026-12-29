@@ -8,6 +8,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import android.os.Bundle
 import kotlinx.coroutines.Dispatchers
@@ -63,12 +64,20 @@ private const val MEMORY_TRANSFER_ENABLED = "memory_transfer_enabled"
 
 class MainActivity : ComponentActivity() {
     private var speechOutput: TextToSpeech? = null
+    private var speechPlaying by mutableStateOf(false)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         speechOutput = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 speechOutput?.setLanguage(Locale("tr", "TR"))
                 speechOutput?.setSpeechRate(1.0f)
+                speechOutput?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) { runOnUiThread { speechPlaying = true } }
+                    override fun onDone(utteranceId: String?) { runOnUiThread { speechPlaying = false } }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) { runOnUiThread { speechPlaying = false } }
+                    override fun onError(utteranceId: String?, errorCode: Int) { runOnUiThread { speechPlaying = false } }
+                })
             }
         }
         val store = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -104,6 +113,8 @@ class MainActivity : ComponentActivity() {
                     val withUserMessage = messages + ChatMessage(text, true, MEMORY_SOURCE_NONE)
                     messages = withUserMessage
                     store.edit().putString(CHAT, encodeChatMessages(withUserMessage)).apply()
+                    speechOutput?.stop()
+                    speechPlaying = false
                     isSending = true
                     lifecycleScope.launch {
                         val reply = try {
@@ -132,6 +143,11 @@ class MainActivity : ComponentActivity() {
                 },
                 onSpeak = { text ->
                     speechOutput?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lala-reply")
+                },
+                isSpeechPlaying = speechPlaying,
+                onStopSpeak = {
+                    speechOutput?.stop()
+                    speechPlaying = false
                 },
                 onSaveSettings = { url, token ->
                     val normalizedToken = token.trim()
@@ -316,6 +332,8 @@ private fun LalaApp(
     isSending: Boolean,
     onSend: (String, Boolean) -> Unit,
     onSpeak: (String) -> Unit,
+    isSpeechPlaying: Boolean,
+    onStopSpeak: () -> Unit,
     onSaveSettings: (String, String) -> Boolean,
     onMemoryTransferChanged: (Boolean) -> Unit,
     onAdd: (MemoryItem) -> Boolean,
@@ -425,7 +443,7 @@ private fun LalaApp(
                 when (tab) {
                     Tab.Chat -> ChatScreen(
                         messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(),
-                        memoryTransferEnabled, isSending, onSpeak, reduceMotion
+                        memoryTransferEnabled, isSending, onSpeak, isSpeechPlaying, onStopSpeak, reduceMotion
                     )
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(
@@ -482,6 +500,8 @@ private fun ChatScreen(
     memoryTransferEnabled: Boolean,
     isSending: Boolean,
     onSpeak: (String) -> Unit,
+    isSpeechPlaying: Boolean,
+    onStopSpeak: () -> Unit,
     reduceMotion: Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -632,12 +652,22 @@ private fun ChatScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = {
                 voiceReplies = !voiceReplies
-                if (!voiceReplies) pendingVoiceReply = false
+                if (!voiceReplies) {
+                    pendingVoiceReply = false
+                    onStopSpeak()
+                }
             }) {
                 Icon(if (voiceReplies) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
                     contentDescription = if (voiceReplies) "Sesli yanıtı kapat" else "Sesli yanıtı aç")
             }
             Text(if (voiceReplies) "Sesli yanıt açık" else "Sesli yanıt kapalı", style = MaterialTheme.typography.labelMedium)
+            if (isSpeechPlaying) {
+                TextButton(onClick = onStopSpeak) {
+                    Icon(Icons.Default.VolumeOff, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Sesi durdur")
+                }
+            }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onClear) { Text("Sohbeti temizle") }
         }
