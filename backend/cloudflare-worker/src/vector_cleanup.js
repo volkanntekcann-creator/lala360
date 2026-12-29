@@ -1,5 +1,5 @@
 const RETRY_DELAYS_MS = [60_000, 300_000, 900_000, 3_600_000, 21_600_000];
-const MAX_ATTEMPTS = RETRY_DELAYS_MS.length;
+const MAX_ATTEMPTS = RETRY_DELAYS_MS.length + 1;
 
 export async function processVectorCleanupQueue(env, options = {}) {
   if (!env?.DB || typeof env.DB.prepare !== "function" ||
