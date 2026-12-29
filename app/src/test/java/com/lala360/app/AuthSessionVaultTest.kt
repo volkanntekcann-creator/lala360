@@ -40,6 +40,13 @@ class AuthSessionVaultTest {
         assertEquals("corrupt", store.value)
     }
 
+    @Test fun accountBindingAllowsFirstAccountAndSameAccountOnly() {
+        assertTrue(isAccountBoundToSession(null, "google:user-a"))
+        assertTrue(isAccountBoundToSession("google:user-a", "google:user-a"))
+        assertFalse(isAccountBoundToSession("google:user-a", "google:user-b"))
+        assertFalse(isAccountBoundToSession("google:user-a", ""))
+    }
+
     private class FakeStore(var value: String? = null) : AuthSessionStore {
         override fun readEncryptedSession(): String? = value
         override fun writeEncryptedSession(value: String): Boolean {
