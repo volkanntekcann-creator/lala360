@@ -412,3 +412,15 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Mevcut kurulumu kaldırmadan güncelleme senaryosunu netleştirmek için yalnızca Android uygulama sürümü `0.3.3` / `versionCode 6` olarak yükseltildi. Paket kimliği, imza ayarı, uygulama verileri ve çalışma mantığı değiştirilmedi.
 - Bu değişiklik yalnızca PR #150 dalındadır; CI testleri ve yeni APK imza doğrulaması bekleniyor. Fiziksel cihazda kurulum sonucu henüz doğrulanmadı.
 - Mevcut çalışan uygulama, Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi. PR birleştirilmedi ve kullanıcıya yayın yapılmadı.
+
+
+## 2026-12-29 — Konum destekli güncel hava durumu (PR hazırlığı)
+
+- Kullanıcının açık izni doğrultusunda, yalnızca hava durumu sorularında ve yalnızca o sorgu için yaklaşık konum erişimi eklendi. Android istemcisi yalnız `ACCESS_COARSE_LOCATION` ister; arka plan veya sürekli konum takibi yoktur.
+- Kullanıcı şehir adını mesajında açıkça yazarsa cihaz konumu istenmez. Türkiye'nin il adları ve yaygın Türkçe ekleri tanınır. Yarın/gelecek gün tahminleri henüz desteklenmediğinden Lala bunu açıkça belirtir.
+- Konum sağlayıcısı Android `LocationManager` ağ sağlayıcısıdır. Koordinatlar uygulamada ve Worker'da iki ondalık basamağa yuvarlanır; yalnızca hava durumu isteğinde aktarılır. Konum cihazda saklanmaz ve sohbet geçmişine koordinat yazılmaz.
+- Cloudflare Worker'a mevcut `/chat` ile aynı `LALA_CLIENT_TOKEN` korumasına sahip `POST /weather` endpoint'i eklendi. Hava verisi Visual Crossing'in ücretsiz, anahtarsız Timeline API'sinden alınır; yanıt yakın konumlar için 10 dakika önbelleğe alınır. Sağlayıcı atfı yanıtta gösterilir; oran sınırı/eksik veri durumunda boş şablon üretilmez.
+- Visual Crossing ücretsiz erişimi ticari kullanım için izinlidir; dağıtılmış uygulama trafiği tek uygulama kotası kapsamında değerlendirilir. Entegrasyon yalnız Lala360'ın kendi Worker backend'i üzerinden yapılır; genel amaçlı hava durumu API'si olarak sunulmaz.
+- Yeni testler: `WeatherIntentTest.kt` ve `backend/cloudflare-worker/test/weather.test.js`. Android CI, Worker testleri, APK derlemesi ve imza kontrolü henüz bekleniyor.
+- Ayrı dal: `feat/weather-location-query`; PR henüz açılmadı. Dal, PR #150'nin konuşma tanıma dalını taban alır; PR #150 main'e alınmadan bu hava durumu dalı da main'e alınmayacaktır.
+- Bu çalışma D1/hafıza şemasını, yerel hafıza kayıtlarını, secret'ları, staging veya production Worker'ını değiştirmez. Kod henüz dağıtılmadı; cihaz testi ve kullanıcıya yayın yapılmadı.
