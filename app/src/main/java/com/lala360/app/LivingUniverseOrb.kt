@@ -40,6 +40,9 @@ internal fun resolveLivingUniverseOrbState(
     else -> LivingUniverseOrbState.IDLE
 }
 
+/** Maps Android's system animator setting to the ORB's reduced-motion mode. */
+internal fun resolveSystemReduceMotion(areAnimatorsEnabled: Boolean): Boolean = !areAnimatorsEnabled
+
 /**
  * A lightweight, Canvas-based ORB prototype.
  *
