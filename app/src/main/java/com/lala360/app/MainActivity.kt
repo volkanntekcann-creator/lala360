@@ -64,6 +64,7 @@ private const val MEMORY = "saved_memories"
 private const val MEMORY_OUTBOX = "memory_outbox"
 private const val GATEWAY_URL = "gateway_url"
 private const val MEMORY_TRANSFER_ENABLED = "memory_transfer_enabled"
+private const val AUTH_BOUND_USER_ID = "auth_bound_user_id"
 private const val STAGING_API_URL = "https://lala360-staging.volkann-tekcann.workers.dev"
 private const val GOOGLE_WEB_CLIENT_ID = "148096020239-o7b4atfb4oeeiadqehdeslcgra5nbv43.apps.googleusercontent.com"
 
@@ -128,6 +129,20 @@ class MainActivity : ComponentActivity() {
                                     val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
                                     val session = withContext(Dispatchers.IO) {
                                         api.exchangeGoogleToken(challenge.challengeId, idToken)
+                                    }
+                                    val boundUserId = store.getString(AUTH_BOUND_USER_ID, null)
+                                    if (!isAccountBoundToSession(boundUserId, session.userId)) {
+                                        withContext(Dispatchers.IO) {
+                                            runCatching { api.logout(session.refreshToken) }
+                                        }
+                                        throw IllegalStateException(
+                                            "Bu telefondaki sohbet ve hafıza başka bir Google hesabına bağlı. Verileri korumak için hesap değişimi engellendi; önceki hesabınla giriş yap."
+                                        )
+                                    }
+                                    if (boundUserId.isNullOrBlank()) {
+                                        check(store.edit().putString(AUTH_BOUND_USER_ID, session.userId).commit()) {
+                                            "Hesap güvenli biçimde bu cihaza bağlanamadı."
+                                        }
                                     }
                                     check(sessionVault.save(session)) {
                                         "Oturum bilgileri bu telefonda güvenli biçimde saklanamadı."
@@ -391,6 +406,9 @@ class MainActivity : ComponentActivity() {
         includeUploads: Boolean,
         fetchRemote: Boolean
     ): List<MemoryItem>? = memorySyncMutex.withLock {
+        check(store.getString(AUTH_BOUND_USER_ID, null) == session.userId) {
+            "Bu telefondaki yerel veriler farklı bir Google hesabına bağlı."
+        }
         val decoded = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
         check(decoded.isValid) { "Hafıza işlem kuyruğu okunamadı; kayıtlar korunuyor." }
         val pending = decoded.entries.filter {
