@@ -136,6 +136,30 @@ async function readJson(request, maxBytes, requestId) {
   }
 }
 
+async function handleMemoryCleanup(request, env, url, userId, requestId) {
+  if (!env.DB || typeof env.DB.prepare !== "function") {
+    return fail("DATABASE_UNAVAILABLE", "Hafıza veritabanı yapılandırılmamış.", 503, requestId);
+  }
+  if (url.pathname === "/v1/memory-cleanup" && request.method === "GET") {
+    const result = await env.DB.prepare(
+      "SELECT memory_id, status, attempts, next_attempt_at, last_error_code, created_at FROM memory_vector_cleanup WHERE user_id = ? AND status = 'failed' ORDER BY created_at DESC LIMIT 25"
+    ).bind(userId).all();
+    return json(result.results || [], 200, requestId);
+  }
+  const match = /^\\/v1\\/memory-cleanup\\/([A-Za-z0-9_-]{1,128})\\/retry$/.exec(url.pathname);
+  if (!match || request.method !== "POST") {
+    return fail("NOT_FOUND", "İstenen kaynak bulunamadı.", 404, requestId);
+  }
+  const now = new Date().toISOString();
+  const result = await env.DB.prepare(
+    "UPDATE memory_vector_cleanup SET status = 'pending', attempts = 0, next_attempt_at = ?, lease_until = NULL, lease_token = NULL, last_error_code = NULL WHERE user_id = ? AND memory_id = ? AND status = 'failed'"
+  ).bind(now, userId, match[1]).run();
+  if (!result.meta || result.meta.changes !== 1) {
+    return fail("CLEANUP_JOB_NOT_FOUND", "Yeniden kuyruğa alınabilecek başarısız silme işi bulunamadı.", 404, requestId);
+  }
+  return json({ queued: true, memory_id: match[1] }, 202, requestId);
+}
+
 async function handleMemories(request, env, url, userId, requestId) {
   if (!env.DB || typeof env.DB.prepare !== "function") {
     return fail("DATABASE_UNAVAILABLE", "Hafıza veritabanı yapılandırılmamış.", 503, requestId);
@@ -380,11 +404,16 @@ export default {
 
     const isChat = url.pathname === "/v1/chat";
     const isMemories = url.pathname === "/v1/memories" || url.pathname.startsWith("/v1/memories/");
-    if (!isChat && !isMemories) {
+    const isCleanup = url.pathname === "/v1/memory-cleanup" || url.pathname.startsWith("/v1/memory-cleanup/");
+    if (!isChat && !isMemories && !isCleanup) {
       return fail("NOT_FOUND", "İstenen kaynak bulunamadı.", 404, requestId);
     }
     if ((isChat && request.method !== "POST") ||
-        (isMemories && !["GET", "POST", "PUT", "DELETE"].includes(request.method))) {
+        (isMemories && !["GET", "POST", "PUT", "DELETE"].includes(request.method)) ||
+        (isCleanup && !(
+          (url.pathname === "/v1/memory-cleanup" && request.method === "GET") ||
+          (/^\\/v1\\/memory-cleanup\\/[A-Za-z0-9_-]{1,128}\\/retry$/.test(url.pathname) && request.method === "POST")
+        ))) {
       return fail("METHOD_NOT_ALLOWED", "Bu HTTP yöntemi bu kaynak için desteklenmiyor.", 405, requestId);
     }
 
@@ -398,7 +427,25 @@ export default {
         : "Oturum geçersiz veya süresi dolmuş.", 401, requestId);
     }
 
+    const limiter = env.AUTH_CHALLENGE_LIMITER;
+    if (!limiter || typeof limiter.limit !== "function") {
+      return fail("USER_RATE_LIMITER_UNAVAILABLE", "İstek sınırı servisi yapılandırılmamış.", 503, requestId);
+    }
+    let rate;
     try {
+      rate = await limiter.limit({ key: "api:" + identity.userId });
+    } catch {
+      return fail("USER_RATE_LIMITER_UNAVAILABLE", "İstek sınırı servisine şu anda ulaşılamıyor.", 503, requestId);
+    }
+    if (!rate || typeof rate.success !== "boolean") {
+      return fail("USER_RATE_LIMITER_UNAVAILABLE", "İstek sınırı servisi geçerli yanıt vermedi.", 503, requestId);
+    }
+    if (!rate.success) {
+      return fail("USER_RATE_LIMITED", "Dakikalık kullanıcı istek sınırına ulaşıldı.", 429, requestId);
+    }
+
+    try {
+      if (isCleanup) return await handleMemoryCleanup(request, env, url, identity.userId, requestId);
       if (isMemories) return await handleMemories(request, env, url, identity.userId, requestId);
       return await handleChat(request, env, identity.userId, requestId);
     } catch (error) {
