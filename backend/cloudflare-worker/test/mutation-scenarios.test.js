@@ -49,6 +49,16 @@ function fakeD1() {
             .map(({ id, content, type, created_at, updated_at }) => ({ id, content, type, created_at, updated_at })) };
         },
         async first() {
+          if (sql.includes("AS memory_exists")) {
+            const [memoryId, memoryOwner, syncId, syncOwner, cleanupId, cleanupOwner, tombstoneId, tombstoneOwner] = values;
+            const cleanup = vectorCleanup.find(item => item.user_id === cleanupOwner && item.memory_id === cleanupId);
+            return {
+              memory_exists: rows.some(item => item.id === memoryId && item.user_id === memoryOwner) ? 1 : 0,
+              sync_exists: 0,
+              cleanup_status: cleanup?.status || null,
+              tombstone_exists: deletions.some(item => item.user_id === tombstoneOwner && item.memory_id === tombstoneId) ? 1 : 0
+            };
+          }
           if (sql.includes("FROM memory_deletions")) {
             const [owner, id] = values;
             return deletions.some(item => item.user_id === owner && item.memory_id === id) ? { memory_id: id } : null;
