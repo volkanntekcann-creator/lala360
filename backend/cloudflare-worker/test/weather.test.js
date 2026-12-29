@@ -82,21 +82,18 @@ test("weather route returns real provider fields and attribution for a city", as
   }
 });
 
-test("weather route rounds device coordinates before sending them upstream", async () => {
+test("weather route rejects raw coordinates so only a locally resolved city is transmitted", async () => {
   const originalFetch = globalThis.fetch;
-  let requestedUrl = "";
-  globalThis.fetch = async (url) => {
-    requestedUrl = String(url);
-    return new Response(JSON.stringify(sampleWeather), { status: 200 });
-  };
+  let called = false;
+  globalThis.fetch = async () => { called = true; throw new Error("unexpected fetch"); };
   try {
     const response = await worker.fetch(weatherRequest({
-      latitude: 39.7767,
-      longitude: 30.5206
+      latitude: 39.78,
+      longitude: 30.52
     }), env);
-    assert.equal(response.status, 200);
-    assert.match(requestedUrl, /39\.78%2C30\.52/);
-    assert.doesNotMatch(requestedUrl, /39\.7767|30\.5206/);
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error, "A valid city name is required");
+    assert.equal(called, false);
   } finally {
     globalThis.fetch = originalFetch;
   }
