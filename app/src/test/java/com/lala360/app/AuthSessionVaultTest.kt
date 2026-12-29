@@ -53,10 +53,12 @@ class AuthSessionVaultTest {
     }
 
     private class PrefixCipher : TokenCipher {
-        override fun encrypt(plainText: String): String = "encrypted:$plainText"
+        override fun encrypt(plainText: String): String =
+            "encrypted:" + java.util.Base64.getEncoder().encodeToString(plainText.toByteArray(Charsets.UTF_8))
         override fun decrypt(envelope: String): String {
             require(envelope.startsWith("encrypted:"))
-            return envelope.removePrefix("encrypted:")
+            val bytes = java.util.Base64.getDecoder().decode(envelope.removePrefix("encrypted:"))
+            return String(bytes, Charsets.UTF_8)
         }
     }
 }
