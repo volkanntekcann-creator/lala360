@@ -153,11 +153,11 @@ async function handleMemoryCleanup(request, env, url, userId, requestId) {
   const now = new Date().toISOString();
   const result = await env.DB.prepare(
     "UPDATE memory_vector_cleanup SET status = 'pending', attempts = 0, next_attempt_at = ?, lease_until = NULL, lease_token = NULL, last_error_code = NULL WHERE user_id = ? AND memory_id = ? AND status = 'failed'"
-  ).bind(now, userId, match[1]).run();
+  ).bind(now, userId, memoryId).run();
   if (!result.meta || result.meta.changes !== 1) {
     return fail("CLEANUP_JOB_NOT_FOUND", "Yeniden kuyruğa alınabilecek başarısız silme işi bulunamadı.", 404, requestId);
   }
-  return json({ queued: true, memory_id: match[1] }, 202, requestId);
+  return json({ queued: true, memory_id: memoryId }, 202, requestId);
 }
 
 async function handleMemories(request, env, url, userId, requestId) {
