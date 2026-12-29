@@ -414,13 +414,14 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Mevcut çalışan uygulama, Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi. PR birleştirilmedi ve kullanıcıya yayın yapılmadı.
 
 
-## 2026-12-29 — Konum destekli güncel hava durumu (PR hazırlığı)
+## 2026-12-29 — Konum destekli güncel hava durumu (PR #160)
 
-- Kullanıcının açık izni doğrultusunda, yalnızca hava durumu sorularında ve yalnızca o sorgu için yaklaşık konum erişimi eklendi. Android istemcisi yalnız `ACCESS_COARSE_LOCATION` ister; arka plan veya sürekli konum takibi yoktur.
-- Kullanıcı şehir adını mesajında açıkça yazarsa cihaz konumu istenmez. Türkiye'nin il adları ve yaygın Türkçe ekleri tanınır. Yarın/gelecek gün tahminleri henüz desteklenmediğinden Lala bunu açıkça belirtir.
-- Konum sağlayıcısı Android `LocationManager` ağ sağlayıcısıdır. Koordinatlar uygulamada ve Worker'da iki ondalık basamağa yuvarlanır; yalnızca hava durumu isteğinde aktarılır. Konum cihazda saklanmaz ve sohbet geçmişine koordinat yazılmaz.
-- Cloudflare Worker'a mevcut `/chat` ile aynı `LALA_CLIENT_TOKEN` korumasına sahip `POST /weather` endpoint'i eklendi. Hava verisi Visual Crossing'in ücretsiz, anahtarsız Timeline API'sinden alınır; yanıt yakın konumlar için 10 dakika önbelleğe alınır. Sağlayıcı atfı yanıtta gösterilir; oran sınırı/eksik veri durumunda boş şablon üretilmez.
-- Visual Crossing ücretsiz erişimi ticari kullanım için izinlidir; dağıtılmış uygulama trafiği tek uygulama kotası kapsamında değerlendirilir. Entegrasyon yalnız Lala360'ın kendi Worker backend'i üzerinden yapılır; genel amaçlı hava durumu API'si olarak sunulmaz.
-- Yeni testler: `WeatherIntentTest.kt` ve `backend/cloudflare-worker/test/weather.test.js`. Android CI, Worker testleri, APK derlemesi ve imza kontrolü henüz bekleniyor.
-- Ayrı dal: `feat/weather-location-query`; PR henüz açılmadı. Dal, PR #150'nin konuşma tanıma dalını taban alır; PR #150 main'e alınmadan bu hava durumu dalı da main'e alınmayacaktır.
-- Bu çalışma D1/hafıza şemasını, yerel hafıza kayıtlarını, secret'ları, staging veya production Worker'ını değiştirmez. Kod henüz dağıtılmadı; cihaz testi ve kullanıcıya yayın yapılmadı.
+- Kullanıcının açık izni doğrultusunda, yalnızca şehir adı belirtilmeyen hava durumu sorularında Android `ACCESS_COARSE_LOCATION` izni istenir. Arka plan veya sürekli konum takibi yoktur.
+- Android `LocationManager` ağ sağlayıcısından yaklaşık konum alır; koordinatlar cihazda iki ondalık basamağa yuvarlanır. Android `Geocoder` şehir/il adını çözer.
+- Worker'a ve Visual Crossing'e ham koordinat gönderilmez; yalnızca çözülen şehir adı iletilir. Koordinatlar uygulama tarafından kalıcı olarak saklanmaz. Android Geocoder'ın ağ kullanımı cihazın sistem sağlayıcısına bağlı olabilir; bu davranış tüm cihazlarda ayrıca doğrulanmadı.
+- Kullanıcı mesajında Türkiye il adlarından birini açıkça belirtirse cihaz konumu istenmez. Yarın/gelecek gün tahminleri bu sürümde desteklenmez; Lala bunu açıkça söyler.
+- Cloudflare Worker'da mevcut `/chat` ile aynı `LALA_CLIENT_TOKEN` korumasına sahip `POST /weather` endpoint'i bulunur. Yalnızca şehir adı kabul eder; ham koordinat gönderimi testle reddedilir.
+- Güncel veri Visual Crossing Timeline API'nin ücretsiz, anahtarsız erişiminden alınır; yanıt Türkçe koşul açıklaması ve görünür kaynak atfı içerir. Yakın şehir sorguları 10 dakika önbelleğe alınır. Sağlayıcı hatası, eksik veri ve 429 kota sınırında boş şablon üretilmez.
+- Testler: `WeatherIntentTest.kt` Türkçe sorgu/il adı algılama; `weather.test.js` auth, şehir doğrulama, ham koordinat reddi, veri alanları, kaynak atfı, eksik veri ve rate limit kontrolleri.
+- PR #160 açık taslak: https://github.com/volkanntekcann-creator/lala360/pull/160. Dal `feature/weather-location-query`; PR #150'nin `feature/in-app-speech-recognizer` dalını taban alır. CI doğrulaması güncel head için bekleniyor; CI sonrasında PR tabanı bu feature dalına çevrilerek #150 değişiklikleri diff dışına alınacak.
+- D1/hafıza şeması, yerel hafıza kayıtları, secret, staging ve production değiştirilmedi. Deploy, merge, APK yayınlama veya gerçek cihaz testi yapılmadı. Mevcut uygulama ve telefondaki kullanıcı verileri korunur.
