@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -52,7 +52,6 @@ jobs:
           fi
           keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA256:"
 
-
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -66,6 +65,26 @@ jobs:
 
       - name: Run Android unit tests
         run: gradle --no-daemon testDebugUnitTest
+
+      - name: Run Lala motion visual test on emulator
+        uses: ReactiveCircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          emulator-boot-timeout: 900
+          disable-animations: true
+          script: bash -lc 'set -eu; adb start-server; for attempt in $(seq 1 12); do if adb devices | grep -Eq "^emulator-[0-9]+[[:space:]]+device$"; then break; fi; adb start-server || true; sleep 5; done; adb wait-for-device; for attempt in $(seq 1 30); do boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r" || true)"; if [ "$boot_completed" = "1" ]; then break; fi; sleep 5; done; test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1"; test "$(adb shell getprop ro.build.version.sdk | tr -d "\r")" = "33"; gradle --no-daemon connectedDebugAndroidTest; mkdir -p app/build/visual-test-screenshots; adb exec-out run-as com.lala360.app cat files/lala-visual-tests/lala-motion-gallery.png > app/build/visual-test-screenshots/lala-motion-gallery.png; test -s app/build/visual-test-screenshots/lala-motion-gallery.png'
+
+      - name: Upload Lala motion screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lala-motion-visual-test-screenshots
+          path: app/build/visual-test-screenshots/
+          if-no-files-found: warn
 
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
