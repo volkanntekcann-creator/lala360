@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { processVectorCleanupQueue } from "../src/vector_cleanup.js";
+
+function fakeQueue(rows) {
+  const jobs = rows.map(row => ({ ...row }));
+  const sync = [{ user_id: "user-a", memory_id: "m1" }];
+  const db = {
+    jobs, sync,
+    prepare(sql) {
+      let values = [];
+      return {
+        bind(...args) { values = args; return this; },
+        async all() {
+          const [nowA, nowB, limit] = values;
+          return { results: jobs.filter(row =>
+            (row.status === "pending" && row.next_attempt_at <= nowA) ||
+            (row.status === "processing" && row.lease_until <= nowB)
+          ).slice(0, limit) };
+        },
+        async run() {
+          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'processing'")) {
+            const [lease, id, nowA, nowB] = values;
+            const row = jobs.find(item => item.id === id &&
+              ((item.status === "pending" && item.next_attempt_at <= nowA) ||
+               (item.status === "processing" && item.lease_until <= nowB)));
+            if (!row) return { meta: { changes: 0 } };
+            row.status = "processing"; row.lease_until = lease;
+            return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("DELETE FROM memory_vector_sync")) {
+            const [user, memory] = values;
+            const before = sync.length;
+            for (let i = sync.length - 1; i >= 0; i--) {
+              if (sync[i].user_id === user && sync[i].memory_id === memory) sync.splice(i, 1);
+            }
+            return { meta: { changes: before - sync.length } };
+          }
+          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'completed'")) {
+            const [completed, id] = values;
+            const row = jobs.find(item => item.id === id);
+            Object.assign(row, { status: "completed", completed_at: completed, lease_until: null });
+            return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = ?")) {
+            const [status, attempts, next, lease, error, id] = values;
+            const row = jobs.find(item => item.id === id);
+            Object.assign(row, { status, attempts, next_attempt_at: next, lease_until: lease, last_error_code: error });
+            return { meta: { changes: 1 } };
+          }
+          throw new Error("Unexpected SQL " + sql);
+        }
+      };
+    },
+    async batch(statements) {
+      const results = [];
+      for (const statement of statements) results.push(await statement.run());
+      return results;
+    }
+  };
+  return db;
+}
+
+const fixedNow = "2026-12-29T12:00:00.000Z";
+const baseJob = {
+  id: 1, user_id: "user-a", memory_id: "m1", vector_id: "exact-vector-id",
+  status: "pending", attempts: 0, next_attempt_at: "2026-12-29T11:59:00.000Z",
+  lease_until: null
+};
+
+test("cleanup deletes the exact persisted vector ID and completes the job", async () => {
+  const DB = fakeQueue([baseJob]);
+  const deleted = [];
+  const result = await processVectorCleanupQueue({
+    DB, MEMORY_INDEX: { async deleteByIds(ids) { deleted.push(...ids); } }
+  }, { now: fixedNow });
+  assert.deepEqual(deleted, ["exact-vector-id"]);
+  assert.equal(DB.jobs[0].status, "completed");
+  assert.equal(DB.sync.length, 0);
+  assert.equal(result.processed, 1);
+});
+
+test("transient vector failure schedules a retry without losing the job", async () => {
+  const DB = fakeQueue([baseJob]);
+  const result = await processVectorCleanupQueue({
+    DB, MEMORY_INDEX: { async deleteByIds() { throw new Error("synthetic outage"); } }
+  }, { now: fixedNow });
+  assert.equal(result.processed, 1);
+  assert.equal(DB.jobs[0].status, "pending");
+  assert.equal(DB.jobs[0].attempts, 1);
+  assert.equal(DB.jobs[0].next_attempt_at, "2026-12-29T12:01:00.000Z");
+  assert.equal(DB.jobs[0].last_error_code, "VECTOR_DELETE_FAILED");
+});
+
+test("expired processing lease can be reclaimed after worker interruption", async () => {
+  const DB = fakeQueue([{ ...baseJob, status: "processing", lease_until: "2026-12-29T11:59:00.000Z" }]);
+  const deleted = [];
+  await processVectorCleanupQueue({
+    DB, MEMORY_INDEX: { async deleteByIds(ids) { deleted.push(...ids); } }
+  }, { now: fixedNow });
+  assert.deepEqual(deleted, ["exact-vector-id"]);
+  assert.equal(DB.jobs[0].status, "completed");
+});
+
+test("cleanup is skipped safely when Vectorize is unavailable", async () => {
+  const DB = fakeQueue([baseJob]);
+  const result = await processVectorCleanupQueue({ DB }, { now: fixedNow });
+  assert.deepEqual(result, { processed: 0, skipped: true });
+  assert.equal(DB.jobs[0].status, "pending");
+});
