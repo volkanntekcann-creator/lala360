@@ -156,11 +156,50 @@ Bu not, o tarihte alınan depo görünümüdür; kalıcı veya güncel durum gar
 - Bu PR'ların açık olması, içerdikleri değişikliklerin `main` dalına girdiği anlamına gelmez. Her yeni işte PR ve dal durumları yeniden kontrol edilmelidir.
 - Bu belge hazırlanırken Android/Worker kaynak kodu değiştirilmedi; veritabanı, secret, staging ve production işlemi yapılmadı.
 
-## 10. Değişiklik kaydı
+## 10. Ajan orkestrasyonu için doğrulanmış mevcut durum — 2026-12-29
+
+Bu bölüm, `main` dalındaki aşağıdaki dosyaların salt okunur incelenmesine dayanır. Kaynak kodu okuması çalışma zamanı veya güvenlik testi yerine geçmez.
+
+### 10.1 Android sohbet yolu ve API uyumluluğu
+
+- `app/src/main/java/com/lala360/app/MainActivity.kt` içindeki mevcut sohbet isteği `/chat` yolunu kullanır ve `LALA_CLIENT_TOKEN` tabanlı Bearer kimlik doğrulamasına dayanır.
+- `backend/cloudflare-worker/src/index.js`, `/v1/*` isteklerini `v1.js` modülüne yönlendirirken eski `/chat` yolunu ayrı bir akış olarak işlemeye devam eder.
+- `backend/cloudflare-worker/src/v1.js` içindeki `/v1/chat` ve `/v1/memories` uçları kullanıcı kimliği taşıyan JWT oturumunu doğrular.
+- Dolayısıyla `/v1/chat` API'sinin varlığı, mevcut Android istemcisinin bu API'yi kullandığını kanıtlamaz. Ajan entegrasyonu öncesinde istemci/API sözleşmesi ayrıca doğrulanmalı; mevcut `/chat` akışı izinsiz veya hazırlıksız biçimde değiştirilmemelidir.
+- Ajan tasarımı, mevcut oturum ve API geçişi konusunu varsayımla çözülmüş kabul etmemelidir. Gerekirse bu, ayrı ve geriye uyumlu bir tasarım kararı olarak ele alınmalıdır.
+
+### 10.2 Hafıza erişimi ve güven sınırları
+
+- `v1.js` içindeki hafıza sorguları kullanıcı kimliğiyle sınırlandırılır; silinmiş hafıza kayıtları dışlanır.
+- `memory_retrieval.js`, Vectorize sorgularında kullanıcıya özel tenant anahtarı kullanır ve dönen hafıza kimliklerini D1 üzerinde aynı kullanıcıya ait kayıtlarla tekrar doğrular.
+- Bu mevcut kullanıcı/tenant izolasyonu ajanların hafıza erişiminde korunmalı; ajan adı, görev kimliği veya model çıktısı kullanıcı kimliğinin yerine geçmemelidir.
+- Mevcut `/v1/chat` yanıt izinde `action: null` ve `action_observed: false` alanları görülür. İncelenen akış, gerçek araç çağrısı/ajan eylemi yürütücüsü bulunduğunu kanıtlamaz.
+- Bu nedenle Agent Registry, Authorization Engine, tool router, approval manager veya audit log mevcut ve çalışır özellikler gibi sunulmamalıdır. Bunlar yeni tasarım bileşenleridir.
+
+### 10.3 Ajan geliştirmesi için uyumluluk kararı
+
+**Sonuç: Koşullu uyumlu — tasarım aşamasına geçilebilir; uygulama için ek doğrulama ve ayrı onay gerekir.**
+
+Koşullar:
+1. Mevcut `/chat` ve `/v1/chat` sözleşmelerinin rolleri açıkça belgelenmeli; istemci geçişi otomatik varsayılmamalıdır.
+2. Mevcut JWT doğrulaması ve kullanıcı kapsamlı hafıza erişimi yeniden kullanılmalı; ikinci kimlik veya hafıza sistemi tasarlanmamalıdır.
+3. İlk prototip salt okunur olmalı; dış etkili araç çağrısı içermemelidir.
+4. Ajan çağrıları basit sohbetin yerine zorunlu kılınmamalı; mevcut sohbet yolu geriye uyumlu kalmalıdır.
+5. Yeni endpoint, D1 tablosu, kuyruk, Cloudflare servisi veya ücretli altyapı ancak ayrı ihtiyaç/maliyet incelemesi ve kullanıcı onayıyla önerilmelidir.
+
+### 10.4 PR #145 doğrulama kaydı
+
+- PR #145 yalnızca bu doküman dosyasını ekler; Android/Worker kaynak kodu veya veri şeması değişikliği içermez.
+- PR head commit'i `2da7350de2ad726696565f3203bbfab682a4f85b` için Android CI #978 başarılıdır.
+- Workflow adımları arasında Worker birim testleri, D1 migration SQLite uyumluluk kontrolü, Android unit testleri, debug APK derlemesi, APK imza kontrolü ve artifact yükleme başarılı tamamlanmıştır.
+- Bu CI sonucu dokümanın içerik doğruluğunu, gerçek cihaz davranışını, canlı staging/production durumunu veya ajan sisteminin çalıştığını kanıtlamaz.
+- Cloudflare botunun aynı commit için `volkan-os` adlı ayrı Worker'a ait başarısız ve dağıtılmamış build kaydı, Lala360 API Worker dağıtımı olarak yorumlanmamalıdır.
+
+## 11. Değişiklik kaydı
 
 | Sürüm | Tarih | Değişiklik |
 |---|---|---|
-| 0.1-draft | 2026-12-29 | İlk karar koruma ve mimari uyumluluk kontrolü taslağı |
+| 0.1-draft | 2026-12-29 | İlk karar koruma ve mimari uyumluluk kontrolü taslağı |\n| 0.2-draft | 2026-12-29 | Android/API sözleşmesi, hafıza izolasyonu ve ajan uyumluluk koşulları eklendi |
 
 ---
 
