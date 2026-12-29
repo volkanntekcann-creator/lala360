@@ -389,3 +389,17 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - APK, cihazda mevcut kurulumu kaldırmadan güncelleme testi için hazırlandı. Ancak mevcut telefondaki kurulu APK'nın imza parmak izi bağımsız okunamadığından cihaz üstünde yükseltme uyumluluğu henüz kesin doğrulanmadı.
 - Hiçbir cihaz kurulumu, kullanıcı verisi, Worker, D1, production veya yayın değişikliği yapılmadı.
 - Sıradaki görev: kullanıcının mevcut Lala360 kurulumunu kaldırmadan 0.3.2 APK üzerine güncelleme testi; ardından ORB'nin gerçek cihaz davranışını doğrulamak.
+
+
+## 2026-12-29 — Staging legacy /chat kimlik doğrulama teşhisi
+
+- Android istemcisi `POST /chat` yoluna `Authorization: Bearer <token>` gönderir. Worker `backend/cloudflare-worker/src/index.js` içinde bu değeri yalnızca `env.LALA_CLIENT_TOKEN` ile karşılaştırır; secret eksikse veya değer eşleşmiyorsa `401 Unauthorized` döndürür.
+- `LALA_SESSION_SECRET`, yalnızca `/v1/*` JWT oturum akışına aittir; eski Android istemcisinin `/chat` anahtarının yerine geçmez. Android istemcisini Google challenge/JWT ve token yenileme akışı tamamlanmadan `/v1/chat`'e taşımak doğru değildir.
+- Staging Wrangler yapılandırması `LALA_CLIENT_TOKEN` değerini dosyada tutmaz (doğru güvenlik davranışı); staging rollout workflow'u yalnızca `LALA_SESSION_SECRET` adını doğrular. Bu nedenle staging Worker'da `LALA_CLIENT_TOKEN` secret adının mevcut olup olmadığı henüz doğrulanmamıştır.
+- Salt-okunur Cloudflare staging teşhis workflow'u, secret değerlerini hiçbir zaman okumadan/yazdırmadan `LALA_CLIENT_TOKEN` adının varlığını da kontrol edecek şekilde genişletildi. Otomatik tetikleme yalnızca bu teşhis dalında etkin; Worker, D1, Vectorize, secret, staging ve production üzerinde yazma/deploy işlemi yoktur.
+- Düzeltme dalı: `fix/staging-legacy-chat-secret-preflight`. Teşhis workflow sonucu ve Android/Worker CI sonucu bekleniyor. Secret adı mevcut olsa bile telefondaki değerle birebir eşleştiği, değerleri ifşa etmeden bu kontrolle kanıtlanamaz.
+- Mevcut uygulama, yerel sohbet/hafıza verileri ve PR #150 değiştirilmedi; PR merge veya yayın yapılmadı.
+
+- Cloudflare staging salt-okunur teşhis run #20 (ID `52561547636`) doğruladı: Cloudflare erişimi, staging D1/migration, aggregate hafıza sayımları, Vectorize ve Worker secret listesi okunabiliyor; ancak staging Worker'da `LALA_CLIENT_TOKEN` secret adı mevcut değil. Bu, telefondaki `Unauthorized` hatasının sunucu tarafındaki somut nedenidir: eski `/chat` kapısı secret eksik olduğunda her isteği 401 ile reddeder.
+- Secret değeri okunmadı/yazdırılmadı. Bu teşhis Worker/D1/Vectorize/secret üzerinde hiçbir yazma veya dağıtım yapmadı.
+- Teşhis workflow'u, eksik secret durumunu CI hatası yerine açık `MISSING` bulgusu olarak raporlayacak şekilde düzenleniyor; son doğrulama bekleniyor.
