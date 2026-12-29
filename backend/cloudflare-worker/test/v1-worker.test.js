@@ -50,10 +50,12 @@ function fakeD1() {
   const rows = [];
   const deletions = [];
   const vectorSync = [];
+  const vectorCleanup = [];
   const database = {
     rows,
     deletions,
     vectorSync,
+    vectorCleanup,
     prepare(sql) {
       let values = [];
       return {
@@ -89,6 +91,13 @@ function fakeD1() {
           return safe;
         },
         async run() {
+          if (sql.startsWith("INSERT INTO memory_vector_cleanup")) {
+            const [user_id, memory_id, vector_id, next_attempt_at, created_at] = values;
+            if (!vectorCleanup.some(item => item.user_id === user_id && item.memory_id === memory_id)) {
+              vectorCleanup.push({ user_id, memory_id, vector_id, status: "pending", attempts: 0, next_attempt_at, created_at, lease_until: null, lease_token: null });
+            }
+            return { meta: { changes: 1 } };
+          }
           if (sql.startsWith("INSERT INTO memory_deletions")) {
             const [user_id, memory_id, deleted_at] = values;
             if (!deletions.some(item => item.user_id === user_id && item.memory_id === memory_id)) {
@@ -105,6 +114,13 @@ function fakeD1() {
             rows.push({ id, user_id, content, type, created_at, updated_at });
             return { meta: { changes: 1 } };
           }
+          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'completed'")) {
+            const [completed_at, user_id, memory_id] = values;
+            const row = vectorCleanup.find(item => item.user_id === user_id && item.memory_id === memory_id);
+            if (!row) return { meta: { changes: 0 } };
+            Object.assign(row, { status: "completed", completed_at, lease_until: null, lease_token: null });
+            return { meta: { changes: 1 } };
+          }
           if (sql.startsWith("UPDATE")) {
             const [content, type, updated_at, id, owner, deletionOwner, deletionId] = values;
             const row = rows.find(item => item.id === id && item.user_id === owner);
@@ -113,6 +129,14 @@ function fakeD1() {
             }
             Object.assign(row, { content, type, updated_at });
             return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("DELETE FROM memory_vector_sync")) {
+            const [owner, memoryId] = values;
+            const before = vectorSync.length;
+            for (let i = vectorSync.length - 1; i >= 0; i--) {
+              if (vectorSync[i].user_id === owner && vectorSync[i].memory_id === memoryId) vectorSync.splice(i, 1);
+            }
+            return { meta: { changes: before - vectorSync.length } };
           }
           if (sql.startsWith("DELETE")) {
             const [id, owner] = values;
@@ -425,6 +449,10 @@ test("D1 memory CRUD is scoped to the verified JWT subject", async () => {
   assert.equal(DB.rows.length, 0);
   assert.equal(DB.deletions.length, 1);
   assert.equal(DB.deletions[0].user_id, "volkan-user");
+  assert.equal(DB.vectorCleanup.length, 1);
+  assert.equal(DB.vectorCleanup[0].user_id, "volkan-user");
+  assert.equal(DB.vectorCleanup[0].memory_id, created.id);
+  assert.equal(DB.vectorCleanup[0].status, "pending");
 
   const repeatedDelete = await worker.fetch(request("/v1/memories/" + created.id, {
     method: "DELETE", headers
@@ -467,6 +495,8 @@ test("one user's JWT cannot list, read, update, or delete another user's memory"
   assert.equal(DB.rows[0].user_id, "owner");
   assert.equal(DB.deletions.some(item => item.user_id === "other-user" && item.memory_id === created.id), true);
   assert.equal(DB.deletions.some(item => item.user_id === "owner" && item.memory_id === created.id), false);
+  assert.equal(DB.vectorCleanup.some(item => item.user_id === "other-user" && item.memory_id === created.id), true);
+  assert.equal(DB.vectorCleanup.some(item => item.user_id === "owner" && item.memory_id === created.id), false);
 });
 
 test("memory API reports missing database using the standard error contract", async () => {
