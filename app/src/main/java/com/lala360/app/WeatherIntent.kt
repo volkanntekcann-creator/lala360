@@ -4,7 +4,7 @@ import java.util.Locale
 
 internal data class WeatherContext(
     val city: String? = null,
-        val locationUnavailable: Boolean = false,
+    val locationUnavailable: Boolean = false,
     val forecastUnsupported: Boolean = false
 )
 
