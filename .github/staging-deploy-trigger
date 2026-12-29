@@ -1,2 +1,3 @@
 Approved staging-only deployment of integration/google-session-mainline.
 Scope: lala360-staging API Worker only. No D1 migrations, token issuer, or production resources.
+Trigger commit: 2026-12-29 staging approval.
