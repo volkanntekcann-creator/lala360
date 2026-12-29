@@ -64,6 +64,14 @@ async function vectorIdForMemory(memoryId, tenantKey) {
   return hashText("lala360:memory-vector:v1:" + tenantKey + ":" + memoryId);
 }
 
+export async function vectorIdForUserMemory(memoryId, userId, secret) {
+  if (!memoryId || typeof userId !== "string" || typeof secret !== "string" || secret.length < 32) {
+    throw new Error("Memory vector identity is not configured");
+  }
+  const tenantKey = await hashUserId(userId, secret);
+  return vectorIdForMemory(memoryId, tenantKey);
+}
+
 async function syncUserMemories(env, userId, tenantKey) {
   const rowsResult = await env.DB.prepare(
     "SELECT m.id, m.content, m.updated_at FROM memories m WHERE m.user_id = ? AND NOT EXISTS (SELECT 1 FROM memory_deletions d WHERE d.user_id = m.user_id AND d.memory_id = m.id) ORDER BY m.updated_at DESC LIMIT ?"
