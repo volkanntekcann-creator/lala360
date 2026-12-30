@@ -50,11 +50,14 @@ function fakeD1() {
   const rows = [];
   const deletions = [];
   const vectorSync = [];
+  const queries = [];
   const database = {
     rows,
     deletions,
     vectorSync,
+    queries,
     prepare(sql) {
+      queries.push(sql);
       let values = [];
       return {
         bind(...args) { values = args; return this; },
@@ -705,4 +708,31 @@ test("P0 M07: stale vector matches for a deleted memory are revalidated against 
   assert.deepEqual(body.data.trace.retrieved_memory_ids, []);
   assert.equal(body.data.trace.retrieval_status, "ok");
   assert.equal(JSON.stringify(received).includes("SENTETIK_SILINMIS_NOT_7F31"), false);
+});
+
+
+test("memory list endpoint returns at most 100 active records", async () => {
+  const DB = fakeD1();
+  for (let index = 0; index < 105; index++) {
+    const createdAt = new Date(Date.UTC(2026, 11, 30, 0, index)).toISOString();
+    DB.rows.push({
+      id: `list-memory-${String(index + 1).padStart(3, "0")}`,
+      user_id: "user-a",
+      content: `Sentetik liste kaydı ${index + 1}`,
+      type: "manual",
+      created_at: createdAt,
+      updated_at: createdAt
+    });
+  }
+
+  const response = await worker.fetch(request("/v1/memories", {
+    headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.length, 100);
+  assert.ok(DB.queries.some(sql => /ORDER BY m\\.created_at DESC LIMIT 100/.test(sql)));
+  assert.equal(body.data.some(item => item.id === "list-memory-001"), false);
+  assert.equal(body.data.some(item => item.id === "list-memory-105"), true);
 });
