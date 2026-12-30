@@ -546,3 +546,5 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Production diagnostics workflow kaynak kodu incelendi. Workflow yalnız GET/list/info komutları tasarlıyor; ancak Cron schedule için Cloudflare Workers Scripts Schedules GET endpoint'ini çağırmıyor ve secret listesinde `LALA_SESSION_SECRET` varlığını açıkça assert etmiyor. Bu nedenle mevcut workflow tek başına Cron ve gerekli secret varlığını kesin doğrulayamıyor.
 - Bu aşamada production diagnostics workflow dispatch yetkisi/araç desteği bulunmadığından production Cloudflare API çağrısı yapılmadı. Secret değeri okunmadı; D1/Vectorize/Worker üzerinde değişiklik yapılmadı.
 - Birleşik testlerin güncel PR head'inde CI sonucu bekleniyor. Gerçek D1 migration uygulanmadı.
+
+- Google ID token doğrulaması için sentetik RS256 testleri eklendi: imza, issuer, audience, expiration, nonce, nbf ve azp kontrolleri; yeni test head CI doğrulamasını bekliyor.
