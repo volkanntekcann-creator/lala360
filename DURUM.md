@@ -470,3 +470,16 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - GitHub PR kaydı doğrulandı: PR #169 kapalı ve merged=true; merge commit yukarıdaki SHA'dır.
 - Bu işlem kodun main dalına alınmasıdır; uygulama mağazası/kullanıcıya yayın, Worker deploy veya production değişikliği yapılmadı. Worker, D1 ve hafıza/veritabanı şeması değiştirilmedi.
 - Sıradaki görev: main merge commit'i için CI sonuçlarını doğrulamak; ardından ayrı PR #161 ve eski test PR #168'in durumunu ele almak. Eski uygulama ve verileri korunur.
+
+
+## 2026-12-30 — Yinelenen ses/test APK PR'larının kapatılması ve main CI
+
+- PR #161 (TTS durdurma) ve PR #168 (yan yana kurulabilir debug APK) içerikleri PR #169 ile main dalına alındığı için yinelenen/eski taslak olarak kapatıldı; her ikisine de kapanış gerekçesi açıklama olarak eklendi.
+- PR #161: https://github.com/volkanntekcann-creator/lala360/pull/161 — closed, merged=false.
+- PR #168: https://github.com/volkanntekcann-creator/lala360/pull/168 — closed, merged=false.
+- PR #169 ana uygulamaya alınmış tek kaynak PR olarak kaldı: https://github.com/volkanntekcann-creator/lala360/pull/169 — merged.
+- Merge commit `18bc5f4b0bf7b6fa9912d29196539f75b85672bc` için tetiklenen Android CI #1164 iptal edildi; Gradle kurulumu sırasında durduğu için test veya APK sonucu üretmedi.
+- Ardından DURUM.md dokümantasyon commit'i `da69503d9281f4869076e79c1fbb04252d364dd7` üzerinde Android CI #1166 başarılı tamamlandı. Worker testleri, D1 migration uyumluluk kontrolü, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti.
+- Bu nedenle main dalının güncel dokümantasyon commit'inde tam Android CI başarılıdır; doğrudan merge commit'ine ait CI iptal edilmiş olarak ayrıca kaydedildi.
+- PR kapatma işlemleri kodu silmedi, merge etmedi ve çalışan uygulamayı etkilemedi. Worker, D1, hafıza/veritabanı şeması, secret, staging, production ve kullanıcıya yayın değiştirilmedi.
+- Sıradaki görev: TTS ve test APK kapsamı tamamlandı. Sonraki geliştirme önceliği, Lala360 sesli etkileşim akışında kullanıcının durdurma/iptal kontrolünü uçtan uca gözden geçirmek ve ardından mevcut yol haritasındaki sıradaki küçük Android iyileştirmesine geçmektir.
