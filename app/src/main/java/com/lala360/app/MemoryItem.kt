@@ -38,7 +38,7 @@ internal fun decodeMemories(serialized: String?): MemoryDecodeResult {
                 title = item.optString("title"),
                 detail = item.optString("detail"),
                 id = id,
-                ownerUserId = item.optString("ownerUserId").trim()
+                ownerUserId = item.opt("ownerUserId")?.takeUnless { it == JSONObject.NULL }?.toString()?.trim().orEmpty()
             )
         }
         MemoryDecodeResult(items, requiresRewrite, true)
