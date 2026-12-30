@@ -60,10 +60,36 @@ jobs:
             binding_count="$(jq -r '(.result.bindings // []) | length' "$output")"
             echo "- Worker settings endpoint: accessible (HTTP 200)." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "- Binding count: $binding_count." | tee -a "$GITHUB_STEP_SUMMARY"
-            jq -r '.result.bindings // [] | .[] | "- " + (.name // "unnamed") + " [" + (.type // "unknown") + "]"' "$output" | tee -a "$GITHUB_STEP_SUMMARY"
-            echo "- Values and resource identifiers were not printed." | tee -a "$GITHUB_STEP_SUMMARY"
+            jq -r '.result.bindings // [] | .[] |
+              if .type == "d1" then "- " + (.name // "unnamed") + " [d1] database_id=" + (.database_id // .id // "missing")
+              elif .type == "vectorize" then "- " + (.name // "unnamed") + " [vectorize] index_name=" + (.index_name // "missing")
+              else "- " + (.name // "unnamed") + " [" + (.type // "unknown") + "]" end' "$output" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "- Only non-secret resource identifiers are printed; secret values are never requested." | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "- Worker settings endpoint: unavailable (HTTP $status); runtime bindings remain unverified." | tee -a "$GITHUB_STEP_SUMMARY"
+            jq -r '.errors[]?.message // empty' "$output" | sed 's/^/- Cloudflare: /' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Read production Cron schedules (GET only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          api="https://api.cloudflare.com/client/v4"
+          output="$(mktemp)"
+          trap 'rm -f "$output"' EXIT
+          status="$(curl --silent --show-error --output "$output" --write-out '%{http_code}' \
+            --header "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            --header "Content-Type: application/json" \
+            "$api/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${EXPECTED_WORKER_NAME}/schedules")"
+          echo "### Production Cron schedules" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$status" == "200" ]] && [[ "$(jq -r '.success // false' "$output")" == "true" ]]; then
+            count="$(jq -r '(.result.schedules // []) | length' "$output")"
+            echo "- Cron schedule endpoint: accessible (HTTP 200)." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "- Configured schedule count: $count." | tee -a "$GITHUB_STEP_SUMMARY"
+            jq -r '.result.schedules[]? | "- Cron: " + (.cron // "unknown")' "$output" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- Cron schedule endpoint: unavailable (HTTP $status); production Cron remains unverified." | tee -a "$GITHUB_STEP_SUMMARY"
             jq -r '.errors[]?.message // empty' "$output" | sed 's/^/- Cloudflare: /' | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
@@ -318,6 +344,11 @@ jobs:
             secret_names="$(jq -r 'if type == "array" then .[]?.name // empty else .result[]?.name // empty end' "$tmp/secrets.json" | sort -u)"
             secret_count="$(printf '%s\n' "$secret_names" | sed '/^$/d' | wc -l | tr -d ' ')"
             echo "- Production Worker secret inventory: read successfully ($secret_count names; values were not requested or printed)." >> "$GITHUB_STEP_SUMMARY"
+            if printf '%s\\n' "$secret_names" | grep -Fxq "LALA_SESSION_SECRET"; then
+              echo "- Required secret LALA_SESSION_SECRET: PRESENT (value not requested)." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- Required secret LALA_SESSION_SECRET: NOT FOUND." >> "$GITHUB_STEP_SUMMARY"
+            fi
             if [[ -n "$secret_names" ]]; then
               printf '%s\n' "$secret_names" | sed 's/^/  - /' >> "$GITHUB_STEP_SUMMARY"
             fi
