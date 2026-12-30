@@ -1,7 +1,9 @@
 package com.lala360.app
 
 import android.Manifest
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.speech.RecognitionListener
@@ -109,7 +111,59 @@ class MainActivity : ComponentActivity() {
             var isSending by remember { mutableStateOf(false) }
             LalaApp(
                 messages, memories, gatewayUrl, clientToken, memoryTransferEnabled, isSending,
-                onSend = { text, fromVoice ->
+                onSend = { text, fromVoice, weatherContext ->
+                    val withUserMessage = messages + ChatMessage(text, true, MEMORY_SOURCE_NONE)
+                    messages = withUserMessage
+                    store.edit().putString(CHAT, encodeChatMessages(withUserMessage)).apply()
+                    speechOutput?.stop()
+                    speechPlaying = false
+                    isSending = true
+                    lifecycleScope.launch {
+                        val reply = try {
+                            when {
+                                weatherContext?.forecastUnsupported == true ->
+                                    LalaReply(
+                                        "Şu anda yalnızca güncel hava koşullarını sorgulayabiliyorum. Yarın veya gelecek günlerin tahminini henüz doğrulanmış veriyle sunamıyorum.",
+                                        MEMORY_SOURCE_NONE
+                                    )
+                                weatherContext?.locationUnavailable == true ->
+                                    LalaReply(
+                                        "Yaklaşık konum alınamadı veya konum izni verilmedi. Şehrin adını yazarsan hava durumunu o şehir için sorgulayabilirim.",
+                                        MEMORY_SOURCE_NONE
+                                    )
+                                weatherContext != null && (gatewayUrl.isBlank() || clientToken.isBlank()) ->
+                                    LalaReply(
+                                        "Canlı hava durumunu sorgulamak için Lala360 sunucu bağlantısı gerekli. Şehir veya konum bilgisi alınsa da şu anda veri kaynağına ulaşılamıyor.",
+                                        MEMORY_SOURCE_NONE
+                                    )
+                                weatherContext != null ->
+                                    withContext(Dispatchers.IO) {
+                                        requestLalaWeatherGateway(gatewayUrl, clientToken, weatherContext)
+                                    }
+                                gatewayUrl.isNotBlank() && clientToken.isNotBlank() ->
+                                    withContext(Dispatchers.IO) {
+                                        requestLalaGateway(
+                                            gatewayUrl, clientToken, text, withUserMessage.dropLast(1),
+                                            memories, memoryTransferEnabled
+                                        )
+                                    }
+                                else -> {
+                                    val localMemories = if (memoryTransferEnabled) memories else emptyList()
+                                    localReply(text, localMemories)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            val errorMessage = e.message ?: "Sunucuya ulaşılamadı"
+                            val displayMessage = if (weatherContext != null) errorMessage
+                                else "Bağlantı hatası: $errorMessage. Ayarları kontrol et."
+                            LalaReply(displayMessage, MEMORY_SOURCE_NONE)
+                        }
+                        val updatedMessages = messages + ChatMessage(reply.text, false, reply.memorySource)
+                        messages = updatedMessages
+                        store.edit().putString(CHAT, encodeChatMessages(updatedMessages)).apply()
+                        isSending = false
+                    }
+                },
                     val withUserMessage = messages + ChatMessage(text, true, MEMORY_SOURCE_NONE)
                     messages = withUserMessage
                     store.edit().putString(CHAT, encodeChatMessages(withUserMessage)).apply()
@@ -249,6 +303,44 @@ private fun requestLalaGateway(
     } finally { connection.disconnect() }
 }
 
+private fun requestLalaWeatherGateway(
+    baseUrl: String,
+    token: String,
+    weatherContext: WeatherContext
+): LalaReply {
+    val city = weatherContext.city?.trim()?.takeIf { it.isNotEmpty() }
+        ?: throw IllegalArgumentException("Hava durumu için şehir adı bulunamadı")
+    val body = JSONObject().put("city", city)
+    val connection = (URL(baseUrl.trimEnd('/') + "/weather").openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"
+        connectTimeout = 12000
+        readTimeout = 20000
+        doOutput = true
+        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        setRequestProperty("Authorization", "Bearer " + token)
+    }
+    try {
+        connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val status = connection.responseCode
+        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+        val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        val json = JSONObject(response.ifBlank { "{}" })
+        if (status !in 200..299) {
+            val message = when (status) {
+                503 -> "Hava durumu servisi şu anda yoğun. Biraz sonra tekrar deneyebilirsin."
+                502 -> "Hava durumu sağlayıcısından doğrulanmış veri alınamadı."
+                else -> "Hava durumu sorgusu başarısız oldu (HTTP $status)."
+            }
+            throw IllegalStateException(message)
+        }
+        val reply = json.optString("reply").takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Hava durumu servisi boş yanıt döndürdü")
+        return LalaReply(reply, MEMORY_SOURCE_NONE)
+    } finally {
+        connection.disconnect()
+    }
+}
+
 private fun loadMessages(store: android.content.SharedPreferences): List<ChatMessage> = try {
     val a = JSONArray(store.getString(CHAT, "[]") ?: "[]")
     (0 until a.length()).map { i -> decodeChatMessage(a.getJSONObject(i)) }
@@ -330,7 +422,7 @@ private fun LalaApp(
     clientToken: String,
     memoryTransferEnabled: Boolean,
     isSending: Boolean,
-    onSend: (String, Boolean) -> Unit,
+    onSend: (String, Boolean, WeatherContext?) -> Unit,
     onSpeak: (String) -> Unit,
     isSpeechPlaying: Boolean,
     onStopSpeak: () -> Unit,
@@ -494,7 +586,7 @@ private fun LalaOrb(modifier: Modifier = Modifier) {
 @Composable
 private fun ChatScreen(
     messages: List<ChatMessage>,
-    onSend: (String, Boolean) -> Unit,
+    onSend: (String, Boolean, WeatherContext?) -> Unit,
     onClear: () -> Unit,
     isConnected: Boolean,
     memoryTransferEnabled: Boolean,
@@ -511,6 +603,68 @@ private fun ChatScreen(
     var isListening by remember { mutableStateOf(false) }
     var cancellingSpeech by remember { mutableStateOf(false) }
     val currentOnSend by rememberUpdatedState(onSend)
+    val coroutineScope = rememberCoroutineScope()
+    var pendingWeatherMessage by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var resolvingWeatherLocation by remember { mutableStateOf(false) }
+
+    fun resolveWeatherAtCurrentLocation(text: String, fromVoice: Boolean) {
+        coroutineScope.launch {
+            val city = try {
+                val coordinates = getApproximateCoordinates(context)
+                coordinates?.let { getApproximateCity(context, it) }
+            } catch (_: Exception) {
+                null
+            }
+            resolvingWeatherLocation = false
+            val weatherContext = if (city.isNullOrBlank()) {
+                WeatherContext(locationUnavailable = true)
+            } else {
+                WeatherContext(city = city)
+            }
+            currentOnSend(text, fromVoice, weatherContext)
+        }
+    }
+
+    val weatherLocationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pending = pendingWeatherMessage
+        pendingWeatherMessage = null
+        if (pending != null) {
+            if (granted) {
+                resolveWeatherAtCurrentLocation(pending.first, pending.second)
+            } else {
+                resolvingWeatherLocation = false
+                currentOnSend(pending.first, pending.second, WeatherContext(locationUnavailable = true))
+            }
+        } else {
+            resolvingWeatherLocation = false
+        }
+    }
+
+    fun submitMessage(text: String, fromVoice: Boolean) {
+        if (isWeatherQuestion(text) && isWeatherForecastQuestion(text)) {
+            currentOnSend(text, fromVoice, WeatherContext(forecastUnsupported = true))
+            return
+        }
+        if (!isWeatherQuestion(text)) {
+            currentOnSend(text, fromVoice, null)
+            return
+        }
+        val city = findExplicitWeatherCity(text)
+        if (city != null) {
+            currentOnSend(text, fromVoice, WeatherContext(city = city))
+            return
+        }
+        resolvingWeatherLocation = true
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            resolveWeatherAtCurrentLocation(text, fromVoice)
+        } else {
+            pendingWeatherMessage = text to fromVoice
+            weatherLocationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+    }
+
     val speechRecognizer = remember(context) {
         if (SpeechRecognizer.isRecognitionAvailable(context)) {
             SpeechRecognizer.createSpeechRecognizer(context)
@@ -562,7 +716,7 @@ private fun ChatScreen(
                     ?.trim()
                 if (!recognized.isNullOrBlank()) {
                     pendingVoiceReply = true
-                    currentOnSend(recognized, true)
+                    submitMessage(recognized, true)
                 } else {
                     pendingVoiceReply = false
                     Toast.makeText(context, "Konuşma algılanamadı. Tekrar deneyebilirsin.", Toast.LENGTH_SHORT).show()
@@ -704,8 +858,11 @@ private fun ChatScreen(
                 }
             }
         }
+        if (resolvingWeatherLocation) {
+            Text("Hava durumu için yaklaşık konum alınıyor…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
         if (isSending) {
-            Text("Lala yanıt hazırlıyor…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Lala yanıt hazırlıyor…, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
@@ -726,7 +883,7 @@ private fun ChatScreen(
                         permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 },
-                enabled = !isSending,
+                enabled = !isSending && !resolvingWeatherLocation,
                 modifier = Modifier.size(48.dp)
             ) {
                 Icon(
@@ -737,9 +894,9 @@ private fun ChatScreen(
             Button(
                 onClick = {
                     val value = draft.trim()
-                    if (value.isNotEmpty()) { pendingVoiceReply = false; onSend(value, false); draft = "" }
+                    if (value.isNotEmpty()) { pendingVoiceReply = false; submitMessage(value, false); draft = "" }
                 },
-                enabled = draft.isNotBlank() && !isSending, modifier = Modifier.size(52.dp)
+                enabled = draft.isNotBlank() && !isSending && !resolvingWeatherLocation, modifier = Modifier.size(52.dp)
             ) {
                 if (isSending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 else Icon(Icons.Default.Send, contentDescription = "Gönder")
