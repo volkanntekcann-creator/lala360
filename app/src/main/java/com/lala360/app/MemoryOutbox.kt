@@ -31,7 +31,7 @@ internal fun decodeMemoryOutbox(serialized: String?): MemoryOutboxDecodeResult {
                 if (operation == MemoryMutationType.DELETE) "" else item.optString("title"),
                 if (operation == MemoryMutationType.DELETE) "" else item.optString("detail"),
                 item.getLong("createdAtMillis"),
-                item.optString("ownerUserId").trim())
+                item.opt("ownerUserId")?.takeUnless { it == JSONObject.NULL }?.toString()?.trim().orEmpty())
         }
         MemoryOutboxDecodeResult(entries, true)
     } catch (_: Exception) {
