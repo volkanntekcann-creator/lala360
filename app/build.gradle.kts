@@ -31,6 +31,9 @@ android {
             applicationIdSuffix = ".test"
             versionNameSuffix = "-test"
             signingConfig = signingConfigs.getByName("ciDebug")
+            // Keep APK parsing compatible with Android installers that require v1 alongside v2.
+            signingConfig.enableV1Signing = true
+            signingConfig.enableV2Signing = true
         }
     }
 
