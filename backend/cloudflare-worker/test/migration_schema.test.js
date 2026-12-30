@@ -44,3 +44,15 @@ test("permanent memory deletion migration adds an account-scoped deletion ledger
   assert.ok(sql.includes("PRIMARY KEY (user_id, memory_id)"));
   assert.equal(/FOREIGN KEY/i.test(sql), false, "deletion records must outlive the deleted memory row");
 });
+
+const vectorCleanupGuardMigrationUrl = new URL("../migrations/0009_guard_memory_tombstone_cleanup.sql", import.meta.url);
+
+test("tombstone retention guard requires a completed exact vector cleanup job", async () => {
+  const sql = await readFile(vectorCleanupGuardMigrationUrl, "utf8");
+  assert.match(sql, /CREATE TRIGGER IF NOT EXISTS prevent_memory_tombstone_delete_before_vector_cleanup/i);
+  assert.match(sql, /BEFORE DELETE ON memory_deletions/i);
+  assert.match(sql, /c\.user_id = OLD\.user_id/i);
+  assert.match(sql, /c\.memory_id = OLD\.memory_id/i);
+  assert.match(sql, /c\.status = 'completed'/i);
+  assert.match(sql, /RAISE\(ABORT/i);
+});
