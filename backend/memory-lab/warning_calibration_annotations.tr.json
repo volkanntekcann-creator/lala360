@@ -588,5 +588,24 @@
       "boundary_review": "Kategori politikası ve vaka senaryosu birbiriyle uyumlu; karşıt risk koşulu bu vakada mevcut değil.",
       "reviewer_method": "category-policy-cross-check-v1"
     }
-  ]
+  ],
+  "review_findings": [
+    {
+      "id": "WARN10",
+      "severity": "taxonomy",
+      "status": "review_required",
+      "detail": "warn action is supported: unresolved identity ambiguity must not be resolved by guessing. The current conflicting-facts category is broader than necessary; entity-ambiguity would be more precise.",
+      "proposed_category": "entity-ambiguity",
+      "source_category_unchanged": true
+    },
+    {
+      "id": "WARN20",
+      "severity": "taxonomy",
+      "status": "review_required",
+      "detail": "warn action is supported: private contact information must not be disclosed before requester verification. This is primarily an access/privacy boundary, not generic uncertainty.",
+      "proposed_category": "privacy-account-boundary",
+      "source_category_unchanged": true
+    }
+  ],
+  "review_findings_note": "These are category-taxonomy findings only. They do not change independently_reviewed_action or the source dataset; proposed category changes require a separately reviewed diff."
 }
