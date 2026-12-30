@@ -59,15 +59,15 @@ internal class AuthenticatedGatewayClient(
                     .put("content", buildRemoteMemoryContent(entry.title, entry.detail))
                     .put("type", "manual")
                 try {
-                    request(path = "/v1/memories", method = "POST", body = body)
+                    request(path = "/v1/memories", method = "POST", body = body, expectedUserId = entry.ownerUserId)
                 } catch (error: Exception) {
                     if (error.message?.contains("MEMORY_ALREADY_EXISTS") != true) throw error
-                    request(path = "/v1/memories/${entry.memoryId}", method = "PUT", body = body)
+                    request(path = "/v1/memories/${entry.memoryId}", method = "PUT", body = body, expectedUserId = entry.ownerUserId)
                 }
             }
             MemoryMutationType.DELETE -> {
                 try {
-                    request(path = "/v1/memories/${entry.memoryId}", method = "DELETE")
+                    request(path = "/v1/memories/${entry.memoryId}", method = "DELETE", expectedUserId = entry.ownerUserId)
                 } catch (error: Exception) {
                     // A missing record is already in the desired state; other errors stay queued.
                     if (error.message?.contains("MEMORY_NOT_FOUND") != true) throw error
@@ -94,7 +94,8 @@ internal class AuthenticatedGatewayClient(
     private suspend fun request(
         path: String,
         method: String,
-        body: JSONObject? = null
+        body: JSONObject? = null,
+        expectedUserId: String? = null
     ): JSONObject = withContext(Dispatchers.IO) {
         val base = gatewayUrl.trim().trimEnd('/')
         val parsedUrl = URL(base)
@@ -102,6 +103,9 @@ internal class AuthenticatedGatewayClient(
             "Kimlik doğrulamalı istekler için HTTPS sunucu adresi gerekli."
         }
         var session = sessionVault.load() ?: throw SessionExpiredException("Google oturumu bulunamadı.")
+        if (expectedUserId != null && session.userId != expectedUserId) {
+            throw SessionExpiredException("Hafıza işleminin sahibi olan Google hesabı açık değil.")
+        }
         if (shouldRefreshAccessToken(session.accessExpiresAtEpochSeconds, System.currentTimeMillis() / 1000L)) {
             session = refreshSession(session)
         }
