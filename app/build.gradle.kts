@@ -27,6 +27,9 @@ android {
 
     buildTypes {
         getByName("debug") {
+            // Keep test builds installable alongside the existing production-ID app.
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
             signingConfig = signingConfigs.getByName("ciDebug")
         }
     }
