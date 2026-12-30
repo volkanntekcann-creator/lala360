@@ -506,3 +506,7 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Worker hava durumu endpoint'i mevcut kimlik doğrulama kontrolünün arkasındadır; D1/hafıza şeması, secret ve kalıcı veri değişikliği yoktur.
 - Android/Worker testleri, CI ve APK imza doğrulaması bu dalda yeniden çalıştırılacak. Fiziksel cihaz testi ve staging dağıtımı henüz yapılmadı.
 - PR birleştirme, staging/production dağıtımı ve kullanıcıya yayın için ayrıca açık onay gerekir.
+
+- Güncel main tabanındaki birleştirilmiş kod için Android CI #1185 (run ID `52786521080`) başarılı tamamlandı: Worker testleri, D1 migration uyumluluk kontrolü, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti.
+- APK artifact ID `18256530164`, boyut 15,962,524 byte, SHA-256 `495de52bf5a2ab3647a97f09373c4b5bb6320fddadc5142f746485db4f1ae325`; artifact 30 Mart 2027'ye kadar saklanacak.
+- CI sırasında tespit edilen MainActivity birleştirme/import hataları düzeltildi; başarılı run son head commit `4abb0a75fdbcc8f0e6ce27a6be0c35ddb4126441` üzerinde çalıştı. TTS durdurma ve kesme davranışları korundu.
