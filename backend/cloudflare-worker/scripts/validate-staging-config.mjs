@@ -57,6 +57,9 @@ requireValue(sectionValue(api, "[[vectorize]]", "index_name"), "lala360-memory-s
 if (productionApi.includes("[[vectorize]]") || valueOf(productionApi, "MEMORY_INDEX")) {
   throw new Error("Production API config must not inherit the staging-only memory Vectorize binding.");
 }
+if (productionApi.includes("[triggers]")) {
+  throw new Error("Production cleanup cron must remain disabled until production D1 and Vectorize bindings are explicitly verified and configured.");
+}
 
 const googleWebClientId = valueOf(api, "GOOGLE_WEB_CLIENT_ID");
 const googleClientPlaceholder = "REPLACE_WITH_GOOGLE_WEB_CLIENT_ID";
