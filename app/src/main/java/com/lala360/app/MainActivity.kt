@@ -316,10 +316,11 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onAdd = { item ->
-                    val updatedMemories = listOf(item) + memories
+                    val ownedItem = item.copy(ownerUserId = session?.userId.orEmpty())
+                    val updatedMemories = listOf(ownedItem) + memories
                     if (saveMemoryMutation(
-                            store, updatedMemories, item, MemoryMutationType.UPSERT,
-                            ownerUserId = session?.userId
+                            store, updatedMemories, ownedItem, MemoryMutationType.UPSERT,
+                            ownerUserId = ownedItem.ownerUserId
                         )) {
                         memories = updatedMemories
                         val activeSession = session
@@ -340,7 +341,7 @@ class MainActivity : ComponentActivity() {
                     val removedMessageCount = messages.size - scrubbedMessages.size
                     if (saveMemoryMutation(
                             store, updatedMemories, item, MemoryMutationType.DELETE, scrubbedMessages,
-                            ownerUserId = session?.userId
+                            ownerUserId = session?.userId ?: item.ownerUserId
                         )) {
                         memories = updatedMemories
                         messages = scrubbedMessages
