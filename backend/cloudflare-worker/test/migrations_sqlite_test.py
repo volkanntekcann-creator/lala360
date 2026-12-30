@@ -158,6 +158,7 @@ def main() -> None:
     assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ? AND status = 'pending' AND next_attempt_at <= ?", ("google:user-a", "memory-legacy-1", "2026-01-07")).fetchone()[0] == 1
     # A tombstone without a completed cleanup job must never be removed:
     # the 0007 ON DELETE CASCADE would otherwise erase the pending cleanup record.
+    apply(db, "0008_server_memory_consent.sql")
     apply(db, "0009_guard_memory_tombstone_cleanup.sql")
     try:
         db.execute("DELETE FROM memory_deletions WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1"))
@@ -187,7 +188,6 @@ def main() -> None:
     db.execute("DELETE FROM memory_deletions WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1"))
     assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1")).fetchone()[0] == 0
     # Migration 0008 is additive, user-scoped, default-off, and safe to reapply.
-    apply(db, "0008_server_memory_consent.sql")
     apply(db, "0008_server_memory_consent.sql")
     consent_columns = {row[1]: row for row in db.execute("PRAGMA table_info(memory_consent)").fetchall()}
     assert {"user_id", "enabled", "consent_version", "updated_at"}.issubset(consent_columns)
