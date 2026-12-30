@@ -1,0 +1,190 @@
+name: Staging verification for PR 151 vector cleanup
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging_migration_and_deploy:
+        description: "I approve applying only migration 0007 and deploying the pinned PR 151 commit to lala360-staging."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: lala360-staging-vector-cleanup-verification
+  cancel-in-progress: false
+
+jobs:
+  verify-and-deploy-staging:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirm_staging_migration_and_deploy == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_ACCOUNT_ID: "2e9b1d0bbade0956cb60ca90daca1c7c"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: "65a92781a8b92d2e2c41e49c2c911f739497db00"
+    steps:
+      - name: Checkout workflow control revision
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          path: control
+
+      - name: Checkout exact PR 151 source commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          path: source
+
+      - name: Verify approval context and immutable source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${GITHUB_REF}" = "refs/heads/main"
+          test -n "${CLOUDFLARE_API_TOKEN:-}" || { echo "::error::CLOUDFLARE_API_TOKEN is missing"; exit 1; }
+          actual_sha="$(git -C source rev-parse HEAD)"
+          test "$actual_sha" = "$SOURCE_SHA" || { echo "::error::Source SHA mismatch"; exit 1; }
+          pr_head="$(gh api repos/volkanntekcann-creator/lala360/pulls/151 --jq '.head.sha')"
+          pr_state="$(gh api repos/volkanntekcann-creator/lala360/pulls/151 --jq '.state')"
+          test "$pr_head" = "$SOURCE_SHA" || { echo "::error::PR 151 head changed; update the pinned SHA and review this workflow before running"; exit 1; }
+          test "$pr_state" = "open" || { echo "::error::PR 151 is not open"; exit 1; }
+          echo "Pinned source and open PR 151 head verified."
+
+      - name: Run source tests and staging configuration validation
+        shell: bash
+        working-directory: source/backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          npm test
+          npm run validate:staging:deploy
+          grep -Fq 'name = "lala360-staging"' wrangler.staging.toml
+          grep -Fq 'database_name = "lala360-memory-staging"' wrangler.staging.toml
+          grep -Fq 'database_id = "26305032-dcaf-45d0-9039-fab9081d4d72"' wrangler.staging.toml
+          grep -Fq 'index_name = "lala360-memory-staging"' wrangler.staging.toml
+          grep -Fq 'namespace_id = "360012027"' wrangler.staging.toml
+          grep -Fq 'crons = ["*/5 * * * *"]' wrangler.staging.toml
+          if grep -Eq '^name = "lala360"$' wrangler.staging.toml; then
+            echo "::error::Production Worker name found in staging config"
+            exit 1
+          fi
+          test -f migrations/0007_memory_vector_cleanup.sql
+
+      - name: Verify staging session secret exists without reading its value
+        shell: bash
+        working-directory: source/backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 secret list --name lala360-staging --config wrangler.staging.toml --format json > /tmp/staging-secrets.json
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const secrets = JSON.parse(fs.readFileSync("/tmp/staging-secrets.json", "utf8"));
+            if (!Array.isArray(secrets) || !secrets.some(item => item.name === "LALA_SESSION_SECRET")) {
+              console.error("::error::LALA_SESSION_SECRET is not configured; refusing staging deployment.");
+              process.exit(1);
+            }
+            console.log("Required staging session secret is present; its value was not read or printed.");
+          '
+
+      - name: Verify existing staging Vectorize index; never create resources
+        shell: bash
+        working-directory: source/backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 vectorize get lala360-memory-staging --json --config wrangler.staging.toml > /tmp/staging-vectorize-index.json
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const root = JSON.parse(fs.readFileSync("/tmp/staging-vectorize-index.json", "utf8"));
+            const candidates = [];
+            const visit = value => {
+              if (!value || typeof value !== "object") return;
+              if (!Array.isArray(value) && ("dimensions" in value || "metric" in value)) candidates.push(value);
+              for (const child of Object.values(value)) visit(child);
+            };
+            visit(root);
+            if (!candidates.some(item => Number(item.dimensions) === 1024 && item.metric === "cosine")) {
+              console.error("::error::Staging Vectorize schema is not verified as 1024 dimensions / cosine.");
+              process.exit(1);
+            }
+            console.log("Existing staging Vectorize index verified: 1024 dimensions, cosine metric.");
+          '
+
+      - name: Inspect D1 migration queue and allow only migration 0007
+        id: migration
+        shell: bash
+        working-directory: source/backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 d1 migrations list lala360-memory-staging --remote --config wrangler.staging.toml | tee /tmp/staging-migrations.txt
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const output = fs.readFileSync("/tmp/staging-migrations.txt", "utf8");
+            const marker = "Migrations to be applied:";
+            if (!output.includes(marker)) {
+              console.error("::error::Could not identify the pending-migrations section; refusing to apply anything.");
+              process.exit(1);
+            }
+            const pendingSection = output.split(marker)[1].split("Migrations already applied:")[0];
+            const pending = [...pendingSection.matchAll(/\b\d{4}_[A-Za-z0-9_-]+\.sql\b/g)].map(match => match[0]);
+            const unique = [...new Set(pending)];
+            if (unique.length > 1 || (unique.length === 1 && unique[0] !== "0007_memory_vector_cleanup.sql")) {
+              console.error("::error::Unexpected pending migrations; only 0007_memory_vector_cleanup.sql is permitted.");
+              process.exit(1);
+            }
+            fs.writeFileSync(process.env.GITHUB_OUTPUT, "apply_0007=" + (unique.length === 1 ? "true" : "false") + "\n", { flag: "a" });
+            console.log(unique.length === 1 ? "Only migration 0007 is pending." : "No pending migration names found; schema verification will determine whether 0007 is already applied.");
+          '
+
+      - name: Apply only migration 0007 when it is the sole pending migration
+        if: steps.migration.outputs.apply_0007 == 'true'
+        shell: bash
+        working-directory: source/backend/cloudflare-worker
+        run: npx --yes wrangler@4 d1 migrations apply lala360-memory-staging --remote --config wrangler.staging.toml
+
+      - name: Verify cleanup queue schema in staging D1
+        shell: bash
+        working-directory: source/backend/cloudflare-worker
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 d1 execute lala360-memory-staging --remote --config wrangler.staging.toml --command "SELECT group_concat(name, ',') AS columns FROM pragma_table_info('memory_vector_cleanup');" --json > /tmp/cleanup-schema.json
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const raw = fs.readFileSync("/tmp/cleanup-schema.json", "utf8");
+            const required = ["user_id","memory_id","vector_id","status","attempts","next_attempt_at","lease_until","lease_token","last_error_code","created_at","completed_at"];
+            const missing = required.filter(name => !raw.includes(name));
+            if (missing.length) {
+              console.error("::error::Cleanup queue schema verification failed; required columns are missing.");
+              process.exit(1);
+            }
+            console.log("Staging cleanup queue schema verified.");
+          '
+
+      - name: Deploy pinned Worker to staging only
+        shell: bash
+        working-directory: source/backend/cloudflare-worker
+        run: npx --yes wrangler@4 deploy --config wrangler.staging.toml
+
+      - name: Verify deployed staging health and auth challenge
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="https://lala360-staging.volkann-tekcann.workers.dev"
+          health_status="$(curl --connect-timeout 10 --max-time 20 --silent --show-error --output /tmp/staging-health.json --write-out '%{http_code}' "$base_url/health")"
+          test "$health_status" = "200" || { echo "::error::Staging health check failed (HTTP $health_status)"; exit 1; }
+          challenge_status="$(curl --connect-timeout 10 --max-time 20 --silent --show-error --output /tmp/staging-challenge.json --write-out '%{http_code}' --header 'Content-Type: application/json' --data '{}' "$base_url/v1/auth/challenge")"
+          test "$challenge_status" = "200" || { echo "::error::Staging auth challenge failed (HTTP $challenge_status)"; exit 1; }
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const body = JSON.parse(fs.readFileSync("/tmp/staging-challenge.json", "utf8"));
+            if (typeof body?.challenge_id !== "string" || typeof body?.nonce !== "string") {
+              console.error("::error::Staging challenge response shape is invalid.");
+              process.exit(1);
+            }
+            console.log("Staging health and auth challenge passed; challenge values were not printed.");
+          '
+
+      - name: Confirm execution scope
+        run: echo "Completed pinned PR 151 staging verification. No production resource, production deployment, or real user record was intentionally accessed or modified."
