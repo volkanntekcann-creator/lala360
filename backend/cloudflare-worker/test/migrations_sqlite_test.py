@@ -242,7 +242,52 @@ def main() -> None:
     ).fetchone()
     assert consent_index and "user_id, created_at DESC" in consent_index[0], consent_index
 
-    print("SQLite migrations 0001-0009 and server consent schema verified.")
+    # Migration 0010 stores versioned vector IDs and orphan cleanup work
+    # independently of tombstones, so a delayed upsert remains cleanable even
+    # after the deletion ledger has passed retention.
+    apply(db, "0010_versioned_vector_orphan_cleanup.sql")
+    sync_columns = {row[1]: row[2] for row in db.execute("PRAGMA table_info(memory_vector_sync)").fetchall()}
+    assert sync_columns.get("vector_id") == "TEXT", sync_columns
+    assert db.execute(
+        "SELECT vector_id FROM memory_vector_sync WHERE user_id = ? AND memory_id = ?",
+        ("google:user-a", "memory-legacy-1"),
+    ).fetchone()[0] is None, "legacy sync rows must remain identifiable for fallback cleanup"
+
+    orphan_columns = {
+        row[1] for row in db.execute("PRAGMA table_info(memory_vector_orphan_cleanup)").fetchall()
+    }
+    assert {
+        "id", "user_id", "memory_id", "vector_id", "status", "attempts",
+        "next_attempt_at", "lease_until", "lease_token", "last_error_code",
+        "created_at", "completed_at",
+    }.issubset(orphan_columns), orphan_columns
+    db.execute(
+        "INSERT INTO memory_vector_orphan_cleanup (user_id, memory_id, vector_id, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?)",
+        ("google:user-a", "late-memory", "late-vector-v1", "2026-01-10", "2026-01-10"),
+    )
+    try:
+        db.execute(
+            "DELETE FROM memory_vector_orphan_cleanup WHERE vector_id = ?",
+            ("late-vector-v1",),
+        )
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("An unfinished orphan vector cleanup job was deleted")
+    db.execute(
+        "UPDATE memory_vector_orphan_cleanup SET status = 'completed', completed_at = ? WHERE vector_id = ?",
+        ("2026-01-11", "late-vector-v1"),
+    )
+    db.execute(
+        "DELETE FROM memory_vector_orphan_cleanup WHERE vector_id = ?",
+        ("late-vector-v1",),
+    )
+    assert db.execute(
+        "SELECT COUNT(*) FROM memory_vector_orphan_cleanup WHERE vector_id = ?",
+        ("late-vector-v1",),
+    ).fetchone()[0] == 0
+
+    print("SQLite migrations 0001-0010 and server consent schema verified.")
 
 if __name__ == "__main__":
     main()
