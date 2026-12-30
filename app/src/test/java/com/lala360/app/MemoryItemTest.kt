@@ -45,4 +45,24 @@ class MemoryItemTest {
         assertFalse(decoded.requiresRewrite)
         assertFalse(decoded.isValid)
     }
+    @Test
+    fun ownerIdentityRoundTripsAndLegacyRecordsStayUnowned() {
+        val oldFormat = decodeMemories("""[{"id":"old","title":"Eski","detail":"Yerel"}]""")
+        assertTrue(oldFormat.isValid)
+        assertEquals("", oldFormat.items.single().ownerUserId)
+
+        val owned = MemoryItem("Yeni", "Bulut notu", "memory-owned", "account-123")
+        val decoded = decodeMemories(encodeMemories(listOf(owned)))
+        assertTrue(decoded.isValid)
+        assertEquals("account-123", decoded.items.single().ownerUserId)
+        assertEquals(owned, decoded.items.single())
+    }
+
+    @Test
+    fun nullOwnerFieldDoesNotBreakLegacyMemoryDecode() {
+        val decoded = decodeMemories("""[{"id":"m1","title":"Başlık","detail":"Detay","ownerUserId":null}]""")
+        assertTrue(decoded.isValid)
+        assertEquals("", decoded.items.single().ownerUserId)
+    }
+
 }
