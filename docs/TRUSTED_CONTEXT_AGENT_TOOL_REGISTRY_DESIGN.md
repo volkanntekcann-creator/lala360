@@ -174,8 +174,15 @@ Sorumluluk sırası:
       },
       task: { type: "analyze" },
       tool: {
-        id: "context.analyze", enabled: true, operation: "analyze",
-        allowedOperations: ["analyze"], readOnly: true, sideEffect: false
+        id: "context.analyze",
+        version: "1.0.0",
+        versionAllowed: true,
+        enabled: true,
+        operation: "analyze",
+        allowedOperations: ["analyze"],
+        dataScopes: ["request.input"],
+        readOnly: true,
+        sideEffect: false
       },
       resource: {
         resolved: true, target: "request:server-generated-id",
@@ -191,6 +198,15 @@ Bu yalnızca sözleşme örneğidir; gerçek kimlik, hedef, limit veya izin değ
 ### 4.5 Authorization Engine
 
 Önceki PR #156'da önerilen saf evaluateAuthorization(input) fonksiyonu yalnızca Trusted Context Builder çıktısını almalıdır.
+
+**PR #156 ile doğrulanmış araç sözleşmesi:**
+- `tool.id`, `tool.version`, `tool.versionAllowed`, `tool.enabled`, `tool.operation`, `tool.allowedOperations`, `tool.dataScopes`, `tool.readOnly` ve `tool.sideEffect` sunucu tarafındaki statik Tool Registry kaydından çözülür.
+- `tool.version` boş olmayan bir sürüm kimliği olmalı; `tool.versionAllowed` yalnızca sunucu registry'si istenen sürümü onayladığında true olmalıdır. İstemci veya model bu alanları belirleyemez.
+- Kaynak kapsamı (`resource.dataScope`) hem `agent.allowedDataScopes` hem de `tool.dataScopes` içinde bulunmalıdır. Ajanın geniş kapsamı aracın dar kapsamını genişletemez.
+- `tool.operation`, hem aracın `allowedOperations` listesinde hem de MVP'nin sabit araç/işlem eşlemesinde bulunmalıdır.
+- Eksik, boş, uyuşmayan veya doğrulanmamış araç sürümü/kapsamı deny ile sonuçlanır.
+
+Bu sözleşme, PR #156'daki `evaluateAuthorization` kontrolleriyle eşleştirilmiştir; registry prototipi bu alanları aynı isim ve anlamlarla üretmelidir.
 
 Kurallar:
 - Ham HTTP body doğrudan Authorization Engine'e verilmez.
@@ -262,7 +278,9 @@ Unit testler:
 - İstemcinin gönderdiği user ID yok sayılır; principal JWT sonucundan gelir.
 - Bilinmeyen agent/tool/operation reddedilir.
 - Registry'de disabled kayıt reddedilir.
-- Sürüm uyuşmazlığı reddedilir.
+- Araç sürümü boşsa veya `versionAllowed` false ise reddedilir.
+- Kaynak kapsamı aracın `dataScopes` listesinde değilse reddedilir; ajan kapsamı bunu genişletemez.
+- Operation, araç allowlist'i veya sabit MVP araç/işlem eşlemesiyle uyuşmuyorsa reddedilir.
 - İstemci allowed_tools, role, policy_decision, consent ve limits alanlarıyla yetki yükseltemez.
 - Resource sahibi principal ile aynı değilse deny.
 - Memory consent kaynağı yok, stale, revoked veya unavailable ise memory search deny.
