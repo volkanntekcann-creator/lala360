@@ -448,3 +448,12 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Son imza uyumluluğu commit'inde Android Gradle Kotlin DSL derleme hatası bulundu: signingConfig mutable property üzerinden doğrudan ayarlanamaz. Android CI #1148 ve Maintenance Watchdog #269 bu derleme yapılandırması hatası nedeniyle başarısız oldu; APK üretilmedi.
 - Düzeltme: v1 ve v2 imza bayrakları ciDebug signing config tanımının içine taşındı. Yeni commit için CI/APK doğrulaması yeniden bekleniyor.
 - PR #169 açık taslak; merge veya kullanıcıya yayın yapılmadı. Mevcut ana uygulama ve verileri, Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi.
+
+
+## 2026-12-30 — PR #169 son CI doğrulaması
+
+- Son kaynak commit'i `a5a5d163ac1910be4a89f510c812b943a48da4af` için Android CI run #52780279066 başarılı: Worker testleri 97/97, D1 SQLite migration kontrolü, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi tamamlandı.
+- Maintenance Watchdog run #52780279174 başarılı; Android, Worker ve Memory Lab kontrolleri geçti.
+- APK artifact ID: `18253381712`; ZIP boyutu 15,946,245 bayt. CI imza çıktısı v2=true, v1=false gösteriyor. Bu nedenle v1 imza etkinleştirme ayarının çıktıya yansımadığı not edildi; v2 imzası geçerli ve CI adımı başarılı.
+- Kullanıcı Android 13 cihazında test uygulamasını kurup açtı ve üç TTS davranışını fiziksel olarak doğruladı. Bu doğrulama önceki test APK'sına aittir; son artifact'in yeniden kurulumu ayrıca yapılmadı.
+- PR #169 açık taslak ve birleştirilmedi. Merge/yayın onayı bekleniyor. Ana uygulama ve verileri, Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi.
