@@ -83,6 +83,35 @@ class MemoryOutboxTest {
         assertEquals(listOf("memory-a", "memory-b"), queue.map { it.memoryId })
     }
 
+    @Test fun consentOffQueuesOnlyDeletesForRemoteDelivery() {
+        val upsert = enqueueMemoryMutation(
+            emptyList(), MemoryItem("Synthetic", "Private note", "memory-upsert"),
+            MemoryMutationType.UPSERT, 1L, "upsert-op"
+        )
+        val mixed = enqueueMemoryMutation(
+            upsert, MemoryItem("Synthetic delete", "Private note", "memory-delete"),
+            MemoryMutationType.DELETE, 2L, "delete-op"
+        )
+
+        val pending = pendingMemoryMutations(mixed, includeUploads = false)
+        assertEquals(listOf("memory-delete"), pending.map { it.memoryId })
+        assertEquals(listOf(MemoryMutationType.DELETE), pending.map { it.operation })
+    }
+
+    @Test fun consentOnQueuesBothUpsertsAndDeletes() {
+        val upsert = enqueueMemoryMutation(
+            emptyList(), MemoryItem("Synthetic", "Private note", "memory-upsert"),
+            MemoryMutationType.UPSERT, 1L, "upsert-op"
+        )
+        val mixed = enqueueMemoryMutation(
+            upsert, MemoryItem("Synthetic delete", "Private note", "memory-delete"),
+            MemoryMutationType.DELETE, 2L, "delete-op"
+        )
+
+        val pending = pendingMemoryMutations(mixed, includeUploads = true)
+        assertEquals(listOf("memory-upsert", "memory-delete"), pending.map { it.memoryId })
+    }
+
     @Test fun deleteTombstoneRemainsUntilItsExactOperationIsAcknowledged() {
         val memory = MemoryItem("Gizli", "Silinecek not", "memory-delete")
         val pendingDelete = enqueueMemoryMutation(
