@@ -476,7 +476,7 @@ test("D1 memory CRUD is scoped to the verified JWT subject", async () => {
     method: "DELETE", headers
   }), apiEnv({ DB }));
   assert.equal(deletedResponse.status, 200);
-  assert.deepEqual((await deletedResponse.json()).data, { deleted: true });
+  assert.deepEqual((await deletedResponse.json()).data, { deleted: true, vector_cleanup: "pending" });
   assert.equal(DB.rows.length, 0);
   assert.equal(DB.deletions.length, 1);
   assert.equal(DB.deletions[0].user_id, "volkan-user");
@@ -793,6 +793,7 @@ test("immediate vector deletion completes its queue record and removes sync meta
   }));
 
   assert.equal(response.status, 200);
+  assert.deepEqual((await response.clone().json()).data, { deleted: true, vector_cleanup: "completed" });
   assert.equal(DB.vectorCleanup.length, 1);
   assert.equal(DB.vectorCleanup[0].status, "completed");
   assert.equal(DB.vectorSync.length, 0);
@@ -905,4 +906,44 @@ test("authenticated API is rate limited by user and fails closed when limiter is
   }), apiEnv({ DB, AUTH_CHALLENGE_LIMITER: null }));
   assert.equal(unavailable.status, 503);
   await assertErrorContract(unavailable, "USER_RATE_LIMITER_UNAVAILABLE");
+});
+
+
+test("legacy tombstone without a queue record is reconciled into a cleanup job", async () => {
+  const DB = fakeD1();
+  DB.deletions.push({ user_id: "user-a", memory_id: "legacy-deleted-memory", deleted_at: fixedNow });
+  const deletedVectorIds = [];
+  const response = await worker.fetch(request("/v1/memories/legacy-deleted-memory", {
+    method: "DELETE", headers: authHeaders("user-a")
+  }), apiEnv({
+    DB,
+    MEMORY_INDEX: { async deleteByIds(ids) { deletedVectorIds.push(...ids); } }
+  }));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).data, { deleted: true, vector_cleanup: "completed" });
+  assert.equal(DB.vectorCleanup.length, 1);
+  assert.equal(DB.vectorCleanup[0].memory_id, "legacy-deleted-memory");
+  assert.equal(DB.vectorCleanup[0].status, "completed");
+  assert.equal(deletedVectorIds.length, 1);
+});
+
+test("vector deletion failure is reported as pending while logical deletion remains protected", async () => {
+  const DB = fakeD1();
+  DB.rows.push({
+    id: "synthetic-vector-failure", user_id: "user-a", content: "synthetic",
+    type: "manual", created_at: fixedNow, updated_at: fixedNow
+  });
+  const response = await worker.fetch(request("/v1/memories/synthetic-vector-failure", {
+    method: "DELETE", headers: authHeaders("user-a")
+  }), apiEnv({
+    DB,
+    MEMORY_INDEX: { async deleteByIds() { throw new Error("synthetic provider outage"); } }
+  }));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).data, { deleted: true, vector_cleanup: "pending" });
+  assert.equal(DB.rows.length, 0);
+  assert.equal(DB.deletions.some(row => row.user_id === "user-a" && row.memory_id === "synthetic-vector-failure"), true);
+  assert.equal(DB.vectorCleanup[0].status, "pending");
 });
