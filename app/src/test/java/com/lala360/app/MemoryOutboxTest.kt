@@ -169,4 +169,13 @@ class MemoryOutboxTest {
         assertEquals("op-b", pendingMemoryMutationsForUser(second, "account-b").single().operationId)
     }
 
+    @Test fun deletionCanSyncWhenAiMemoryConsentIsOff() {
+        val owned = MemoryItem("Not", "Açıklama", "m-delete", "account-a")
+        val upsert = enqueueMemoryMutation(emptyList(), owned, MemoryMutationType.UPSERT, 1L)
+        val delete = enqueueMemoryMutation(upsert, owned, MemoryMutationType.DELETE, 2L)
+        val pending = pendingMemoryMutationsForUser(delete, "account-a", allowUpserts = false)
+        assertEquals(1, pending.size)
+        assertEquals(MemoryMutationType.DELETE, pending.single().operation)
+    }
+
 }
