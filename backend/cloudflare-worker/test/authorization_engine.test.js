@@ -16,9 +16,12 @@ function validContext(overrides = {}) {
     task: { type: "analyze" },
     tool: {
       id: "context.analyze",
+      version: "1.0.0",
+      versionAllowed: true,
       enabled: true,
       operation: "analyze",
       allowedOperations: ["analyze"],
+      dataScopes: ["request.input"],
       readOnly: true,
       sideEffect: false
     },
@@ -58,6 +61,15 @@ const denyCases = [
   ["task not allowed", validContext({ task: { type: "delete" } }), "TASK_NOT_ALLOWED"],
   ["unknown tool", validContext({ tool: null }), "TOOL_UNKNOWN"],
   ["disabled tool", validContext({ tool: { ...validContext().tool, enabled: false } }), "TOOL_DISABLED"],
+  ["missing tool data scopes", validContext({ tool: { ...validContext().tool, dataScopes: undefined } }), "TOOL_DISABLED"],
+  ["tool version not approved", validContext({ tool: { ...validContext().tool, versionAllowed: false } }), "TOOL_VERSION_INVALID"],
+  ["missing tool version", validContext({ tool: { ...validContext().tool, version: "" } }), "TOOL_VERSION_INVALID"],
+  ["resource scope outside tool scope", validContext({ tool: { ...validContext().tool, dataScopes: ["memory.read"] } }), "TOOL_SCOPE_INVALID"],
+  ["tool scope cannot be expanded by agent scope", validContext({
+    agent: { ...validContext().agent, allowedDataScopes: ["request.input", "memory.read"] },
+    tool: { ...validContext().tool, dataScopes: ["request.input"] },
+    resource: { ...validContext().resource, dataScope: "memory.read" }
+  }), "TOOL_SCOPE_INVALID"],
   ["operation mismatch", validContext({ tool: { ...validContext().tool, operation: "delete" } }), "OPERATION_NOT_ALLOWED"],
   ["unresolved target", validContext({ resource: { ...validContext().resource, resolved: false } }), "RESOURCE_SCOPE_INVALID"],
   ["agent scope mismatch", validContext({ resource: { ...validContext().resource, dataScope: "account.private" } }), "RESOURCE_SCOPE_INVALID"],
@@ -72,8 +84,10 @@ const denyCases = [
     },
     task: { type: "recall" },
     tool: {
-      id: "memory.search", enabled: true, operation: "search",
-      allowedOperations: ["search"], readOnly: true, sideEffect: false
+      id: "memory.search", version: "1.0.0", versionAllowed: true,
+      enabled: true, operation: "search",
+      allowedOperations: ["search"], dataScopes: ["memory.read"],
+      readOnly: true, sideEffect: false
     },
     resource: {
       resolved: true, target: "memory-set:user-a", ownerUserId: "user-a", dataScope: "memory.read"
@@ -90,8 +104,10 @@ const denyCases = [
     },
     task: { type: "recall" },
     tool: {
-      id: "memory.search", enabled: true, operation: "search",
-      allowedOperations: ["search"], readOnly: true, sideEffect: false
+      id: "memory.search", version: "1.0.0", versionAllowed: true,
+      enabled: true, operation: "search",
+      allowedOperations: ["search"], dataScopes: ["memory.read"],
+      readOnly: true, sideEffect: false
     },
     resource: {
       resolved: true, target: "memory-set:user-a", ownerUserId: "user-a", dataScope: "memory.read"
@@ -108,8 +124,10 @@ const denyCases = [
     },
     task: { type: "recall" },
     tool: {
-      id: "memory.search", enabled: true, operation: "search",
-      allowedOperations: ["search"], readOnly: true, sideEffect: false
+      id: "memory.search", version: "1.0.0", versionAllowed: true,
+      enabled: true, operation: "search",
+      allowedOperations: ["search"], dataScopes: ["memory.read"],
+      readOnly: true, sideEffect: false
     },
     resource: {
       resolved: true, target: "memory-set:user-a", ownerUserId: "user-a", dataScope: "memory.read"
@@ -129,8 +147,10 @@ const denyCases = [
   ["limits not affirmatively satisfied", validContext({ limits: { withinLimits: false } }), "LIMIT_EXCEEDED"],
   ["external side effect tool denied", validContext({
     tool: {
-      id: "email.send", enabled: true, operation: "send",
-      allowedOperations: ["send"], readOnly: false, sideEffect: true
+      id: "email.send", version: "1.0.0", versionAllowed: true,
+      enabled: true, operation: "send",
+      allowedOperations: ["send"], dataScopes: ["request.input"],
+      readOnly: false, sideEffect: true
     },
     agent: {
       ...validContext().agent,
@@ -139,8 +159,10 @@ const denyCases = [
   }), "TOOL_NOT_IN_MVP_ALLOWLIST"],
   ["unknown tool cannot enter MVP allowlist", validContext({
     tool: {
-      id: "custom.execute", enabled: true, operation: "execute",
-      allowedOperations: ["execute"], readOnly: true, sideEffect: false
+      id: "custom.execute", version: "1.0.0", versionAllowed: true,
+      enabled: true, operation: "execute",
+      allowedOperations: ["execute"], dataScopes: ["request.input"],
+      readOnly: true, sideEffect: false
     },
     agent: {
       ...validContext().agent,
@@ -176,9 +198,12 @@ test("allows memory search only with verified current server consent", () => {
     task: { type: "recall" },
     tool: {
       id: "memory.search",
+      version: "1.0.0",
+      versionAllowed: true,
       enabled: true,
       operation: "search",
       allowedOperations: ["search"],
+      dataScopes: ["memory.read"],
       readOnly: true,
       sideEffect: false
     },
@@ -249,9 +274,12 @@ test("client memory_permission false cannot override valid server consent", () =
     task: { type: "recall" },
     tool: {
       id: "memory.search",
+      version: "1.0.0",
+      versionAllowed: true,
       enabled: true,
       operation: "search",
       allowedOperations: ["search"],
+      dataScopes: ["memory.read"],
       readOnly: true,
       sideEffect: false
     },
