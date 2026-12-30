@@ -103,7 +103,7 @@ async function handleWeatherRequest(request) {
   if (typeof current.datetime === "string" && current.datetime.trim()) {
     lines.push(`Veri saati: ${current.datetime.trim()}.`);
   }
-  lines.push("Hava durumu verisi: Visual Crossing.");
+  lines.push("Weather data provided by Visual Crossing Weather: https://www.visualcrossing.com/.");
 
   return json({ reply: lines.join("\n"), memory_source: "none", weather_source: "visual-crossing" });
 }
