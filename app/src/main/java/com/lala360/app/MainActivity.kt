@@ -221,8 +221,7 @@ class MainActivity : ComponentActivity() {
                                 ).chat(text, withUserMessage.dropLast(1), memoryTransferEnabled)
                                 gatewayUrl.isNotBlank() && clientToken.isNotBlank() -> withContext(Dispatchers.IO) {
                                     requestLalaGateway(
-                                        gatewayUrl, clientToken, text, withUserMessage.dropLast(1),
-                                        emptyList(), false
+                                        gatewayUrl, clientToken, text, withUserMessage.dropLast(1)
                                     )
                                 }
                                 else -> localReply(text, emptyList())
@@ -366,9 +365,7 @@ private fun requestLalaGateway(
     baseUrl: String,
     token: String,
     message: String,
-    history: List<ChatMessage>,
-    memories: List<MemoryItem>,
-    memoryTransferEnabled: Boolean
+    history: List<ChatMessage>
 ): LalaReply {
     val connection = (URL(baseUrl.trimEnd('/') + "/chat").openConnection() as HttpURLConnection).apply {
         requestMethod = "POST"
@@ -379,7 +376,7 @@ private fun requestLalaGateway(
         setRequestProperty("Authorization", "Bearer " + token)
     }
     try {
-        val body = buildChatRequestBody(message, history, memories, memoryTransferEnabled)
+        val body = buildChatRequestBody(message, history, emptyList(), false)
         connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
         val status = connection.responseCode
         val stream = if (status in 200..299) connection.inputStream else connection.errorStream
@@ -388,9 +385,7 @@ private fun requestLalaGateway(
         if (status !in 200..299) throw IllegalStateException(json.optString("error").ifBlank { "Sunucu HTTP " + status + " hatası verdi" })
         val reply = json.optString("reply").takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("Sunucu boş yanıt döndürdü")
-        val source = if (!memoryTransferEnabled) MEMORY_SOURCE_NONE
-            else normalizeMemorySource(json.optString("memory_source").takeIf { it.isNotBlank() })
-        return LalaReply(reply, source)
+        return LalaReply(reply, MEMORY_SOURCE_NONE)
     } finally { connection.disconnect() }
 }
 
