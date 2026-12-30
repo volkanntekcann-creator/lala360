@@ -1,0 +1,151 @@
+package com.lala360.app
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal class SessionExpiredException(message: String) : IllegalStateException(message)
+
+internal fun shouldRefreshAccessToken(expiresAtEpochSeconds: Long, nowEpochSeconds: Long): Boolean =
+    expiresAtEpochSeconds <= nowEpochSeconds + 60
+
+internal fun parseServerMemoryConsent(value: JSONObject): Boolean =
+    unwrapGatewayResponse(value).optBoolean("enabled", false)
+
+internal class AuthenticatedGatewayClient(
+    private val gatewayUrl: String,
+    private val webClientId: String,
+    private val sessionVault: SessionTokenVault
+) {
+    suspend fun loadMemoryConsent(): Boolean = request(
+        path = "/v1/privacy/memory-consent",
+        method = "GET"
+    ).let(::parseServerMemoryConsent)
+
+    suspend fun updateMemoryConsent(enabled: Boolean): Boolean {
+        val result = request(
+            path = "/v1/privacy/memory-consent",
+            method = "PUT",
+            body = JSONObject().put("enabled", enabled).put("consent_version", "v1")
+        )
+        val saved = parseServerMemoryConsent(result)
+        check(saved == enabled) { "Sunucu hafıza izni değişikliğini doğrulamadı." }
+        return saved
+    }
+
+    suspend fun chat(
+        message: String,
+        history: List<ChatMessage>,
+        memoryPermission: Boolean
+    ): LalaReply {
+        val historyJson = JSONArray()
+        filterHistoryForMemoryPermission(history, memoryPermission).takeLast(12).forEach { item ->
+            historyJson.put(JSONObject()
+                .put("role", if (item.fromUser) "user" else "assistant")
+                .put("content", item.text.take(4000)))
+        }
+        val result = request(
+            path = "/v1/chat",
+            method = "POST",
+            body = JSONObject()
+                .put("message", message)
+                .put("history", historyJson)
+                .put("memory_permission", memoryPermission)
+        )
+        val reply = result.optString("reply").takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Sunucu boş yanıt döndürdü.")
+        return LalaReply(reply, normalizeMemorySource(result.optString("memory_source")))
+    }
+
+    private suspend fun request(
+        path: String,
+        method: String,
+        body: JSONObject? = null
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val base = gatewayUrl.trim().trimEnd('/')
+        val parsedUrl = URL(base)
+        require(parsedUrl.protocol.equals("https", ignoreCase = true) && parsedUrl.host.isNotBlank()) {
+            "Kimlik doğrulamalı istekler için HTTPS sunucu adresi gerekli."
+        }
+        var session = sessionVault.load() ?: throw SessionExpiredException("Google oturumu bulunamadı.")
+        if (shouldRefreshAccessToken(session.accessExpiresAtEpochSeconds, System.currentTimeMillis() / 1000L)) {
+            session = refreshSession(session)
+        }
+
+        var response = send(base, path, method, body, session.accessToken)
+        if (response.status == 401) {
+            session = refreshSession(session)
+            response = send(base, path, method, body, session.accessToken)
+        }
+        if (response.status == 401) {
+            sessionVault.clear()
+            throw SessionExpiredException("Google oturumunun süresi doldu. Yeniden giriş yap.")
+        }
+        if (response.status !in 200..299) {
+            val code = response.payload.optJSONObject("error")?.optString("code").orEmpty()
+            throw IllegalStateException(
+                if (code.isNotBlank()) "Sunucu isteği reddetti (HTTP ${response.status}, $code)."
+                else "Sunucu isteği reddetti (HTTP ${response.status})."
+            )
+        }
+        unwrapGatewayResponse(response.payload)
+    }
+
+    private suspend fun refreshSession(current: LalaSession): LalaSession {
+        val refreshed = try {
+            GoogleSessionClient(
+                context = throw IllegalStateException("refresh context must be provided"),
+                gatewayUrl = gatewayUrl,
+                webClientId = webClientId
+            ).refresh(current.refreshToken)
+        } catch (error: Exception) {
+            if (error.message?.contains("HTTP 401") == true ||
+                error.message?.contains("REFRESH_INVALID") == true ||
+                error.message?.contains("REFRESH_REUSE_DETECTED") == true) {
+                sessionVault.clear()
+                throw SessionExpiredException("Google oturumunun süresi doldu. Yeniden giriş yap.")
+            }
+            throw IllegalStateException("Oturum yenilenemedi. Ağ bağlantını kontrol edip tekrar dene.")
+        }
+        check(sessionVault.save(refreshed)) { "Yenilenen oturum güvenli biçimde kaydedilemedi." }
+        return refreshed
+    }
+
+    private data class ApiResponse(val status: Int, val payload: JSONObject)
+
+    private fun send(
+        base: String,
+        path: String,
+        method: String,
+        body: JSONObject?,
+        accessToken: String
+    ): ApiResponse {
+        val connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 10000
+            readTimeout = 45000
+            instanceFollowRedirects = false
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Cache-Control", "no-store")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+        }
+        return try {
+            if (body != null) {
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(1_000_000) }.orEmpty()
+            ApiResponse(status, if (text.isBlank()) JSONObject() else JSONObject(text))
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
