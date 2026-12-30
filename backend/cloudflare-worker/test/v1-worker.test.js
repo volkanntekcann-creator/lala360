@@ -732,7 +732,7 @@ test("memory list endpoint returns at most 100 active records", async () => {
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.data.length, 100);
-  assert.ok(DB.queries.some(sql => /ORDER BY m\\.created_at DESC LIMIT 100/.test(sql)));
+  assert.ok(DB.queries.some(sql => /ORDER BY m\.created_at DESC LIMIT 100/.test(sql)));
   assert.equal(body.data.some(item => item.id === "list-memory-001"), false);
   assert.equal(body.data.some(item => item.id === "list-memory-105"), true);
 });
