@@ -156,9 +156,31 @@ def main() -> None:
         else:
             raise AssertionError(message)
     assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ? AND status = 'pending' AND next_attempt_at <= ?", ("google:user-a", "memory-legacy-1", "2026-01-07")).fetchone()[0] == 1
+    # A tombstone without a completed cleanup job must never be removed:
+    # the 0007 ON DELETE CASCADE would otherwise erase the pending cleanup record.
+    apply(db, "0009_guard_memory_tombstone_cleanup.sql")
+    try:
+        db.execute("DELETE FROM memory_deletions WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1"))
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Pending cleanup tombstone was deleted and its queue could be cascaded away")
+    assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1")).fetchone()[0] == 1
+
+    # A tombstone with no queue record is also retained; this protects legacy or
+    # incomplete deletion records until an operator reconciles their vector state.
+    db.execute("INSERT INTO memory_deletions (user_id, memory_id, deleted_at) VALUES (?, ?, ?)", ("google:user-a", "legacy-tombstone-no-queue", "2026-01-08"))
+    try:
+        db.execute("DELETE FROM memory_deletions WHERE user_id = ? AND memory_id = ?", ("google:user-a", "legacy-tombstone-no-queue"))
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Tombstone without a completed cleanup job was deleted")
+
+    db.execute("UPDATE memory_vector_cleanup SET status = 'completed', completed_at = ? WHERE user_id = ? AND memory_id = ?", ("2026-01-09", "google:user-a", "memory-legacy-1"))
     db.execute("DELETE FROM memory_deletions WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1"))
     assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1")).fetchone()[0] == 0
-    print("SQLite migration execution passed; 0007 cleanup queue schema and updated_at index verified.")
+    print("SQLite migration execution passed; 0007 cleanup schema and 0009 tombstone-retention guard verified.")
 
 if __name__ == "__main__":
     main()
