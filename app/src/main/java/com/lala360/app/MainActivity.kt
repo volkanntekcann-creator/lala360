@@ -73,6 +73,13 @@ class MainActivity : ComponentActivity() {
         }
         val store = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val tokenVault = TokenVault(SharedPreferencesTokenVaultStore(store), AndroidKeystoreTokenCipher())
+        val sessionVault = SessionTokenVault.create(store)
+        val initialSession = try {
+            sessionVault.load()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Google oturumu güvenli alandan okunamadı. Yeniden giriş yapman gerekecek.", Toast.LENGTH_LONG).show()
+            null
+        }
         val initialClientToken = try {
             tokenVault.load().orEmpty()
         } catch (error: Exception) {
@@ -96,10 +103,66 @@ class MainActivity : ComponentActivity() {
             }
             var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
             var clientToken by remember { mutableStateOf(initialClientToken) }
+            var session by remember { mutableStateOf(initialSession) }
+            var isSigningIn by remember { mutableStateOf(false) }
+            var signInError by remember { mutableStateOf<String?>(null) }
             var memoryTransferEnabled by remember { mutableStateOf(store.getBoolean(MEMORY_TRANSFER_ENABLED, false)) }
             var isSending by remember { mutableStateOf(false) }
             LalaApp(
                 messages, memories, gatewayUrl, clientToken, memoryTransferEnabled, isSending,
+                session?.userId, isSigningIn, signInError,
+                onGoogleSignIn = {
+                    when {
+                        gatewayUrl.isBlank() -> Toast.makeText(this@MainActivity, "Önce HTTPS Worker adresini kaydet.", Toast.LENGTH_LONG).show()
+                        !gatewayUrl.startsWith("https://", ignoreCase = true) -> Toast.makeText(this@MainActivity, "Google girişi için HTTPS adresi gerekli.", Toast.LENGTH_LONG).show()
+                        BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank() -> Toast.makeText(this@MainActivity, "Google girişi bu derlemede yapılandırılmamış.", Toast.LENGTH_LONG).show()
+                        !isSigningIn -> {
+                            isSigningIn = true
+                            lifecycleScope.launch {
+                                try {
+                                    val client = GoogleSessionClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                    val newSession = client.signIn()
+                                    check(sessionVault.save(newSession)) { "Google oturumu Android Keystore ile güvenli biçimde kaydedilemedi." }
+                                    session = newSession
+                                    signInError = null
+                                    Toast.makeText(this@MainActivity, "Google oturumu açıldı.", Toast.LENGTH_SHORT).show()
+                                } catch (error: Exception) {
+                                    signInError = "Google girişi tamamlanamadı:\\n\\n" + (error.message ?: "Bilinmeyen hata")
+                                } finally {
+                                    isSigningIn = false
+                                }
+                            }
+                        }
+                    }
+                },
+                onGoogleSignOut = {
+                    val activeSession = session
+                    if (activeSession != null && !isSigningIn) {
+                        isSigningIn = true
+                        lifecycleScope.launch {
+                            var remoteRevoked = false
+                            try {
+                                GoogleSessionClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                    .logout(activeSession.refreshToken)
+                                remoteRevoked = true
+                            } catch (_: Exception) {
+                                // Local credentials are cleared even if the server cannot be reached.
+                            }
+                            val localCleared = sessionVault.clear()
+                            if (localCleared) session = null
+                            Toast.makeText(
+                                this@MainActivity,
+                                when {
+                                    !localCleared -> "Oturum cihazdan temizlenemedi. Tekrar dene."
+                                    remoteRevoked -> "Google oturumu kapatıldı."
+                                    else -> "Bu cihazdan çıkış yapıldı; sunucu oturumu iptal edilemedi."
+                                },
+                                Toast.LENGTH_LONG
+                            ).show()
+                            isSigningIn = false
+                        }
+                    }
+                },
                 onSend = { text, fromVoice ->
                     val withUserMessage = messages + ChatMessage(text, true, MEMORY_SOURCE_NONE)
                     messages = withUserMessage
@@ -135,10 +198,11 @@ class MainActivity : ComponentActivity() {
                 },
                 onSaveSettings = { url, token ->
                     val normalizedToken = token.trim()
-                    val saved = try { tokenVault.save(normalizedToken) } catch (_: Exception) { false }
+                    val saved = if (normalizedToken.isBlank()) true
+                        else try { tokenVault.save(normalizedToken) } catch (_: Exception) { false }
                     if (saved) {
                         gatewayUrl = url.trim().trimEnd('/')
-                        clientToken = normalizedToken
+                        if (normalizedToken.isNotBlank()) clientToken = normalizedToken
                         store.edit().putString(GATEWAY_URL, gatewayUrl).apply()
                     } else {
                         Toast.makeText(this@MainActivity, "Bağlantı anahtarı güvenli biçimde kaydedilemedi; mevcut kayıt korundu.", Toast.LENGTH_LONG).show()
@@ -314,6 +378,11 @@ private fun LalaApp(
     clientToken: String,
     memoryTransferEnabled: Boolean,
     isSending: Boolean,
+    sessionUserId: String?,
+    isSigningIn: Boolean,
+    signInError: String?,
+    onGoogleSignIn: () -> Unit,
+    onGoogleSignOut: () -> Unit,
     onSend: (String, Boolean) -> Unit,
     onSpeak: (String) -> Unit,
     onSaveSettings: (String, String) -> Boolean,
@@ -429,7 +498,8 @@ private fun LalaApp(
                     )
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(
-                        gatewayUrl, clientToken, memoryTransferEnabled, onSaveSettings, onMemoryTransferChanged
+                        gatewayUrl, clientToken, memoryTransferEnabled, onSaveSettings, onMemoryTransferChanged,
+                        session?.userId, isSigningIn, signInError, onGoogleSignIn, onGoogleSignOut
                     )
                 }
             }
@@ -833,7 +903,12 @@ private fun GatewaySettingsScreen(
     currentToken: String,
     memoryTransferEnabled: Boolean,
     onSave: (String, String) -> Boolean,
-    onMemoryTransferChanged: (Boolean) -> Unit
+    onMemoryTransferChanged: (Boolean) -> Unit,
+    sessionUserId: String?,
+    isSigningIn: Boolean,
+    signInError: String?,
+    onGoogleSignIn: () -> Unit,
+    onGoogleSignOut: () -> Unit
 ) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
@@ -848,6 +923,50 @@ private fun GatewaySettingsScreen(
                 Text("LALA360", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("Her şey senin kontrolünde.", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                 Text("Bağlantı ve gizlilik ayarlarını buradan yönetebilirsin.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Text("Google hesabı", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (sessionUserId != null) {
+                    Text("Google oturumu açık", fontWeight = FontWeight.SemiBold)
+                    Text("Hesap kimliği: " + sessionUserId.take(18) + "…", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Bu aşamada Google oturumu yalnızca kimlik doğrulama temelidir. Sohbet hâlâ mevcut bağlantı akışını kullanır; Google oturumu üzerinden sohbet veya hafıza aktarımı etkin değildir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(onClick = onGoogleSignOut, enabled = !isSigningIn, modifier = Modifier.fillMaxWidth()) {
+                        if (isSigningIn) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Text("Google hesabından çıkış yap")
+                    }
+                } else {
+                    Text(
+                        if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank())
+                            "Google girişi henüz bu uygulama derlemesinde yapılandırılmadı."
+                        else "Google hesabınla güvenli oturum açabilirsin.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = onGoogleSignIn,
+                        enabled = !isSigningIn && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() &&
+                            currentUrl.trim().startsWith("https://") &&
+                            url.trim().trimEnd('/') == currentUrl.trim().trimEnd('/'),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isSigningIn) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Text("Google ile giriş yap")
+                    }
+                }
+            }
+        }
+        signInError?.let { error ->
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Google giriş hata ayrıntısı", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                }
             }
         }
         Text("Hafıza gizliliği", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -873,10 +992,10 @@ private fun GatewaySettingsScreen(
             }
         }
         Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve özel test erişim anahtarını gir. OpenAI API anahtarı buraya girilmez; yalnızca sunucuda saklanır.")
+        Text("Cloudflare Worker HTTPS adresini kaydet. Google hesabı girişi için özel test anahtarı gerekmez; eski sohbet bağlantısı için bu anahtar isteğe bağlıdır.")
         OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
         OutlinedTextField(token, { token = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Özel bağlantı anahtarı") }, singleLine = true)
-        Button(onClick = { saved = onSave(url, token) }, enabled = url.trim().startsWith("https://") && token.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ayarları kaydet") }
+        Button(onClick = { saved = onSave(url, token) }, enabled = url.trim().startsWith("https://"), modifier = Modifier.fillMaxWidth()) { Text("Bağlantı ayarlarını kaydet") }
         if (saved) Text("✓ Bağlantı ayarları kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         else Text("Sunucu adresini ve özel bağlantı anahtarını girip kaydet.", style = MaterialTheme.typography.bodySmall)
         Text("Güvenlik notu: Bu özel test anahtarı APK içinde tamamen gizli değildir. Uygulamayı başkalarıyla paylaşmadan önce kullanıcı bazlı kimlik doğrulama ve kota sistemi kurulmalıdır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
