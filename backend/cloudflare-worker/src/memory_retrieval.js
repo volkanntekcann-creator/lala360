@@ -116,13 +116,33 @@ async function syncUserMemories(env, userId, tenantKey) {
       metadata: { user_key: tenantKey, memory_id: row.id }
     })));
     await env.MEMORY_INDEX.upsert(vectorRecords);
-    batch.forEach((row, index) => freshVectors.push({ memoryId: row.id, vector: vectors[index] }));
-    for (const row of batch) {
+
+    // Vectorize writes can finish after a concurrent DELETE has committed its
+    // tombstone and even after the cleanup worker has removed the old vector.
+    // Re-read D1 after the external write; only acknowledge rows whose current
+    // content still matches the embedded snapshot and which remain untombstoned.
+    const placeholders = batch.map(() => "?").join(", ");
+    const currentResult = await env.DB.prepare(
+      "SELECT m.id, m.content FROM memories m WHERE m.user_id = ? AND m.id IN (" + placeholders + ") AND NOT EXISTS (SELECT 1 FROM memory_deletions d WHERE d.user_id = m.user_id AND d.memory_id = m.id)"
+    ).bind(userId, ...batch.map(row => row.id)).all();
+    const currentById = new Map((currentResult.results || []).map(row => [row.id, row]));
+    const stillCurrent = batch.filter(row => {
+      const current = currentById.get(row.id);
+      return current && current.content === row.content;
+    });
+    const stale = batch.filter(row => !stillCurrent.some(current => current.id === row.id));
+    if (stale.length) {
+      const staleVectorIds = await Promise.all(stale.map(row => vectorIdForMemory(row.id, tenantKey)));
+      await env.MEMORY_INDEX.deleteByIds(staleVectorIds);
+    }
+    for (const row of stillCurrent) {
+      const vector = vectors[batch.findIndex(item => item.id === row.id)];
+      freshVectors.push({ memoryId: row.id, vector });
       await env.DB.prepare(
         "INSERT INTO memory_vector_sync (user_id, memory_id, content_hash, embedding_model, tenant_key, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, memory_id) DO UPDATE SET content_hash = excluded.content_hash, embedding_model = excluded.embedding_model, tenant_key = excluded.tenant_key, updated_at = excluded.updated_at"
-      ).bind(userId, row.id, row.contentHash, EMBEDDING_MODEL, tenantKey, new Date().toISOString()).run();
+      ).bind(userId, row.id, await hashText(row.content), EMBEDDING_MODEL, tenantKey, new Date().toISOString()).run();
     }
-    indexedCount += batch.length;
+    indexedCount += stillCurrent.length;
   }
   return {
     indexedCount,
