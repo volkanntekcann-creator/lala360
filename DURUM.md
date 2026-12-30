@@ -412,3 +412,13 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Mevcut kurulumu kaldırmadan güncelleme senaryosunu netleştirmek için yalnızca Android uygulama sürümü `0.3.3` / `versionCode 6` olarak yükseltildi. Paket kimliği, imza ayarı, uygulama verileri ve çalışma mantığı değiştirilmedi.
 - Bu değişiklik yalnızca PR #150 dalındadır; CI testleri ve yeni APK imza doğrulaması bekleniyor. Fiziksel cihazda kurulum sonucu henüz doğrulanmadı.
 - Mevcut çalışan uygulama, Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi. PR birleştirilmedi ve kullanıcıya yayın yapılmadı.
+
+## 2026-12-30 — Konum izinli güncel hava durumu (temiz PR hazırlığı)
+
+- Hava durumu sorularında açık şehir adı varsa cihaz konumu istenmez; şehir belirtilmemişse yalnızca yaklaşık konum izni istenir.
+- Android konumu cihaz üzerinde şehir adına çözer; Worker'a yalnızca şehir adı gönderilir. Ham koordinatlar Worker'a iletilmez ve kalıcı olarak saklanmaz.
+- Cloudflare Worker `POST /weather` endpoint'i mevcut `LALA_CLIENT_TOKEN` ile korunur; Visual Crossing güncel koşulları döndürür, kaynak atfı gösterilir ve eksik/limitli veri boş şablona dönüştürülmez.
+- Gelecek gün tahminleri bu kapsamda desteklenmez; kullanıcıya açıkça bildirilir.
+- Temiz dal `feature/weather-location-query-clean`, doğrudan `main` / `a8331b755fc9134c227e4c334e666cf9960e3291` tabanından oluşturuldu. Yalnızca hava durumu değişiklikleri taşındı; PR #150 konuşma tanıma kodu tekrar eklenmedi.
+- Android/Worker testleri, CI ve APK derlemesi bu temiz dal için yeniden doğrulanacak. Fiziksel cihaz testi ve staging Worker dağıtımı henüz yapılmadı.
+- D1/hafıza şeması, secret, staging/production, mevcut kurulum ve kullanıcı verileri değiştirilmedi.
