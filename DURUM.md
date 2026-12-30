@@ -496,3 +496,13 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Konum izni yalnızca şehir adı mesajda bulunmadığında hava durumu sorgusu sırasında istenir; ham koordinatlar Worker'a gönderilmez ve saklanmaz. Mevcut uygulama/veriler korunur.
 - Bu incelemede kod, Worker, D1, secret, staging, production veya kullanıcıya yayın üzerinde değişiklik yapılmadı.
 - Sıradaki görev: PR #164 değişikliklerini güncel main üzerine temiz bir dalda yeniden oluşturmak, çakışmaları gidermek ve test/CI/APK doğrulamasını tekrarlamak. Ardından staging Worker dağıtımı için kullanıcı onayı alınmalı; fiziksel cihaz testi bundan sonra yapılmalıdır.
+
+
+## 2026-12-30 — Migration 0007: kalıcı vektör silme kuyruğu (güncel main portu)
+
+- PR #151'in eski tabanlı değişiklikleri güncel main commit'i `e9e00418f1ac2335529691e4797d101cc2c26909` üzerine temiz bir dalda taşındı; eski PR doğrudan birleştirilmedi.
+- Migration `0007_memory_vector_cleanup.sql` silme tombstone'una bağlı, kullanıcı/hatıra bazında tekil, durum kısıtlı bir kuyruk oluşturur; due/retry, kullanıcı-durum ve vector ID indeksleri içerir.
+- Worker silme akışına idempotent enqueue, anlık vektör silme denemesi, zamanlanmış retry, lease token ile stale-worker fencing, bounded backoff, başarısız işler için kullanıcı kapsamlı görünüm ve manuel retry eklendi.
+- SQLite migration testine yabancı anahtar, kullanıcı izolasyonu, mükerrer iş, geçersiz durum, due kayıt ve tombstone silinince kuyruk temizliği kontrolleri eklendi. Sentetik retry/lease/failure senaryoları ayrı test dosyasında taşındı.
+- Yalnızca kaynak kodu ve testler değiştirildi. Remote D1 migration çalıştırılmadı; staging/production, gerçek kullanıcı verisi, secret, deployment, PR merge ve kullanıcıya yayın değişmedi.
+- CI/APK doğrulaması bu commit kümesi için henüz raporlanmadı; sonuçlar doğrulanınca eklenecek.
