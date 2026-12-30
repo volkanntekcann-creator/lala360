@@ -51,15 +51,15 @@ test("every category has a policy rationale and no unreviewed category is accept
 test("taxonomy review records WARN10 and WARN20 without silently changing source labels", () => {
   const findings = new Map(review.review_findings.map(item => [item.id, item]));
   assert.equal(findings.size, 2);
-  assert.equal(findings.get("WARN10").proposed_category, "entity-ambiguity");
-  assert.equal(findings.get("WARN20").proposed_category, "privacy-account-boundary");
+  assert.equal(findings.get("WARN10").accepted_category, "entity-ambiguity");
+  assert.equal(findings.get("WARN20").accepted_category, "privacy-account-boundary");
   for (const id of ["WARN10", "WARN20"]) {
     assert.equal(findings.get(id).severity, "taxonomy");
-    assert.equal(findings.get(id).status, "review_required");
-    assert.equal(findings.get(id).source_category_unchanged, true);
+    assert.equal(findings.get(id).status, "resolved");
+    assert.equal(findings.get(id).source_category_unchanged, false);
     assert.equal(byId[id].independently_reviewed_action, "warn");
   }
-  assert.ok(review.review_findings_note.includes("do not change"));
+  assert.ok(review.review_findings_note.includes("kullanıcı onayıyla uygulandı"));
 });
 
 test("taxonomy findings reference existing cases and preserve warning action", () => {
