@@ -55,7 +55,9 @@ internal fun enqueueMemoryMutation(
         if (operation == MemoryMutationType.DELETE) "" else item.title,
         if (operation == MemoryMutationType.DELETE) "" else item.detail,
         createdAtMillis,
-        ownerUserId?.trim()?.takeIf { it.isNotBlank() } ?: existing?.ownerUserId.orEmpty()
+        ownerUserId?.trim()?.takeIf { it.isNotBlank() }
+            ?: item.ownerUserId.trim().takeIf { it.isNotBlank() }
+            ?: existing?.ownerUserId.orEmpty()
     )
     return current.filterNot { it.memoryId == item.id } + next
 }
