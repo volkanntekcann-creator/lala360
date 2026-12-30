@@ -324,10 +324,10 @@ class MainActivity : ComponentActivity() {
                         )) {
                         memories = updatedMemories
                         val activeSession = session
-                        if (memoryTransferEnabled && activeSession != null) {
+                        if (activeSession != null) {
                             lifecycleScope.launch {
                                 val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
-                                syncPendingMemories(store, api, activeSession.userId)
+                                syncPendingMemories(store, api, activeSession.userId, allowUpserts = true)
                             }
                         }
                         true
@@ -349,7 +349,7 @@ class MainActivity : ComponentActivity() {
                         if (memoryTransferEnabled && activeSession != null) {
                             lifecycleScope.launch {
                                 val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
-                                syncPendingMemories(store, api, activeSession.userId)
+                                syncPendingMemories(store, api, activeSession.userId, allowUpserts = memoryTransferEnabled)
                             }
                         }
                         if (removedMessageCount > 0) {
@@ -458,7 +458,8 @@ private fun saveMemoryMutation(
 private suspend fun syncPendingMemories(
     store: android.content.SharedPreferences,
     api: AuthenticatedGatewayClient,
-    activeUserId: String
+    activeUserId: String,
+    allowUpserts: Boolean
 ) = memoryOutboxSyncMutex.withLock {
     if (activeUserId.isBlank()) return@withLock
     val initial = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
@@ -478,8 +479,8 @@ private suspend fun syncPendingMemories(
                 return@withLock
             }
         } catch (_: Exception) {
-            // Keep this and subsequent operations queued; the next eligible sync retries safely.
-            return@withLock
+            // Keep this operation queued, but continue so an unrelated DELETE is not blocked.
+            continue
         }
     }
 }
