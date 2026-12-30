@@ -13,3 +13,12 @@ WHEN NOT EXISTS (
 BEGIN
   SELECT RAISE(ABORT, 'memory vector cleanup must complete before tombstone deletion');
 END;
+
+-- Also prevent direct deletion of an unfinished queue row. Completed rows may
+-- be removed only as part of a safe tombstone-retention cleanup.
+CREATE TRIGGER IF NOT EXISTS prevent_incomplete_memory_vector_cleanup_delete
+BEFORE DELETE ON memory_vector_cleanup
+WHEN OLD.status <> 'completed'
+BEGIN
+  SELECT RAISE(ABORT, 'incomplete memory vector cleanup job cannot be deleted');
+END;
