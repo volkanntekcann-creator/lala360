@@ -412,3 +412,12 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Mevcut kurulumu kaldırmadan güncelleme senaryosunu netleştirmek için yalnızca Android uygulama sürümü `0.3.3` / `versionCode 6` olarak yükseltildi. Paket kimliği, imza ayarı, uygulama verileri ve çalışma mantığı değiştirilmedi.
 - Bu değişiklik yalnızca PR #150 dalındadır; CI testleri ve yeni APK imza doğrulaması bekleniyor. Fiziksel cihazda kurulum sonucu henüz doğrulanmadı.
 - Mevcut çalışan uygulama, Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi. PR birleştirilmedi ve kullanıcıya yayın yapılmadı.
+
+
+## 2026-12-30 — Yan yana kurulabilir Android test APK'sı
+
+- Mevcut kurulu Lala360 uygulamasının verilerini korumak ve imza/versiyon çakışması riskini izole etmek için yalnızca Android `debug` build türüne `applicationIdSuffix = ".test"` eklendi. Test paketi `com.lala360.app.test` olur; normal uygulama kimliği `com.lala360.app` olarak değişmez.
+- Debug APK görünen sürüm adına `-test` eki eklenir. Test uygulaması ayrı Android uygulaması ve ayrı veri alanı kullanır; mevcut uygulamanın sohbeti, hafızası ve bağlantı ayarları değiştirilmez.
+- Bu değişiklik yalnızca derleme yapılandırmasıdır. Worker, D1, veritabanı/hafıza şeması, secret, staging/production ve kullanıcıya yayın değiştirilmedi.
+- CI ve APK doğrulaması PR açıldıktan sonra raporlanacak; gerçek cihaz kurulumu henüz doğrulanmadı.
+- PR taslak olarak kalacak; birleştirme/yayın yapılmayacak.
