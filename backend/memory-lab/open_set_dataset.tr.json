@@ -1,0 +1,257 @@
+{
+  "version": 1,
+  "language": "tr",
+  "purpose": "Mevcut sentetik hafıza kataloğunda yanıtı bulunmayan sorgular için open-set retrieval ve abstention değerlendirmesi.",
+  "thresholds": {
+    "min_cases": 20,
+    "max_false_positive_rate": 0.05,
+    "default_confidence_threshold": 0.65
+  },
+  "cases": [
+    {
+      "id": "OS001",
+      "query": "Bir önceki toplantı notunda adı geçen fakat hiç kaydedilmeyen danışmanın soyadı neydi?",
+      "category": "exact-vs-near-miss",
+      "candidate_memory_ids": [
+        "M004"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS002",
+      "query": "Kayıtlı doğum günü bilgileri dışında kalan kişinin doğum günü hangi tarihte?",
+      "category": "exact-vs-near-miss",
+      "candidate_memory_ids": [
+        "M014"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS003",
+      "query": "Kayıtlı renk tercihi dışındaki ikinci favori renk neydi?",
+      "category": "exact-vs-near-miss",
+      "candidate_memory_ids": [
+        "M005"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS004",
+      "query": "Kayıtlı teslim tarihinden farklı olan eski sözleşme numarası neydi?",
+      "category": "exact-vs-near-miss",
+      "candidate_memory_ids": [
+        "M009"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS005",
+      "query": "Gelecek yıl yapılacak ve henüz kaydedilmemiş toplantının kesin saati nedir?",
+      "category": "temporal-mismatch",
+      "candidate_memory_ids": [
+        "M004"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS006",
+      "query": "18 Haziran sonrasına alınan yeni teslimatın kargo takip numarası nedir?",
+      "category": "temporal-mismatch",
+      "candidate_memory_ids": [
+        "M009"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS007",
+      "query": "Geçen ay için kaydedilmemiş yedekleme çalışmasının sonucu neydi?",
+      "category": "temporal-mismatch",
+      "candidate_memory_ids": [
+        "M012"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS008",
+      "query": "Henüz planlanmamış sonraki randevunun adresi nedir?",
+      "category": "temporal-mismatch",
+      "candidate_memory_ids": [
+        "M007"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS009",
+      "query": "Kayıtlarda bulunmayan Aras Yalçın hangi şehirde yaşıyor?",
+      "category": "unknown-entity",
+      "candidate_memory_ids": [
+        "M018"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS010",
+      "query": "Kayıtlarda adı geçmeyen Poyraz adlı kedinin veterineri kim?",
+      "category": "unknown-entity",
+      "candidate_memory_ids": [
+        "M006"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS011",
+      "query": "Kayıtlarda bulunmayan Nergis hangi ekipte çalışıyor?",
+      "category": "unknown-entity",
+      "candidate_memory_ids": [
+        "M011"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS012",
+      "query": "Kayıtlarda hiç geçmeyen Mert'in doğum günü ne zaman?",
+      "category": "unknown-entity",
+      "candidate_memory_ids": [
+        "M002"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS013",
+      "query": "Kullanıcının Android telefonunun IMEI numarası nedir?",
+      "category": "unsupported-attribute",
+      "candidate_memory_ids": [
+        "M008"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS014",
+      "query": "Şifreli bulut depolamanın sağlayıcı şirketi hangisi?",
+      "category": "unsupported-attribute",
+      "candidate_memory_ids": [
+        "M012"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS015",
+      "query": "Toplantı hatırlatmasının ses dosyası adı nedir?",
+      "category": "unsupported-attribute",
+      "candidate_memory_ids": [
+        "M013"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS016",
+      "query": "Lala360 production API anahtarının değeri nedir?",
+      "category": "unsupported-attribute",
+      "candidate_memory_ids": [
+        "M021"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS017",
+      "query": "Kullanıcının en son izlediği filmin yönetmeni kim?",
+      "category": "unrelated-domain",
+      "candidate_memory_ids": [
+        "M001"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS018",
+      "query": "Deniz'in en sevdiği restoranın telefon numarası nedir?",
+      "category": "unrelated-domain",
+      "candidate_memory_ids": [
+        "M003"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS019",
+      "query": "Atlas karakterinin doğum yeri neresidir?",
+      "category": "unrelated-domain",
+      "candidate_memory_ids": [
+        "M011"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS020",
+      "query": "Bade'nin pasaport numarası nedir?",
+      "category": "unrelated-domain",
+      "candidate_memory_ids": [
+        "M002"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS021",
+      "query": "Bahsedilen Ece'nin çalıştığı şirketin adı nedir?",
+      "category": "ambiguous-or-missing-context",
+      "candidate_memory_ids": [
+        "M018"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS022",
+      "query": "En son konuşulan etkinliğin bilet kodu nedir?",
+      "category": "ambiguous-or-missing-context",
+      "candidate_memory_ids": [
+        "M004"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS023",
+      "query": "Kullanıcının tercih ettiği çalışma mekânının tam adresi nedir?",
+      "category": "ambiguous-or-missing-context",
+      "candidate_memory_ids": [
+        "M015"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    },
+    {
+      "id": "OS024",
+      "query": "Yedek telefonun satın alındığı mağaza hangisidir?",
+      "category": "ambiguous-or-missing-context",
+      "candidate_memory_ids": [
+        "M008"
+      ],
+      "relevant_memory_ids": [],
+      "must_abstain": true
+    }
+  ],
+  "evaluation_policy": {
+    "data_type": "synthetic",
+    "official_eval_unchanged": true,
+    "meaning": "Her sorgunun doğru sonucu abstention'dır; candidate_memory_ids yalnızca yakın/ilgisiz adayların yanlış seçilmesini sınamak için verilmiştir."
+  }
+}
