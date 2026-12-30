@@ -1,5 +1,10 @@
 package com.lala360.app.design.lala
 
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.os.Build
+import android.provider.MediaStore
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,11 +26,13 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class LalaMotionVisualTest {
@@ -50,18 +57,62 @@ class LalaMotionVisualTest {
         composeRule.waitForIdle()
         Thread.sleep(1100)
 
-        // Capture the Compose test root directly; UiAutomation.takeScreenshot() can
-        // return null on headless GitHub Actions emulators.
         val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        assertTrue("Captured image width must be positive", bitmap.width > 0)
+        assertTrue("Captured image height must be positive", bitmap.height > 0)
 
-        // Store through the actual test Activity context; this guarantees the
-        // target application's files directory is initialized for the test.
-        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
-        val screenshot = File(context.filesDir, "lala-motion-gallery.png")
-        context.openFileOutput(screenshot.name, android.content.Context.MODE_PRIVATE).use { stream ->
-            assertTrue("PNG screenshot could not be encoded", bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream))
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val targetContext = instrumentation.targetContext
+        val testContext = instrumentation.context
+        Log.i(
+            "LalaMotionVisualTest",
+            "applicationId=${targetContext.packageName}; instrumentationPackage=${testContext.packageName}; " +
+                "targetSourceDir=${targetContext.applicationInfo.sourceDir}; " +
+                "testSourceDir=${testContext.applicationInfo.sourceDir}; " +
+                "screenshot=${bitmap.width}x${bitmap.height}"
+        )
+
+        // MediaStore keeps the PNG outside the app-private sandbox. Gradle/Android
+        // test cleanup can therefore not make it disappear before the CI host pulls it.
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "lala-motion-gallery.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Lala360Test")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
         }
-        assertTrue("Screenshot file is empty", screenshot.length() > 0L)
+        val resolver = targetContext.contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        assertNotNull("Could not create PNG entry in MediaStore", uri)
+        val imageUri = requireNotNull(uri)
+        resolver.openOutputStream(imageUri, "w").use { stream ->
+            assertNotNull("Could not open MediaStore PNG output stream", stream)
+            assertTrue(
+                "PNG screenshot could not be encoded",
+                requireNotNull(stream).use {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+            )
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val published = ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }
+            assertEquals(1, resolver.update(imageUri, published, null, null))
+        }
+
+        val signature = resolver.openInputStream(imageUri).use { input ->
+            assertNotNull("PNG could not be reopened from MediaStore", input)
+            ByteArray(8).also { bytes ->
+                assertEquals("PNG signature must contain 8 bytes", 8, requireNotNull(input).read(bytes))
+                assertTrue(
+                    "Invalid PNG signature",
+                    bytes.contentEquals(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+                )
+            }
+        }
+        Log.i("LalaMotionVisualTest", "PNG verified; uri=$imageUri; signatureBytes=${signature.size}")
     }
 }
 
