@@ -197,9 +197,7 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Workflow'a yalnız CI işi boyunca geçerli olacak geçici Android debug keystore üretim adımı eklendi. Sabit release anahtarı, secret, uygulama imza konfigürasyonu veya kullanıcı cihazındaki veri değiştirilmedi.
 - Yeni commit: `80bd2caaed34ad88189ff3a82348597e8d4d6d13`. Yeni CI çalışmasının APK derleme, imza doğrulama ve artifact sonucu bekleniyor; sonuç doğrulanmadan PR açılmayacak ve merge yapılmayacaktır.
 - Bu değişiklik yalnızca GitHub Actions workflow'u ve bu durum kaydını kapsar. Android uygulaması, D1/veritabanı şeması, staging verisi ve production Worker değiştirilmez.
-
-- Son doğrulama (21.12.2026): PR #72 kontrol çalışması #75 (run ID `50881423966`) ve Android CI #606 (run ID `50881423977`) başarılı tamamlandı. APK derlendi, imzası doğrulandı ve `lala360-watchdog-debug-apk` artifact'i (15,900,050 byte) yüklendi; artifact 28.12.2026 tarihine kadar saklanıyor.
-- Android `testDebugUnitTest` görevi başarılı durum koduyla tamamlandı ancak `NO-SOURCE` raporladı; bu nedenle gerçek Android unit testleri çalıştırılmış sayılmaz. Gerçek cihaz testi de yapılmadı.
+- Son doğrulama (21.12.2026): PR #72 kontrol çalışması #75 (run ID `50881423966`) ve Android CI #606 (run ID `50881423977`) başarılı tamamlandı. APK derlendi, imzası doğrulandı ve `lala360-watchdog-debug-apk` artifact'i (15,900,050 byte) yüklendi; artifact 28.12.2026 tarihine kadar saklanıyor.- Android `testDebugUnitTest` görevi başarılı durum koduyla tamamlandı ancak `NO-SOURCE` raporladı; bu nedenle gerçek Android unit testleri çalıştırılmış sayılmaz. Gerçek cihaz testi de yapılmadı.
 - PR #72 açık ve merge edilmedi. Değişiklikler yalnızca `.github/workflows/maintenance-watchdog.yml` ile `DURUM.md` dosyalarını kapsıyor. Merge öncesi kullanıcı onayı gereklidir.
 
 
@@ -397,10 +395,8 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Mikrofon izni `RECORD_AUDIO` manifest'e eklendi ve ilk kullanımda Android runtime izni isteniyor. İzin reddedilirse mikrofon kullanılmıyor; arka planda veya sürekli dinleme başlatılmıyor.
 - ORB LISTENING durumu yalnızca konuşma tanıma servisinin `onReadyForSpeech` / `onBeginningOfSpeech` callback'lerinde etkinleşiyor; sonuç, hata ve ekran kapanışında kapatılıyor.
 - Değişiklik kapsamı: `MainActivity.kt`, `AndroidManifest.xml`, `DURUM.md`. Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değişmiyor; mevcut yerel sohbet/hafıza verisine dokunulmuyor.
-- PR #150: https://github.com/volkanntekcann-creator/lala360/pull/150 (taslak, açık; birleştirilmedi). Son head: `d7ac44ce9b1ab49bbe0a258eb088eb675175d139`.
-- Android CI #1020 (run ID `52529588867`) ve push CI #1019 (run ID `52529582959`) başarılı; Worker testleri, SQLite uyumluluk motorunda D1 migration testleri, Android unit testleri, Debug APK derlemesi ve APK imza doğrulaması geçti.
-- Maintenance Watchdog #214 (run ID `52529589004`) başarılı; Worker, Memory Lab veri/evaluator kontrolleri, Android testleri, Debug APK derlemesi ve imza doğrulaması tamamlandı.
-- APK artifact ID `18148262711`; ZIP SHA-256 `edcabad123654990d11e132b945fac6582b3cdf4fc42f2ca036ccb72f60f57a1`; çıkarılmış APK dosyası `/mnt/data/lala360-pr150-debug.apk`, SHA-256 `d1f2e6c4d37b5309520f9f7971a7e46a8f17e2bc65f366f1ca1b2771942d5e7e`.
+- PR #150: https://github.com/volkanntekcann-creator/lala360/pull/150 (taslak, açık; birleştirilmedi). Son head: `d7ac44ce9b1ab49bbe0a258eb088eb675175d139`.- Android CI #1020 (run ID `52529588867`) ve push CI #1019 (run ID `52529582959`) başarılı; Worker testleri, SQLite uyumluluk motorunda D1 migration testleri, Android unit testleri, Debug APK derlemesi ve APK imza doğrulaması geçti.
+- Maintenance Watchdog #214 (run ID `52529589004`) başarılı; Worker, Memory Lab veri/evaluator kontrolleri, Android testleri, Debug APK derlemesi ve imza doğrulaması tamamlandı.- APK artifact ID `18148262711`; ZIP SHA-256 `edcabad123654990d11e132b945fac6582b3cdf4fc42f2ca036ccb72f60f57a1`; çıkarılmış APK dosyası `/mnt/data/lala360-pr150-debug.apk`, SHA-256 `d1f2e6c4d37b5309520f9f7971a7e46a8f17e2bc65f366f1ca1b2771942d5e7e`.
 - APK paketi `com.lala360.app`, versionName `0.3.2`, versionCode `5`; aynı uygulama kurulumunun üzerine güncelleme testi için hazırlandı. Dosya CI imza doğrulamasından geçti.
 - Fiziksel cihazda mikrofon izin istemi, uygulama içi dinleme, ORB LISTENING durumu, Türkçe metin tanıma ve iptal davranışı henüz doğrulanmadı. Kullanıcı cihaz testi bekleniyor.
 - Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi; uygulama birleştirilmedi veya yayınlanmadı.
@@ -496,3 +492,31 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Konum izni yalnızca şehir adı mesajda bulunmadığında hava durumu sorgusu sırasında istenir; ham koordinatlar Worker'a gönderilmez ve saklanmaz. Mevcut uygulama/veriler korunur.
 - Bu incelemede kod, Worker, D1, secret, staging, production veya kullanıcıya yayın üzerinde değişiklik yapılmadı.
 - Sıradaki görev: PR #164 değişikliklerini güncel main üzerine temiz bir dalda yeniden oluşturmak, çakışmaları gidermek ve test/CI/APK doğrulamasını tekrarlamak. Ardından staging Worker dağıtımı için kullanıcı onayı alınmalı; fiziksel cihaz testi bundan sonra yapılmalıdır.
+
+
+## 2026-12-30 — Migration 0007: kalıcı vektör silme kuyruğu (güncel main portu)
+
+- PR #151'in eski tabanlı değişiklikleri güncel main commit'i `e9e00418f1ac2335529691e4797d101cc2c26909` üzerine temiz bir dalda taşındı; eski PR doğrudan birleştirilmedi.
+- Migration `0007_memory_vector_cleanup.sql` silme tombstone'una bağlı, kullanıcı/hatıra bazında tekil, durum kısıtlı bir kuyruk oluşturur; due/retry, kullanıcı-durum ve vector ID indeksleri içerir.
+- Worker silme akışına idempotent enqueue, anlık vektör silme denemesi, zamanlanmış retry, lease token ile stale-worker fencing, bounded backoff, başarısız işler için kullanıcı kapsamlı görünüm ve manuel retry eklendi.
+- SQLite migration testine yabancı anahtar, kullanıcı izolasyonu, mükerrer iş, geçersiz durum, due kayıt ve tombstone silinince kuyruk temizliği kontrolleri eklendi. Sentetik retry/lease/failure senaryoları ayrı test dosyasında taşındı.
+- Yalnızca kaynak kodu ve testler değiştirildi. Remote D1 migration çalıştırılmadı; staging/production, gerçek kullanıcı verisi, secret, deployment, PR merge ve kullanıcıya yayın değişmedi.
+- Güncel PR head `a6bd5049d872410f15c2d81d9d8b03a99a63b2f4` için Android CI #1212 (run `52811225243`) başarılı: Worker testleri, SQLite/D1 migration uyumluluğu, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti. Maintenance Watchdog #295 (run `52810772220`) de başarılı.
+- APK artifact ID `18265822182`, SHA-256 `e853490ce309b633f7044e49101961ac59bdeb76491665f324d3e8de412a2ede`. Remote D1 migration ve dağıtım yapılmadı.
+
+## 2026-12-30 — PR #179 bağımsız güvenlik denetimi
+
+- Denetlenen PR head: `d3e4dbbbf354e9c70de2008e3b2779adbe7177f9`; taban main: `e9e00418f1ac2335529691e4797d101cc2c26909`.
+- Gerçek diff 16 dosya üzerinden incelendi. Migration 0007'nin birleşik `memory_deletions(user_id, memory_id)` anahtarına yabancı anahtar bağlantısı, (user_id, memory_id) benzersizliği, vector_id benzersiz indeksi ve durum CHECK kısıtı doğrulandı.
+- Migration 0009 `BEFORE DELETE` trigger'ı, aynı kullanıcı ve hafıza için cleanup işi `completed` olmadan tombstone silinmesini durdurur. SQLite testleri pending kuyruk, kuyruksuz eski tombstone ve completed sonrası kontrollü cascade durumlarını çalıştırır.
+- `processVectorCleanupQueue` gerçek Worker modülünden unit test edilir. Claim koşullu UPDATE ve lease token ile stale-worker fencing; zaman aşımı/Vectorize hatasında artan bekleme; altı kuyruk denemesi sonunda terminal `failed` durumu doğrulandı. İki kullanıcıdaki aynı memory_id için farklı persisted vector_id kullanımı test edildi.
+- Cron `*/5 * * * *` yalnızca `wrangler.staging.toml` içinde tanımlıdır ve `scheduled()` handler'ı kuyruğu çalıştırır. Production `wrangler.toml` içinde Cron, D1 ve Vectorize binding'i yoktur; production cleanup bu config ile çalıştırılamaz ve production hazır kabul edilmez.
+- Test sınırı: vector cleanup unit testleri gerçek üretim fonksiyonunu çağırır, ancak D1 sorgu davranışını fake adapter ile taklit eder. SQLite testi migration SQL'lerini gerçek SQLite üzerinde yürütür. Cloudflare Workerd + gerçek D1 + Vectorize entegrasyon testi bu PR'da yoktur.
+- Önemli operasyonel sınır: altı başarısız kuyruk denemesinden sonra otomatik retry durur; tombstone korunur ve kullanıcı kapsamlı manuel retry endpoint'i gerekir. Terminal hata logu otomatik alarm/teslimat değildir. Üretim için izleme/uyarı ve başarısız işlerin operasyonel takibi zorunludur.
+- `wrangler.staging.toml` ayrı staging D1 ve Vectorize adlarını/binding'lerini tanımlar. Secret `LALA_SESSION_SECRET` kaynakta bulunmaz ve staging deploy öncesi ayrıca yapılandırılmalıdır. Cloudflare hesabındaki gerçek binding/secret varlığı salt kaynak koduyla doğrulanamaz.
+- Production `wrangler.toml` içinde D1 ve Vectorize binding'i bulunmadığından bu config ile scheduled cleanup gerçek production kuyruğunu işleyemez; handler güvenli şekilde skip eder. Production hazır kabul edilmez.
+- Güncel kod ağacı `e1a758ba327ad152d9ca3dbf2288295a4f53dcfa` için Android CI #1236 (run `52817554992`) ve Maintenance Watchdog #320 (run `52817554904`) başarılı: Worker testleri 115/115, staging yapılandırma statik kontrolü, SQLite migration yürütmesi (0007 + 0009 trigger'ları), Android unit testleri, Debug APK derlemesi, APK v2 imza doğrulaması ve artifact yüklemesi geçti. Android APK artifact ID `18268598153`, SHA-256 `eabfd1a1dd9dfcf22767d1854a1648590a49f62de3ba35f4d9e9680442349e2c`; Watchdog APK artifact ID `18269210922`, SHA-256 `583cb6d784da4bc6456205036bbc58a47c9daf0a1b753c3f2637a751ae095d9c`.
+- Bu PR head'i için Android CI #1223 (run `52815559565`) ve Maintenance Watchdog #307 (run `52815560284`) iptal edildi. Önceki CI #1218 bu head'den önceki commit'i doğruladığı için güncel head kanıtı sayılmaz. Bu dokümantasyon güncellemesi yeni CI çalıştırması başlatmak üzere aynı PR dalına eklendi.
+- Denetimde migration/Worker kodunda doğrulanmış kritik bir veri izolasyonu veya tombstone atlama açığı tespit edilmedi. Buna rağmen gerçek Cloudflare entegrasyonu, terminal hata uyarısı ve production binding'leri açık üretim hazırlık kapılarıdır.
+- Hiçbir remote D1 migration, gerçek kullanıcı verisi işlemi, staging/production deploy, secret değişikliği veya PR merge yapılmadı.
+- Sonraki adım: bu güncel PR head'inde tam CI/APK doğrulamasını almak; ardından yalnız PR #179 için birleştirme onayı istemek. PR #187, #179 main'e alınmadan main tabanına taşınmayacak; staging migration/deploy ise her iki PR ve ayrı onay sonrasına bırakılacak.

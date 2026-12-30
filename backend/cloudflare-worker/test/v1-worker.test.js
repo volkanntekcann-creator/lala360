@@ -33,7 +33,11 @@ const authHeaders = (userId = "user-a") => ({
   Authorization: "Bearer " + sessionToken(userId),
   "Content-Type": "application/json"
 });
-const apiEnv = extra => ({ ...envBase, ...extra });
+const apiEnv = extra => ({
+  ...envBase,
+  AUTH_CHALLENGE_LIMITER: { limit: async () => ({ success: true }) },
+  ...extra
+});
 
 function assertErrorContract(response, expectedCode) {
   return response.json().then(body => {
@@ -50,15 +54,23 @@ function fakeD1() {
   const rows = [];
   const deletions = [];
   const vectorSync = [];
+  const vectorCleanup = [];
   const database = {
     rows,
     deletions,
     vectorSync,
+    vectorCleanup,
     prepare(sql) {
       let values = [];
       return {
         bind(...args) { values = args; return this; },
         async all() {
+          if (sql.includes("FROM memory_vector_cleanup")) {
+            const [owner] = values;
+            return { results: vectorCleanup.filter(row => row.user_id === owner && row.status === "failed")
+              .slice(0, 25).map(({ memory_id, status, attempts, next_attempt_at, last_error_code, created_at }) =>
+                ({ memory_id, status, attempts, next_attempt_at, last_error_code, created_at })) };
+          }
           if (sql.includes("FROM memory_vector_sync")) {
             const [owner] = values;
             return { results: vectorSync.filter(row => row.user_id === owner) };
@@ -77,6 +89,16 @@ function fakeD1() {
               ({ id, content, type, created_at, updated_at })) };
         },
         async first() {
+          if (sql.includes("AS memory_exists")) {
+            const [memoryId, memoryOwner, syncId, syncOwner, cleanupId, cleanupOwner, tombstoneId, tombstoneOwner] = values;
+            const cleanup = vectorCleanup.find(item => item.user_id === cleanupOwner && item.memory_id === cleanupId);
+            return {
+              memory_exists: rows.some(item => item.id === memoryId && item.user_id === memoryOwner) ? 1 : 0,
+              sync_exists: vectorSync.some(item => item.memory_id === syncId && item.user_id === syncOwner) ? 1 : 0,
+              cleanup_status: cleanup?.status || null,
+              tombstone_exists: deletions.some(item => item.user_id === tombstoneOwner && item.memory_id === tombstoneId) ? 1 : 0
+            };
+          }
           if (sql.includes("FROM memory_deletions")) {
             const [owner, id] = values;
             const row = deletions.find(item => item.user_id === owner && item.memory_id === id);
@@ -89,6 +111,24 @@ function fakeD1() {
           return safe;
         },
         async run() {
+          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'pending'")) {
+            const [next_attempt_at, user_id, memory_id] = values;
+            const row = vectorCleanup.find(item => item.user_id === user_id &&
+              item.memory_id === memory_id && item.status === "failed");
+            if (!row) return { meta: { changes: 0 } };
+            Object.assign(row, {
+              status: "pending", attempts: 0, next_attempt_at,
+              lease_until: null, lease_token: null, last_error_code: null
+            });
+            return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("INSERT INTO memory_vector_cleanup")) {
+            const [user_id, memory_id, vector_id, next_attempt_at, created_at] = values;
+            if (!vectorCleanup.some(item => item.user_id === user_id && item.memory_id === memory_id)) {
+              vectorCleanup.push({ user_id, memory_id, vector_id, status: "pending", attempts: 0, next_attempt_at, created_at, lease_until: null, lease_token: null });
+            }
+            return { meta: { changes: 1 } };
+          }
           if (sql.startsWith("INSERT INTO memory_deletions")) {
             const [user_id, memory_id, deleted_at] = values;
             if (!deletions.some(item => item.user_id === user_id && item.memory_id === memory_id)) {
@@ -105,6 +145,13 @@ function fakeD1() {
             rows.push({ id, user_id, content, type, created_at, updated_at });
             return { meta: { changes: 1 } };
           }
+          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'completed'")) {
+            const [completed_at, user_id, memory_id] = values;
+            const row = vectorCleanup.find(item => item.user_id === user_id && item.memory_id === memory_id);
+            if (!row) return { meta: { changes: 0 } };
+            Object.assign(row, { status: "completed", completed_at, lease_until: null, lease_token: null });
+            return { meta: { changes: 1 } };
+          }
           if (sql.startsWith("UPDATE")) {
             const [content, type, updated_at, id, owner, deletionOwner, deletionId] = values;
             const row = rows.find(item => item.id === id && item.user_id === owner);
@@ -113,6 +160,14 @@ function fakeD1() {
             }
             Object.assign(row, { content, type, updated_at });
             return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("DELETE FROM memory_vector_sync")) {
+            const [owner, memoryId] = values;
+            const before = vectorSync.length;
+            for (let i = vectorSync.length - 1; i >= 0; i--) {
+              if (vectorSync[i].user_id === owner && vectorSync[i].memory_id === memoryId) vectorSync.splice(i, 1);
+            }
+            return { meta: { changes: before - vectorSync.length } };
           }
           if (sql.startsWith("DELETE")) {
             const [id, owner] = values;
@@ -421,10 +476,14 @@ test("D1 memory CRUD is scoped to the verified JWT subject", async () => {
     method: "DELETE", headers
   }), apiEnv({ DB }));
   assert.equal(deletedResponse.status, 200);
-  assert.deepEqual((await deletedResponse.json()).data, { deleted: true });
+  assert.deepEqual((await deletedResponse.json()).data, { deleted: true, vector_cleanup: "pending" });
   assert.equal(DB.rows.length, 0);
   assert.equal(DB.deletions.length, 1);
   assert.equal(DB.deletions[0].user_id, "volkan-user");
+  assert.equal(DB.vectorCleanup.length, 1);
+  assert.equal(DB.vectorCleanup[0].user_id, "volkan-user");
+  assert.equal(DB.vectorCleanup[0].memory_id, created.id);
+  assert.equal(DB.vectorCleanup[0].status, "pending");
 
   const repeatedDelete = await worker.fetch(request("/v1/memories/" + created.id, {
     method: "DELETE", headers
@@ -460,13 +519,15 @@ test("one user's JWT cannot list, read, update, or delete another user's memory"
   const otherDelete = await worker.fetch(request("/v1/memories/" + created.id, {
     method: "DELETE", headers: otherHeaders
   }), apiEnv({ DB }));
-  assert.equal(otherDelete.status, 200);
-  assert.deepEqual((await otherDelete.json()).data, { deleted: true });
+  assert.equal(otherDelete.status, 404);
+  await assertErrorContract(otherDelete, "MEMORY_NOT_FOUND");
 
   assert.equal(DB.rows[0].content, "private note");
   assert.equal(DB.rows[0].user_id, "owner");
-  assert.equal(DB.deletions.some(item => item.user_id === "other-user" && item.memory_id === created.id), true);
+  assert.equal(DB.deletions.some(item => item.user_id === "other-user" && item.memory_id === created.id), false);
   assert.equal(DB.deletions.some(item => item.user_id === "owner" && item.memory_id === created.id), false);
+  assert.equal(DB.vectorCleanup.some(item => item.user_id === "other-user" && item.memory_id === created.id), false);
+  assert.equal(DB.vectorCleanup.some(item => item.user_id === "owner" && item.memory_id === created.id), false);
 });
 
 test("memory API reports missing database using the standard error contract", async () => {
@@ -705,4 +766,184 @@ test("P0 M07: stale vector matches for a deleted memory are revalidated against 
   assert.deepEqual(body.data.trace.retrieved_memory_ids, []);
   assert.equal(body.data.trace.retrieval_status, "ok");
   assert.equal(JSON.stringify(received).includes("SENTETIK_SILINMIS_NOT_7F31"), false);
+});
+
+
+test("immediate vector deletion completes its queue record and removes sync metadata", async () => {
+  const DB = fakeD1();
+  const created = await worker.fetch(request("/v1/memories", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({ id: "memory-immediate-cleanup", content: "synthetic note" })
+  }), apiEnv({ DB }));
+  assert.equal(created.status, 201);
+
+  DB.vectorSync.push({
+    user_id: "user-a", memory_id: "memory-immediate-cleanup",
+    content_hash: "synthetic-hash", embedding_model: "synthetic-model",
+    tenant_key: "synthetic-tenant", updated_at: new Date().toISOString()
+  });
+  const deletedVectorIds = [];
+  const response = await worker.fetch(request("/v1/memories/memory-immediate-cleanup", {
+    method: "DELETE",
+    headers: authHeaders("user-a")
+  }), apiEnv({
+    DB,
+    MEMORY_INDEX: { async deleteByIds(ids) { deletedVectorIds.push(...ids); } }
+  }));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.clone().json()).data, { deleted: true, vector_cleanup: "completed" });
+  assert.equal(DB.vectorCleanup.length, 1);
+  assert.equal(DB.vectorCleanup[0].status, "completed");
+  assert.equal(DB.vectorSync.length, 0);
+  assert.equal(deletedVectorIds.length, 1);
+});
+
+
+test("nonexistent memory IDs do not create tombstones or vector cleanup jobs", async () => {
+  const DB = fakeD1();
+  const response = await worker.fetch(request("/v1/memories/random-nonexistent-id", {
+    method: "DELETE",
+    headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+
+  assert.equal(response.status, 404);
+  await assertErrorContract(response, "MEMORY_NOT_FOUND");
+  assert.equal(DB.deletions.length, 0);
+  assert.equal(DB.vectorCleanup.length, 0);
+});
+
+test("repeated DELETE requests reuse the existing cleanup job without new queue work", async () => {
+  const DB = fakeD1();
+  DB.rows.push({
+    id: "synthetic-delete-once", user_id: "user-a", content: "synthetic",
+    type: "manual", created_at: new Date().toISOString(), updated_at: new Date().toISOString()
+  });
+  const first = await worker.fetch(request("/v1/memories/synthetic-delete-once", {
+    method: "DELETE", headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+  assert.equal(first.status, 200);
+  assert.equal(DB.vectorCleanup.length, 1);
+
+  const repeated = await worker.fetch(request("/v1/memories/synthetic-delete-once", {
+    method: "DELETE", headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+  assert.equal(repeated.status, 200);
+  assert.equal(DB.deletions.length, 1);
+  assert.equal(DB.vectorCleanup.length, 1);
+});
+
+
+test("failed cleanup diagnostics expose only the authenticated user's sanitized jobs", async () => {
+  const DB = fakeD1();
+  DB.vectorCleanup.push(
+    { user_id: "user-a", memory_id: "own-failed", status: "failed", attempts: 6,
+      next_attempt_at: "2026-12-29T12:00:00.000Z", last_error_code: "VECTOR_DELETE_FAILED",
+      created_at: "2026-12-29T11:00:00.000Z", vector_id: "must-not-leak" },
+    { user_id: "user-b", memory_id: "other-failed", status: "failed", attempts: 6,
+      next_attempt_at: "2026-12-29T12:00:00.000Z", last_error_code: "VECTOR_DELETE_FAILED",
+      created_at: "2026-12-29T11:00:00.000Z", vector_id: "other-vector" },
+    { user_id: "user-a", memory_id: "own-pending", status: "pending", attempts: 1,
+      next_attempt_at: "2026-12-29T12:00:00.000Z", created_at: "2026-12-29T11:00:00.000Z" }
+  );
+  const response = await worker.fetch(request("/v1/memory-cleanup", {
+    headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+  assert.equal(response.status, 200);
+  const jobs = (await response.json()).data;
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].memory_id, "own-failed");
+  assert.equal("vector_id" in jobs[0], false);
+  assert.equal(JSON.stringify(jobs).includes("other-failed"), false);
+});
+
+test("failed cleanup retry is user-scoped and requeues only terminal failed jobs", async () => {
+  const DB = fakeD1();
+  DB.vectorCleanup.push(
+    { user_id: "user-a", memory_id: "own-failed", status: "failed", attempts: 6,
+      next_attempt_at: "2026-12-29T12:00:00.000Z", lease_until: "expired",
+      lease_token: "old-lease", last_error_code: "VECTOR_DELETE_FAILED" },
+    { user_id: "user-a", memory_id: "own-pending", status: "pending", attempts: 1,
+      next_attempt_at: "2026-12-29T12:00:00.000Z" }
+  );
+  const forbidden = await worker.fetch(request("/v1/memory-cleanup/own-failed/retry", {
+    method: "POST", headers: authHeaders("user-b")
+  }), apiEnv({ DB }));
+  assert.equal(forbidden.status, 404);
+  assert.equal(DB.vectorCleanup[0].status, "failed");
+
+  const response = await worker.fetch(request("/v1/memory-cleanup/own-failed/retry", {
+    method: "POST", headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+  assert.equal(response.status, 202);
+  assert.deepEqual((await response.json()).data, { queued: true, memory_id: "own-failed" });
+  assert.equal(DB.vectorCleanup[0].status, "pending");
+  assert.equal(DB.vectorCleanup[0].attempts, 0);
+  assert.equal(DB.vectorCleanup[0].lease_until, null);
+  assert.equal(DB.vectorCleanup[0].lease_token, null);
+  assert.equal(DB.vectorCleanup[0].last_error_code, null);
+
+  const pendingRetry = await worker.fetch(request("/v1/memory-cleanup/own-pending/retry", {
+    method: "POST", headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+  assert.equal(pendingRetry.status, 404);
+});
+
+test("authenticated API is rate limited by user and fails closed when limiter is unavailable", async () => {
+  const DB = fakeD1();
+  const denied = await worker.fetch(request("/v1/memories", {
+    headers: authHeaders("user-a")
+  }), apiEnv({ DB, AUTH_CHALLENGE_LIMITER: { limit: async ({ key }) => {
+    assert.equal(key, "api:user-a");
+    return { success: false };
+  } } }));
+  assert.equal(denied.status, 429);
+  await assertErrorContract(denied, "USER_RATE_LIMITED");
+
+  const unavailable = await worker.fetch(request("/v1/memories", {
+    headers: authHeaders("user-a")
+  }), apiEnv({ DB, AUTH_CHALLENGE_LIMITER: null }));
+  assert.equal(unavailable.status, 503);
+  await assertErrorContract(unavailable, "USER_RATE_LIMITER_UNAVAILABLE");
+});
+
+
+test("legacy tombstone without a queue record is reconciled into a cleanup job", async () => {
+  const DB = fakeD1();
+  DB.deletions.push({ user_id: "user-a", memory_id: "legacy-deleted-memory", deleted_at: new Date().toISOString() });
+  const deletedVectorIds = [];
+  const response = await worker.fetch(request("/v1/memories/legacy-deleted-memory", {
+    method: "DELETE", headers: authHeaders("user-a")
+  }), apiEnv({
+    DB,
+    MEMORY_INDEX: { async deleteByIds(ids) { deletedVectorIds.push(...ids); } }
+  }));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).data, { deleted: true, vector_cleanup: "completed" });
+  assert.equal(DB.vectorCleanup.length, 1);
+  assert.equal(DB.vectorCleanup[0].memory_id, "legacy-deleted-memory");
+  assert.equal(DB.vectorCleanup[0].status, "completed");
+  assert.equal(deletedVectorIds.length, 1);
+});
+
+test("vector deletion failure is reported as pending while logical deletion remains protected", async () => {
+  const DB = fakeD1();
+  DB.rows.push({
+    id: "synthetic-vector-failure", user_id: "user-a", content: "synthetic",
+    type: "manual", created_at: new Date().toISOString(), updated_at: new Date().toISOString()
+  });
+  const response = await worker.fetch(request("/v1/memories/synthetic-vector-failure", {
+    method: "DELETE", headers: authHeaders("user-a")
+  }), apiEnv({
+    DB,
+    MEMORY_INDEX: { async deleteByIds() { throw new Error("synthetic provider outage"); } }
+  }));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).data, { deleted: true, vector_cleanup: "pending" });
+  assert.equal(DB.rows.length, 0);
+  assert.equal(DB.deletions.some(row => row.user_id === "user-a" && row.memory_id === "synthetic-vector-failure"), true);
+  assert.equal(DB.vectorCleanup[0].status, "pending");
 });

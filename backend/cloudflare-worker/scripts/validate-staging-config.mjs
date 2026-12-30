@@ -54,8 +54,14 @@ requireValue(sectionValue(api, "[[d1_databases]]", "database_name"), "lala360-me
 requireValue(sectionValue(api, "[[d1_databases]]", "migrations_dir"), "migrations", "Staging D1 migrations directory");
 requireValue(sectionValue(api, "[[vectorize]]", "binding"), "MEMORY_INDEX", "Staging Vectorize binding");
 requireValue(sectionValue(api, "[[vectorize]]", "index_name"), "lala360-memory-staging", "Staging Vectorize index name");
+if (!api.includes("[triggers]") || !api.includes('crons = ["*/5 * * * *"]')) {
+  throw new Error("Staging API Worker must declare the five-minute vector cleanup cron.");
+}
 if (productionApi.includes("[[vectorize]]") || valueOf(productionApi, "MEMORY_INDEX")) {
   throw new Error("Production API config must not inherit the staging-only memory Vectorize binding.");
+}
+if (productionApi.includes("[triggers]")) {
+  throw new Error("Production cleanup cron must remain disabled until production D1 and Vectorize bindings are explicitly verified and configured.");
 }
 
 const googleWebClientId = valueOf(api, "GOOGLE_WEB_CLIENT_ID");

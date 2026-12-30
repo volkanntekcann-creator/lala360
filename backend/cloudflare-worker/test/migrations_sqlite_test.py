@@ -15,6 +15,7 @@ def apply(db: sqlite3.Connection, filename: str) -> None:
 
 def main() -> None:
     db = sqlite3.connect(":memory:")
+    db.execute("PRAGMA foreign_keys = ON")
     apply(db, "0001_create_memories.sql")
     db.execute(
         "INSERT INTO memories (id, user_id, content, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -66,6 +67,61 @@ def main() -> None:
     ).fetchone()
     assert index and "user_id, updated_at DESC" in index[0], index
 
+    apply(db, "0007_memory_vector_cleanup.sql")
+    columns = {
+        row[1]: row[2]
+        for row in db.execute("PRAGMA table_info(memory_vector_cleanup)").fetchall()
+    }
+    expected_columns = {
+        "id", "user_id", "memory_id", "vector_id", "status", "attempts",
+        "next_attempt_at", "lease_until", "lease_token", "last_error_code", "created_at", "completed_at",
+    }
+    assert expected_columns.issubset(columns), sorted(columns)
+    assert columns["user_id"] == "TEXT" and columns["memory_id"] == "TEXT"
+    assert columns["vector_id"] == "TEXT"
+    unique_indexes = db.execute(
+        "PRAGMA index_list(memory_vector_cleanup)"
+    ).fetchall()
+    unique_columns = [
+        tuple(row[2] for row in db.execute(f"PRAGMA index_info('{item[1]}')").fetchall())
+        for item in unique_indexes if item[2]
+    ]
+    assert ("user_id", "memory_id") in unique_columns, unique_columns
+    due_index = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?",
+        ("idx_memory_vector_cleanup_due",),
+    ).fetchone()
+    assert due_index and "status, next_attempt_at, lease_until" in due_index[0], due_index
+
+    # Validate the status CHECK constraint and queue's unique tenant/memory identity.
+    for memory_id in ("deleted-memory-1", "deleted-memory-2"):
+        db.execute(
+            "INSERT INTO memory_deletions (user_id, memory_id, deleted_at) VALUES (?, ?, ?)",
+            ("google:user-a", memory_id, "2026-01-05"),
+        )
+    db.execute(
+        "INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?)",
+        ("google:user-a", "deleted-memory-1", "vector-a", "2026-01-06", "2026-01-06"),
+    )
+    try:
+        db.execute(
+            "INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?)",
+            ("google:user-a", "deleted-memory-1", "vector-a-duplicate", "2026-01-06", "2026-01-06"),
+        )
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Cleanup queue did not enforce unique (user_id, memory_id)")
+    try:
+        db.execute(
+            "INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, status, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            ("google:user-a", "deleted-memory-2", "vector-b", "unknown", "2026-01-06", "2026-01-06"),
+        )
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Cleanup queue accepted an unsupported status")
+
     plan = db.execute(
         """
         EXPLAIN QUERY PLAN
@@ -84,7 +140,53 @@ def main() -> None:
     plan_details = " ".join(row[3] for row in plan)
     assert "idx_memories_user_updated" in plan_details, plan_details
     assert "USE TEMP B-TREE FOR ORDER BY" not in plan_details, plan_details
-    print("SQLite migration execution passed; updated_at query uses the new index without a temporary sort.")
+
+    apply(db, "0007_memory_vector_cleanup.sql")
+    db.execute("INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, status, next_attempt_at, created_at) VALUES (?, ?, ?, 'pending', ?, ?)", ("google:user-a", "memory-legacy-1", "vector-legacy-test", "2026-01-06", "2026-01-06"))
+    assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1")).fetchone()[0] == 1
+    for statement, message in [
+        ("INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, status, next_attempt_at, created_at) VALUES ('google:user-b', 'memory-legacy-1', 'vector-b', 'pending', '2026-01-06', '2026-01-06')", "missing owner tombstone accepted"),
+        ("INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, status, next_attempt_at, created_at) VALUES ('google:user-a', 'memory-legacy-1', 'vector-invalid', 'invalid', '2026-01-06', '2026-01-06')", "invalid queue status accepted"),
+        ("INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, status, next_attempt_at, created_at) VALUES ('google:user-a', 'memory-legacy-1', 'vector-duplicate', 'pending', '2026-01-06', '2026-01-06')", "duplicate queue item accepted"),
+    ]:
+        try:
+            db.execute(statement)
+        except sqlite3.IntegrityError:
+            pass
+        else:
+            raise AssertionError(message)
+    assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ? AND status = 'pending' AND next_attempt_at <= ?", ("google:user-a", "memory-legacy-1", "2026-01-07")).fetchone()[0] == 1
+    # A tombstone without a completed cleanup job must never be removed:
+    # the 0007 ON DELETE CASCADE would otherwise erase the pending cleanup record.
+    apply(db, "0009_guard_memory_tombstone_cleanup.sql")
+    try:
+        db.execute("DELETE FROM memory_deletions WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1"))
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Pending cleanup tombstone was deleted and its queue could be cascaded away")
+    assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1")).fetchone()[0] == 1
+    try:
+        db.execute("DELETE FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1"))
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Pending cleanup queue record was deleted directly")
+
+    # A tombstone with no queue record is also retained; this protects legacy or
+    # incomplete deletion records until an operator reconciles their vector state.
+    db.execute("INSERT INTO memory_deletions (user_id, memory_id, deleted_at) VALUES (?, ?, ?)", ("google:user-a", "legacy-tombstone-no-queue", "2026-01-08"))
+    try:
+        db.execute("DELETE FROM memory_deletions WHERE user_id = ? AND memory_id = ?", ("google:user-a", "legacy-tombstone-no-queue"))
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Tombstone without a completed cleanup job was deleted")
+
+    db.execute("UPDATE memory_vector_cleanup SET status = 'completed', completed_at = ? WHERE user_id = ? AND memory_id = ?", ("2026-01-09", "google:user-a", "memory-legacy-1"))
+    db.execute("DELETE FROM memory_deletions WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1"))
+    assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1")).fetchone()[0] == 0
+    print("SQLite migration execution passed; 0007 cleanup schema and 0009 tombstone-retention guard verified.")
 
 if __name__ == "__main__":
     main()
