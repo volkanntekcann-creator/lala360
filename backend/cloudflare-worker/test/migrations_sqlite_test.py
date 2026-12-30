@@ -155,7 +155,7 @@ def main() -> None:
             pass
         else:
             raise AssertionError(message)
-    assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE status = 'pending' AND next_attempt_at <= ?", ("2026-01-07",)).fetchone()[0] == 1
+    assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ? AND status = 'pending' AND next_attempt_at <= ?", ("google:user-a", "memory-legacy-1", "2026-01-07")).fetchone()[0] == 1
     db.execute("DELETE FROM memory_deletions WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1"))
     assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup").fetchone()[0] == 0
 
