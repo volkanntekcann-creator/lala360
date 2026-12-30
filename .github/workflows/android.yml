@@ -91,7 +91,7 @@ jobs:
           $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose --print-certs "$APK"
           $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose "$APK" | tee signature-check.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" signature-check.txt
-          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging "$APK" | grep -F "package: name='com.lala360.app' versionCode='5' versionName='0.3.2'"
+          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging "$APK" | grep -F "package: name='com.lala360.app' versionCode='7' versionName='0.3.4'"
           $ANDROID_HOME/build-tools/35.0.0/aapt dump badging "$APK" | grep -F "sdkVersion:'26'"
 
       - name: Upload debug APK
