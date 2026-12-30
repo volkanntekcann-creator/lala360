@@ -55,9 +55,9 @@ class LalaMotionVisualTest {
         // return null on headless GitHub Actions emulators.
         val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
 
-        // Store under the instrumentation APK package so CI can reliably use run-as
-        // without depending on the target app's sandbox lifecycle.
-        val context = InstrumentationRegistry.getInstrumentation().context
+        // Store through the actual test Activity context; this guarantees the
+        // target application's files directory is initialized for the test.
+        val context = composeRule.activity
         val screenshot = File(context.filesDir, "lala-motion-gallery.png")
         context.openFileOutput(screenshot.name, android.content.Context.MODE_PRIVATE).use { stream ->
             assertTrue("PNG screenshot could not be encoded", bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream))
