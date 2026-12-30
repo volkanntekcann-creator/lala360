@@ -240,6 +240,7 @@ test("memory consent defaults to disabled and blocks memory for users without a 
 
 test("explicit consent grant and revocation are audited and gate subsequent chat requests", async () => {
   const DB = fakeD1();
+  DB.consents.splice(0);
   DB.rows.push({
     id: "consent-test-memory", user_id: "user-a",
     content: JSON.stringify({ title: "Synthetic", detail: "SYNTHETIC_CONSENT_SECRET_9A2F" }),
@@ -258,23 +259,24 @@ test("explicit consent grant and revocation are audited and gate subsequent chat
     return JSON.stringify(received).includes("SYNTHETIC_CONSENT_SECRET_9A2F");
   };
 
+  assert.equal(await chat(), false);
+  const grant = await worker.fetch(request("/v1/privacy/memory-consent", {
+    method: "PUT", headers: authHeaders("user-a"),
+    body: JSON.stringify({ enabled: true, consent_version: "v1" })
+  }), apiEnv({ DB }));
+  assert.equal(grant.status, 200);
+  assert.equal((await grant.json()).data.enabled, true);
+  assert.deepEqual(DB.consentEvents.map(event => event.enabled), [1]);
   assert.equal(await chat(), true);
+
   const revoke = await worker.fetch(request("/v1/privacy/memory-consent", {
     method: "PUT", headers: authHeaders("user-a"),
     body: JSON.stringify({ enabled: false, consent_version: "v1" })
   }), apiEnv({ DB }));
   assert.equal(revoke.status, 200);
   assert.equal((await revoke.json()).data.enabled, false);
-  assert.deepEqual(DB.consentEvents.map(event => event.enabled), [0]);
+  assert.deepEqual(DB.consentEvents.map(event => event.enabled), [1, 0]);
   assert.equal(await chat(), false);
-
-  const grant = await worker.fetch(request("/v1/privacy/memory-consent", {
-    method: "PUT", headers: authHeaders("user-a"),
-    body: JSON.stringify({ enabled: true, consent_version: "v1" })
-  }), apiEnv({ DB }));
-  assert.equal(grant.status, 200);
-  assert.deepEqual(DB.consentEvents.map(event => event.enabled), [0, 1]);
-  assert.equal(await chat(), true);
 });
 
 test("invalid consent payload and unauthenticated consent requests cannot change permission", async () => {
