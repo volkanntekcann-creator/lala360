@@ -1,3 +1,13 @@
+# 2026-12-31 — Vectorize silme/upsert yarış koşulu düzeltmesi
+
+- Ayrı çalışma dalı: `fix/vectorize-delete-upsert-race-20261231`.
+- `syncUserMemories`, Vectorize upsert tamamlandıktan sonra D1'den aynı kayıtları yeniden okuyor; silinmiş/tombstone'lu veya içeriği eşitleme anında değişmiş kayıtların vektörlerini siliyor.
+- Yalnızca hâlâ güncel ve silinmemiş kayıtlar `memory_vector_sync` tablosunda eşitlenmiş olarak işaretleniyor ve aynı isteğin taze-vektör geri dönüşüne alınıyor.
+- Yeni sentetik yarış testi, upsert sürerken DELETE tombstone'u oluştuğunda geç gelen vektörün temizlendiğini, silinmiş kaydın dönmediğini ve sync kaydı yazılmadığını doğruluyor.
+- D1 şeması/migration, Android kurulu uygulaması, staging ve production değiştirilmedi.
+- Android `MemoryOutbox` kuyruğunun sunucu CRUD uçlarına bağlanması ayrı uygulama adımı olarak sürüyor; bu PR tek başına Android bulut eşitlemesini tamamlamaz.
+- CI ve APK sonucu PR kontrolleri tamamlandığında eklenecek; henüz PR açılmadı.
+
 # LALA360 DURUM RAPORU
 
 ## 2026-12-28 — Living Universe ORB v1.0 prototipi
