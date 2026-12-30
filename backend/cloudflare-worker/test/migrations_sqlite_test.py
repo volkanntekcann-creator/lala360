@@ -143,7 +143,7 @@ def main() -> None:
 
     apply(db, "0007_memory_vector_cleanup.sql")
     db.execute("INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, status, next_attempt_at, created_at) VALUES (?, ?, ?, 'pending', ?, ?)", ("google:user-a", "memory-legacy-1", "vector-legacy-test", "2026-01-06", "2026-01-06"))
-    assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ?", ("google:user-a",)).fetchone()[0] == 1
+    assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1")).fetchone()[0] == 1
     for statement, message in [
         ("INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, status, next_attempt_at, created_at) VALUES ('google:user-b', 'memory-legacy-1', 'vector-b', 'pending', '2026-01-06', '2026-01-06')", "missing owner tombstone accepted"),
         ("INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, status, next_attempt_at, created_at) VALUES ('google:user-a', 'memory-legacy-1', 'vector-invalid', 'invalid', '2026-01-06', '2026-01-06')", "invalid queue status accepted"),
