@@ -76,11 +76,11 @@ internal class AuthenticatedGatewayClient(
         }
     }
 
-    private suspend fun request(
-        path: String,
-        method: String,
-        body: JSONObject? = null
-    ): JSONObject = withContext(Dispatchers.IO) {
+    suspend fun chat(
+        message: String,
+        history: List<ChatMessage>,
+        memoryPermission: Boolean
+    ): LalaReply {
         val result = request(
             path = "/v1/chat",
             method = "POST",
