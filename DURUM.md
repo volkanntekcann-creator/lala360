@@ -412,3 +412,48 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Mevcut kurulumu kaldırmadan güncelleme senaryosunu netleştirmek için yalnızca Android uygulama sürümü `0.3.3` / `versionCode 6` olarak yükseltildi. Paket kimliği, imza ayarı, uygulama verileri ve çalışma mantığı değiştirilmedi.
 - Bu değişiklik yalnızca PR #150 dalındadır; CI testleri ve yeni APK imza doğrulaması bekleniyor. Fiziksel cihazda kurulum sonucu henüz doğrulanmadı.
 - Mevcut çalışan uygulama, Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi. PR birleştirilmedi ve kullanıcıya yayın yapılmadı.
+
+
+## 2026-12-30 — Sesli yanıtı durdurma kontrolü (temiz main tabanı)
+
+- PR #150 main dalına squash olarak alındıktan sonra TTS durdurma değişikliği ayrı bir temiz dalda yeniden uygulandı; konuşma tanıma kodu PR #150'den tekrar taşınmadı.
+- Sesli yanıt sırasında görünür "Sesi durdur" kontrolü eklendi. Yeni mesaj gönderilince ve sesli yanıt kapatılınca devam eden TTS durdurulur.
+- TTS başlangıç/bitiş/hata callback'leri oynatma durumunu arayüzle eşleştirir.
+- Bu dal yalnızca TTS kontrolü değişikliğini içerir. Worker, D1, hafıza şeması, secret, staging ve production değiştirilmedi.
+- PR #161 için Android CI #1094 (run ID `52709670861`) başarılı: Worker testleri, D1 migration uyumluluğu, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti. APK artifact ID `18222089792` (15.9 MB).
+- Maintenance Watchdog #252 (run ID `52709670838`) başarılı: Worker, Memory Lab doğrulamaları, Android test/build, APK imza doğrulaması ve artifact yüklemesi geçti.
+- Gerçek cihazda TTS durdurma davranışı henüz test edilmedi; PR #161 açık taslak, merge edilmedi.
+- PR #158 eski dalı koruyor; temiz dal üzerinden ayrı PR açılacak.
+
+## 2026-12-30 — Ses durdurma özellikli yan yana test APK'sı
+
+- Kullanıcının telefonda kurduğu ilk "Lala360 Kurulum Testi" APK'sının PR #168'in main tabanından üretildiği ve PR #161'deki TTS durdurma özelliğini içermediği tespit edildi.
+- Bu test dalı PR #161'in TTS durdurma kodunu temel alır; debug paket kimliğine yalnızca `.test`, sürüm adına `-test` eki eklenmiştir. Beklenen paket kimliği `com.lala360.app.test`; normal uygulama kimliği `com.lala360.app` olarak kalır.
+- Böylece test APK'sı hem görünür "Sesi durdur" kontrolünü hem yeni mesajda/ayar kapatıldığında TTS kesilmesini içerir ve eski uygulamanın yanına kurulabilir.
+- Henüz CI/APK doğrulaması ve fiziksel cihazda özellik testi bekleniyor. Eski uygulama kaldırılmadı; Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi.
+- Bu değişiklik PR olarak açılacak; birleştirme veya kullanıcıya yayın yapılmayacak.
+
+
+## 2026-12-30 — Test APK ayrıştırma hatası için imza uyumluluğu
+
+- Kullanıcı PR #169 APK'sını Android'e yüklerken "Paket ayrıştırılmasında bir sorun oluştu" hatası bildirdi. İndirilen APK'nın ZIP bütünlüğü sağlam ve CI v2 imza doğrulaması başarılıydı; cihazdaki gerçek kurulum hatasının kesin kök nedeni henüz doğrulanmadı.
+- APK imza uyumluluğunu genişletmek için CI debug imzalama ayarında v1 (JAR) ve v2 şemaları birlikte etkinleştirildi. Bu, yalnızca test APK'sı imzalama yapılandırmasıdır; uygulama kodu, paket kimliği, Worker, D1, hafıza/veritabanı şeması veya kurulu uygulama değişmedi.
+- Yeni CI ve APK imza doğrulaması bekleniyor. Yeni APK'nın fiziksel cihaz kurulumu henüz doğrulanmadı. PR #169 açık taslak; merge/yayın yapılmadı.
+
+
+## 2026-12-30 — PR #169 cihaz testi ve imza yapılandırması düzeltmesi
+
+- Kullanıcı PR #169 test APK'sını Android 13 cihazına başarıyla kurdu; uygulama açıldı.
+- Fiziksel cihazda üç davranış ayrı ayrı doğrulandı: görünür "Sesi durdur" düğmesi TTS'yi kesiyor; yeni mesaj gönderildiğinde önceki TTS kesilip yeni mesaja geçiliyor; sesli yanıt ayarı kapatıldığında TTS hemen duruyor.
+- Son imza uyumluluğu commit'inde Android Gradle Kotlin DSL derleme hatası bulundu: signingConfig mutable property üzerinden doğrudan ayarlanamaz. Android CI #1148 ve Maintenance Watchdog #269 bu derleme yapılandırması hatası nedeniyle başarısız oldu; APK üretilmedi.
+- Düzeltme: v1 ve v2 imza bayrakları ciDebug signing config tanımının içine taşındı. Yeni commit için CI/APK doğrulaması yeniden bekleniyor.
+- PR #169 açık taslak; merge veya kullanıcıya yayın yapılmadı. Mevcut ana uygulama ve verileri, Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi.
+
+
+## 2026-12-30 — PR #169 son CI doğrulaması
+
+- Son kaynak commit'i `a5a5d163ac1910be4a89f510c812b943a48da4af` için Android CI run #52780279066 başarılı: Worker testleri 97/97, D1 SQLite migration kontrolü, Android unit testleri, debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi tamamlandı.
+- Maintenance Watchdog run #52780279174 başarılı; Android, Worker ve Memory Lab kontrolleri geçti.
+- APK artifact ID: `18253381712`; ZIP boyutu 15,946,245 bayt. CI imza çıktısı v2=true, v1=false gösteriyor. Bu nedenle v1 imza etkinleştirme ayarının çıktıya yansımadığı not edildi; v2 imzası geçerli ve CI adımı başarılı.
+- Kullanıcı Android 13 cihazında test uygulamasını kurup açtı ve üç TTS davranışını fiziksel olarak doğruladı. Bu doğrulama önceki test APK'sına aittir; son artifact'in yeniden kurulumu ayrıca yapılmadı.
+- PR #169 açık taslak ve birleştirilmedi. Merge/yayın onayı bekleniyor. Ana uygulama ve verileri, Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi.

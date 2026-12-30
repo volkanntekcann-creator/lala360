@@ -22,11 +22,17 @@ android {
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+            // Keep APK parsing compatible with installers that require v1 alongside v2.
+            enableV1Signing = true
+            enableV2Signing = true
         }
     }
 
     buildTypes {
         getByName("debug") {
+            // Keep test builds installable alongside the existing production-ID app.
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
             signingConfig = signingConfigs.getByName("ciDebug")
         }
     }
