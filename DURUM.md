@@ -612,6 +612,8 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Eşitleme yalnızca sunucudan okunan hafıza izni açık olduğunda çalışır. İzin kapalıysa, oturum yoksa veya hesap kimliği eşleşmiyorsa sunucuya not gönderilmez.
 - UPSERT mevcut `POST /v1/memories` uç noktasını sabit yerel ID ile kullanır; aynı ID mevcutsa `PUT` ile günceller. Sunucu tombstone yanıtı yeniden oluşturma olarak ele alınmaz. DELETE mevcut authenticated DELETE uç noktasını kullanır.
 - Başarılı yanıt sonrası outbox yeniden okunur ve yalnızca aynı `operationId` silinir. Ağ hatası, hesap uyuşmazlığı veya sunucu tombstone çatışmasında kayıt kuyrukta kalır.
-- Başlık ve ayrıntı sunucudaki tek metin alanına okunabilir satırlar halinde aktarılır. Bu PR yalnızca Android -> Worker gönderimini kapsar; sunucudaki notları cihaza indirme/çoklu cihaz birleştirme bu kapsamda değildir.
+- Yerel MemoryItem kayıtları da ownerUserId taşır; hesap sahibi alanı JSON'a yazılır ve geri okunur. Eski/NULL alanlar boş kalır, hiçbir hesaba otomatik bağlanmaz. Çıkış yapılmışken silinen hesap bağlı not, önceki sahibini korur. Başlık ve ayrıntı sunucudaki tek metin alanına okunabilir satırlar halinde aktarılır.
+- AI hafıza izni kapalıyken UPSERT gönderilmez; hesap sahibi doğrulanmış DELETE işlemleri yine gönderilebilir. Bir notun başka hesaba ait olduğu durumda aktif hesabın eşitleme filtresi bu DELETE'i göndermez. Bir işlem başarısız olursa bağımsız notların DELETE işlemleri kuyrukta bloke edilmez.
+- Bu PR yalnızca Android -> Worker gönderimini kapsar; sunucudaki notları cihaza indirme/çoklu cihaz birleştirme bu kapsamda değildir.
 - Migration, D1 şeması, Worker kodu, staging/production ve uygulama yayını değiştirilmedi. Yerel notlar ve mevcut kurulum korunur.
 - Test/CI/APK sonuçları PR doğrulaması tamamlandığında bu kayda eklenecektir.
