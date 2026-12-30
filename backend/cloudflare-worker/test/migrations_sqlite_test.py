@@ -94,6 +94,11 @@ def main() -> None:
     assert due_index and "status, next_attempt_at, lease_until" in due_index[0], due_index
 
     # Validate the status CHECK constraint and queue's unique tenant/memory identity.
+    for memory_id in ("deleted-memory-1", "deleted-memory-2"):
+        db.execute(
+            "INSERT INTO memory_deletions (user_id, memory_id, deleted_at) VALUES (?, ?, ?)",
+            ("google:user-a", memory_id, "2026-01-05"),
+        )
     db.execute(
         "INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?)",
         ("google:user-a", "deleted-memory-1", "vector-a", "2026-01-06", "2026-01-06"),
