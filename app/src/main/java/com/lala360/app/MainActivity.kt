@@ -341,7 +341,7 @@ class MainActivity : ComponentActivity() {
                     val removedMessageCount = messages.size - scrubbedMessages.size
                     if (saveMemoryMutation(
                             store, updatedMemories, item, MemoryMutationType.DELETE, scrubbedMessages,
-                            ownerUserId = session?.userId ?: item.ownerUserId
+                            ownerUserId = item.ownerUserId.takeIf { it.isNotBlank() } ?: session?.userId
                         )) {
                         memories = updatedMemories
                         messages = scrubbedMessages
