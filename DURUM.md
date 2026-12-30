@@ -483,3 +483,16 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Bu nedenle main dalının güncel dokümantasyon commit'inde tam Android CI başarılıdır; doğrudan merge commit'ine ait CI iptal edilmiş olarak ayrıca kaydedildi.
 - PR kapatma işlemleri kodu silmedi, merge etmedi ve çalışan uygulamayı etkilemedi. Worker, D1, hafıza/veritabanı şeması, secret, staging, production ve kullanıcıya yayın değiştirilmedi.
 - Sıradaki görev: TTS ve test APK kapsamı tamamlandı. Sonraki geliştirme önceliği, Lala360 sesli etkileşim akışında kullanıcının durdurma/iptal kontrolünü uçtan uca gözden geçirmek ve ardından mevcut yol haritasındaki sıradaki küçük Android iyileştirmesine geçmektir.
+
+
+## 2026-12-30 — PR #164 hava durumu teknik incelemesi
+
+- PR #164 `feat(weather): add consent-based current weather lookup` açık taslak olarak incelendi: https://github.com/volkanntekcann-creator/lala360/pull/164
+- PR head: `6e719c5d7a756763b454b5c33847c6f6c76256cd`; 8 dosya değişikliği, Android konum izni, cihazda şehir çözümleme, Worker `POST /weather`, Visual Crossing güncel koşulları ve testler.
+- Android CI #1113 ve Maintenance Watchdog #254 başarılı; Worker, D1 migration, Android unit test/build, APK imza doğrulaması ve artifact adımları geçti.
+- Visual Crossing'in resmi dokümanı anahtarsız Timeline API'yi doğruluyor. `appid=lala360` zorunlu API anahtarı değil, anonim istekler için isteğe bağlı uygulama etiketi. Çok kullanıcılı uygulamalarda isteklerin ortak backend üzerinden yapılması ve kullanımın uygulama genelinde sınırlandırılması gerekiyor; PR bu nedenle cihazdan doğrudan sağlayıcıya gitmek yerine Worker proxy kullanıyor.
+- PR #164'ün tabanı eski main commit'i `a8331b755fc9134c227e4c334e666cf9960e3291`. Güncel main ile karşılaştırma `diverged`: PR 9 commit önde, main 5 commit önde. GitHub PR API `mergeable=false` döndürüyor. Bu nedenle PR mevcut haliyle birleştirilmemeli; önce güncel main üzerine temiz şekilde taşınmalı ve MainActivity çakışmaları giderilmelidir.
+- Fiziksel cihazda hava durumu akışı henüz doğrulanmadı. Staging Worker dağıtımı da yapılmadı; dağıtım için kullanıcı onayı bekleniyor.
+- Konum izni yalnızca şehir adı mesajda bulunmadığında hava durumu sorgusu sırasında istenir; ham koordinatlar Worker'a gönderilmez ve saklanmaz. Mevcut uygulama/veriler korunur.
+- Bu incelemede kod, Worker, D1, secret, staging, production veya kullanıcıya yayın üzerinde değişiklik yapılmadı.
+- Sıradaki görev: PR #164 değişikliklerini güncel main üzerine temiz bir dalda yeniden oluşturmak, çakışmaları gidermek ve test/CI/APK doğrulamasını tekrarlamak. Ardından staging Worker dağıtımı için kullanıcı onayı alınmalı; fiziksel cihaz testi bundan sonra yapılmalıdır.
