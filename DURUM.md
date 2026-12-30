@@ -424,3 +424,11 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Maintenance Watchdog #252 (run ID `52709670838`) başarılı: Worker, Memory Lab doğrulamaları, Android test/build, APK imza doğrulaması ve artifact yüklemesi geçti.
 - Gerçek cihazda TTS durdurma davranışı henüz test edilmedi; PR #161 açık taslak, merge edilmedi.
 - PR #158 eski dalı koruyor; temiz dal üzerinden ayrı PR açılacak.
+
+## 2026-12-30 — Ses durdurma özellikli yan yana test APK'sı
+
+- Kullanıcının telefonda kurduğu ilk "Lala360 Kurulum Testi" APK'sının PR #168'in main tabanından üretildiği ve PR #161'deki TTS durdurma özelliğini içermediği tespit edildi.
+- Bu test dalı PR #161'in TTS durdurma kodunu temel alır; debug paket kimliğine yalnızca `.test`, sürüm adına `-test` eki eklenmiştir. Beklenen paket kimliği `com.lala360.app.test`; normal uygulama kimliği `com.lala360.app` olarak kalır.
+- Böylece test APK'sı hem görünür "Sesi durdur" kontrolünü hem yeni mesajda/ayar kapatıldığında TTS kesilmesini içerir ve eski uygulamanın yanına kurulabilir.
+- Henüz CI/APK doğrulaması ve fiziksel cihazda özellik testi bekleniyor. Eski uygulama kaldırılmadı; Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi.
+- Bu değişiklik PR olarak açılacak; birleştirme veya kullanıcıya yayın yapılmayacak.
