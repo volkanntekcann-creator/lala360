@@ -139,7 +139,7 @@ class MainActivity : ComponentActivity() {
                         } else {
                             val enabled = api.loadMemoryConsent()
                             memoryTransferEnabled = enabled
-                            if (enabled) syncPendingMemories(store, api, active.userId)
+                            syncPendingMemories(store, api, active.userId, allowUpserts = enabled)
                         }
                     } catch (error: Exception) {
                         memoryTransferEnabled = false
@@ -299,7 +299,7 @@ class MainActivity : ComponentActivity() {
                                 val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
                                 val enabledOnServer = api.updateMemoryConsent(true)
                                 memoryTransferEnabled = enabledOnServer
-                                if (enabledOnServer) syncPendingMemories(store, api, activeSession.userId)
+                                syncPendingMemories(store, api, activeSession.userId, allowUpserts = enabledOnServer)
                                 store.edit().remove(MEMORY_CONSENT_REVOKE_PENDING_USER).apply()
                                 Toast.makeText(this@MainActivity, "Sunucu hafıza izni açıldı.", Toast.LENGTH_SHORT).show()
                             } catch (error: Exception) {
@@ -465,7 +465,7 @@ private suspend fun syncPendingMemories(
     if (!initial.isValid) return@withLock
 
     // Snapshot only exact-account entries. Blank/legacy entries are deliberately excluded.
-    val eligible = pendingMemoryMutationsForUser(initial.entries, activeUserId)
+    val eligible = pendingMemoryMutationsForUser(initial.entries, activeUserId)\n        .filter { allowUpserts || it.operation == MemoryMutationType.DELETE }
     for (entry in eligible) {
         try {
             api.syncMemoryMutation(entry)
