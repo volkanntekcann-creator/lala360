@@ -55,7 +55,9 @@ class LalaMotionVisualTest {
         // return null on headless GitHub Actions emulators.
         val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
 
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        // Store under the instrumentation APK package so CI can reliably use run-as
+        // without depending on the target app's sandbox lifecycle.
+        val context = InstrumentationRegistry.getInstrumentation().context
         val outputDir = File(context.filesDir, "lala-visual-tests")
         assertTrue("Screenshot directory could not be created", outputDir.exists() || outputDir.mkdirs())
 
