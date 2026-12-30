@@ -154,3 +154,45 @@ test("cleanup enters terminal failed state only after the six-hour retry", async
   assert.equal(DB.jobs[0].status, "failed");
   assert.equal(DB.jobs[0].attempts, 6);
 });
+
+
+test("Vectorize timeout is treated as a transient failure and retains the tombstone job", async () => {
+  const DB = fakeQueue([baseJob]);
+  const result = await processVectorCleanupQueue({
+    DB,
+    MEMORY_INDEX: { async deleteByIds() { throw new Error("synthetic timeout"); } }
+  }, { now: fixedNow });
+
+  assert.equal(result.processed, 1);
+  assert.equal(DB.jobs[0].status, "pending");
+  assert.equal(DB.jobs[0].attempts, 1);
+  assert.equal(DB.jobs[0].last_error_code, "VECTOR_DELETE_FAILED");
+});
+
+test("same memory ID in two accounts deletes two distinct persisted vector IDs", async () => {
+  const DB = fakeQueue([
+    { ...baseJob, id: 11, user_id: "user-a", memory_id: "shared-memory-id", vector_id: "vector-user-a" },
+    { ...baseJob, id: 12, user_id: "user-b", memory_id: "shared-memory-id", vector_id: "vector-user-b" }
+  ]);
+  const deleted = [];
+  const result = await processVectorCleanupQueue({
+    DB,
+    MEMORY_INDEX: { async deleteByIds(ids) { deleted.push(...ids); } }
+  }, { now: fixedNow });
+
+  assert.equal(result.processed, 2);
+  assert.deepEqual(deleted.sort(), ["vector-user-a", "vector-user-b"]);
+  assert.equal(DB.jobs.every(job => job.status === "completed"), true);
+});
+
+test("repeated scheduled execution does not duplicate completed vector deletion", async () => {
+  const DB = fakeQueue([baseJob]);
+  const deleted = [];
+  const env = { DB, MEMORY_INDEX: { async deleteByIds(ids) { deleted.push(...ids); } } };
+
+  await processVectorCleanupQueue(env, { now: fixedNow });
+  await processVectorCleanupQueue(env, { now: fixedNow });
+
+  assert.deepEqual(deleted, ["exact-vector-id"]);
+  assert.equal(DB.jobs[0].status, "completed");
+});
