@@ -505,4 +505,5 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Worker silme akışına idempotent enqueue, anlık vektör silme denemesi, zamanlanmış retry, lease token ile stale-worker fencing, bounded backoff, başarısız işler için kullanıcı kapsamlı görünüm ve manuel retry eklendi.
 - SQLite migration testine yabancı anahtar, kullanıcı izolasyonu, mükerrer iş, geçersiz durum, due kayıt ve tombstone silinince kuyruk temizliği kontrolleri eklendi. Sentetik retry/lease/failure senaryoları ayrı test dosyasında taşındı.
 - Yalnızca kaynak kodu ve testler değiştirildi. Remote D1 migration çalıştırılmadı; staging/production, gerçek kullanıcı verisi, secret, deployment, PR merge ve kullanıcıya yayın değişmedi.
-- CI/APK doğrulaması bu commit kümesi için henüz raporlanmadı; sonuçlar doğrulanınca eklenecek.
+- Güncel PR head `a6bd5049d872410f15c2d81d9d8b03a99a63b2f4` için Android CI #1212 (run `52811225243`) başarılı: Worker testleri, SQLite/D1 migration uyumluluğu, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti. Maintenance Watchdog #295 (run `52810772220`) de başarılı.
+- APK artifact ID `18265822182`, SHA-256 `e853490ce309b633f7044e49101961ac59bdeb76491665f324d3e8de412a2ede`. Remote D1 migration ve dağıtım yapılmadı.
