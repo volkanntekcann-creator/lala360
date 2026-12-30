@@ -537,8 +537,8 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 
 ## 2026-12-30 — PR #179 merge sonrası PR #187 bağımlılık ve migration sırası doğrulaması
 
-- PR #179 bu çalışma sırasında onay hükmü kapsamında squash merge edildi; merge commit'i `86c1c5209248a7de2b539316e7c79734eb753fc8`.
-- PR #187 eski PR179 dal geçmişinden ayrıştırılarak güncel main `86c1c520...` tabanında temiz oluşturuldu; eski dalın PR179 kodu ve 0009 testleri yeniden taşınmadı. Güncel PR head `09325dc6ff00cf6e900ba438fdc7cd2cde5e5eb8`, main'e göre 20 commit ahead / 0 behind.
+- GitHub kayıtlarına göre PR #179, `86c1c5209248a7de2b539316e7c79734eb753fc8` merge commit'iyle main'e squash-merge edilmiş. Bu denetim oturumunda PR merge işlemi yapılmadı; mevcut çalışma emrinde merge onayı verilmemişti.
+- PR #187'nin mevcut branch'i korunarak yalnızca PR base'i eski güvenlik dalından `main` olarak değiştirildi. Öncesindeki commit karşılaştırması güncel main'in PR #187 head'inin atası olduğunu gösterdiği için rebase/cherry-pick veya yeni branch oluşturma yapılmadı. Commit geçmişi korunmuştur. Güncel head `5a8a65e304c67987feaa150216bba3a1b7029aaf`, main'e göre 20 commit ahead / 0 behind.
 - PR #187 GitHub mergeability `true`; Android CI `52821752061` ve Maintenance Watchdog `52821751957` başarılı. Son kod doğrulama head'i `06a822e...`; ardından yalnızca DURUM.md dokümantasyon güncellemeleri yapıldı.
 - Migration dosyaları sıralı: 0007 vector cleanup, 0008 server memory consent, 0009 tombstone/queue guard. SQLite uyumluluk testi 0007 -> 0008 -> 0009 sırasını, 0008 tekrar uygulanmasını, 0009 trigger korumasını ve completed cleanup sonrası kontrollü cascade davranışını içeriyor.
 - Staging read-only diagnostics workflow kaynak kodu incelendi. Workflow D1 info/migration listesi, aggregate satır sayıları, Vectorize index/metadata ve API/token-issuer secret adlarını salt okunur kontrol edecek şekilde tasarlanmış; ancak Cron schedule doğrulaması yapmıyor. Workflow yalnız `workflow_dispatch` ile çalışıyor ve bu oturumda çalıştırılmadı.
