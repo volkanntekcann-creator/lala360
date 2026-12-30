@@ -1,3 +1,5 @@
+val googleWebClientId = providers.gradleProperty("LALA360_GOOGLE_WEB_CLIENT_ID").orNull?.trim().orEmpty()
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,6 +16,7 @@ android {
         targetSdk = 35
         versionCode = 6
         versionName = "0.3.3"
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId}\"")
     }
 
     signingConfigs {
@@ -33,6 +36,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
