@@ -7,7 +7,9 @@ import java.util.UUID
 internal data class MemoryItem(
     val title: String,
     val detail: String,
-    val id: String = UUID.randomUUID().toString()
+    val id: String = UUID.randomUUID().toString(),
+    /** Account that owns this cloud-synced note; blank for legacy/device-only notes. */
+    val ownerUserId: String = ""
 )
 
 internal data class MemoryDecodeResult(
@@ -35,7 +37,8 @@ internal fun decodeMemories(serialized: String?): MemoryDecodeResult {
             MemoryItem(
                 title = item.optString("title"),
                 detail = item.optString("detail"),
-                id = id
+                id = id,
+                ownerUserId = item.optString("ownerUserId").trim()
             )
         }
         MemoryDecodeResult(items, requiresRewrite, true)
@@ -52,6 +55,7 @@ internal fun encodeMemories(items: List<MemoryItem>): String {
                 .put("id", item.id)
                 .put("title", item.title)
                 .put("detail", item.detail)
+                .put("ownerUserId", item.ownerUserId)
         )
     }
     return array.toString()
