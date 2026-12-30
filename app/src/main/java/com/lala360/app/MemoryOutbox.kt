@@ -77,3 +77,11 @@ internal fun acknowledgeMemoryMutation(
     if (acknowledgedOperationId.isBlank()) return current
     return current.filterNot { it.operationId == acknowledgedOperationId }
 }
+
+/** Selects sync-safe operations: deletions are delivered even when memory upload consent is off. */
+internal fun pendingMemoryMutations(
+    entries: List<MemoryOutboxEntry>,
+    includeUploads: Boolean
+): List<MemoryOutboxEntry> = entries.filter {
+    includeUploads || it.operation == MemoryMutationType.DELETE
+}
