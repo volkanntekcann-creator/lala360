@@ -76,6 +76,9 @@ class AuthApiOutboxReplayTest {
             entry("memory-b", "op-b", MemoryMutationType.UPSERT, 2L)
         )
         val firstAttempt = mutableListOf<RecordedRequest>()
+        // The durable queue is owned by the caller and must remain available for replay
+        // when any request in the batch fails.
+        val persistedQueueBefore = encodeMemoryOutbox(entries)
         val failedApi = api(
             listOf(
                 StubResponse(201, """{"data":{"id":"memory-a"}}"""),
@@ -88,6 +91,8 @@ class AuthApiOutboxReplayTest {
             failedApi.syncOutbox("access-test-token", entries)
         }
         assertEquals(2, firstAttempt.size)
+        assertEquals(persistedQueueBefore, encodeMemoryOutbox(entries))
+        assertEquals(listOf("op-a", "op-b"), decodeMemoryOutbox(persistedQueueBefore).entries.map { it.operationId })
         assertEquals("/v1/memories", firstAttempt[0].path)
         assertEquals("POST", firstAttempt[0].method)
         assertEquals("Bearer access-test-token", firstAttempt[0].authorization)
