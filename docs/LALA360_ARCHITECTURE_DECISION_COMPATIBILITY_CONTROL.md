@@ -1,7 +1,7 @@
 # Lala360 — Mevcut Kararları Koruma ve Mimari Uyumluluk Kontrolü
 
 **Belge türü:** Proje yönetişimi / geliştirme kapısı  
-**Durum:** Taslak — PR incelemesi bekliyor  
+**Durum:** Birleştirildi — yürürlükteki karar koruma referansı  
 **Tarih:** 2026-12-29  
 **Kapsam:** Yeni özellik, mimari değişiklik, entegrasyon, veri modeli ve ajan geliştirmeleri
 
@@ -200,7 +200,8 @@ Koşullar:
 | Sürüm | Tarih | Değişiklik |
 |---|---|---|
 | 0.1-draft | 2026-12-29 | İlk karar koruma ve mimari uyumluluk kontrolü taslağı |\n| 0.2-draft | 2026-12-29 | Android/API sözleşmesi, hafıza izolasyonu ve ajan uyumluluk koşulları eklendi |
+| 0.3 | 2026-12-29 | PR #145 squash merge sonrası belge durumu ve onay notu güncellendi |
 
 ---
 
-**Onay notu:** Bu belge taslak PR olarak incelemeye sunulur. PR'ın açılması belgeyi otomatik olarak ana dala birleştirmez ve uygulama geliştirme/dağıtım yetkisi vermez.
+**Yayın ve kapsam notu:** Bu belge PR #145 üzerinden 2026-12-29 tarihinde squash merge ile `main` dalına alınmıştır (merge commit: `030e88ae0397eeed905cb5fccd0a43f4a64e7858`). Belgenin ana dala alınması, burada tanımlanan kontrol ilkelerini referans haline getirir; herhangi bir özellik için kodlama, merge, dağıtım veya üretim değişikliği yetkisi vermez. Her uygulama adımı kendi kapsamı ve gerekli kullanıcı onayıyla yürütülür.
