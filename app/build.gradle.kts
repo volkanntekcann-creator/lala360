@@ -16,7 +16,7 @@ android {
         targetSdk = 35
         versionCode = 6
         versionName = "0.3.3"
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId}\")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId}\"")
     }
 
     signingConfigs {
