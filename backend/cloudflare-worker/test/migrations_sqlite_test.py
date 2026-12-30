@@ -159,7 +159,25 @@ def main() -> None:
     # A tombstone without a completed cleanup job must never be removed:
     # the 0007 ON DELETE CASCADE would otherwise erase the pending cleanup record.
     apply(db, "0008_server_memory_consent.sql")
+    # Simulate an interrupted 0009 migration after its first trigger, then rerun
+    # the full migration. IF NOT EXISTS must preserve the first trigger and add
+    # the second without failing or weakening the guard.
+    migration_0009 = (MIGRATIONS / "0009_guard_memory_tombstone_cleanup.sql").read_text(encoding="utf-8")
+    first_trigger = migration_0009.split("-- Also prevent direct deletion", 1)[0]
+    db.executescript(first_trigger)
     apply(db, "0009_guard_memory_tombstone_cleanup.sql")
+    trigger_count = db.execute(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name IN (?, ?)",
+        ("prevent_memory_tombstone_delete_before_vector_cleanup", "prevent_incomplete_memory_vector_cleanup_delete"),
+    ).fetchone()[0]
+    assert trigger_count == 2, trigger_count
+    # Replaying the complete migration set must be idempotent.
+    for migration in (
+        "0007_memory_vector_cleanup.sql",
+        "0008_server_memory_consent.sql",
+        "0009_guard_memory_tombstone_cleanup.sql",
+    ):
+        apply(db, migration)
     try:
         db.execute("DELETE FROM memory_deletions WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1"))
     except sqlite3.IntegrityError:
