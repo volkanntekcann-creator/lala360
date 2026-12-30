@@ -457,3 +457,16 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - APK artifact ID: `18253381712`; ZIP boyutu 15,946,245 bayt. CI imza çıktısı v2=true, v1=false gösteriyor. Bu nedenle v1 imza etkinleştirme ayarının çıktıya yansımadığı not edildi; v2 imzası geçerli ve CI adımı başarılı.
 - Kullanıcı Android 13 cihazında test uygulamasını kurup açtı ve üç TTS davranışını fiziksel olarak doğruladı. Bu doğrulama önceki test APK'sına aittir; son artifact'in yeniden kurulumu ayrıca yapılmadı.
 - PR #169 açık taslak ve birleştirilmedi. Merge/yayın onayı bekleniyor. Ana uygulama ve verileri, Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi.
+
+
+## 2026-12-30 — PR #169 squash merge
+
+- PR #169 `fix(android): build installable voice-stop test APK` kullanıcı onayıyla taslak durumundan incelemeye hazır hale getirildi ve squash yöntemiyle main dalına birleştirildi.
+- PR: https://github.com/volkanntekcann-creator/lala360/pull/169
+- Merge commit: `18bc5f4b0bf7b6fa9912d29196539f75b85672bc`.
+- Birleştirilen kapsam: görünür “Sesi durdur” kontrolü; yeni mesaj gönderiminde ve sesli yanıt kapatıldığında TTS'nin kesilmesi; debug APK'nın `.test` paket ekiyle normal uygulamanın yanına kurulabilmesi.
+- Kullanıcı Android 13 cihazında önceki PR #169 test APK'sını kurup üç TTS davranışını doğruladı. Son CI artifact'i `18253381712` ayrıca cihaza yüklenmedi.
+- Merge öncesi kaynak commit'i `a5a5d163ac1910be4a89f510c812b943a48da4af` için Android CI #52780279066 ve Maintenance Watchdog #52780279174 başarılıydı. APK v2 imzası doğrulandı; v1 imzası çıktıda etkin görünmedi.
+- GitHub PR kaydı doğrulandı: PR #169 kapalı ve merged=true; merge commit yukarıdaki SHA'dır.
+- Bu işlem kodun main dalına alınmasıdır; uygulama mağazası/kullanıcıya yayın, Worker deploy veya production değişikliği yapılmadı. Worker, D1 ve hafıza/veritabanı şeması değiştirilmedi.
+- Sıradaki görev: main merge commit'i için CI sonuçlarını doğrulamak; ardından ayrı PR #161 ve eski test PR #168'in durumunu ele almak. Eski uygulama ve verileri korunur.
