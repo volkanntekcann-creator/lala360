@@ -164,37 +164,6 @@ class MainActivity : ComponentActivity() {
                         isSending = false
                     }
                 },
-                    val withUserMessage = messages + ChatMessage(text, true, MEMORY_SOURCE_NONE)
-                    messages = withUserMessage
-                    store.edit().putString(CHAT, encodeChatMessages(withUserMessage)).apply()
-                    speechOutput?.stop()
-                    speechPlaying = false
-                    isSending = true
-                    lifecycleScope.launch {
-                        val reply = try {
-                            if (gatewayUrl.isNotBlank() && clientToken.isNotBlank()) {
-                                withContext(Dispatchers.IO) {
-                                    requestLalaGateway(
-                                        gatewayUrl, clientToken, text, withUserMessage.dropLast(1),
-                                        memories, memoryTransferEnabled
-                                    )
-                                }
-                            } else {
-                                val localMemories = if (memoryTransferEnabled) memories else emptyList()
-                                localReply(text, localMemories)
-                            }
-                        } catch (e: Exception) {
-                            LalaReply(
-                                "Bağlantı hatası: " + (e.message ?: "Sunucuya ulaşılamadı") + ". Ayarları kontrol et.",
-                                MEMORY_SOURCE_NONE
-                            )
-                        }
-                        val updatedMessages = messages + ChatMessage(reply.text, false, reply.memorySource)
-                        messages = updatedMessages
-                        store.edit().putString(CHAT, encodeChatMessages(updatedMessages)).apply()
-                        isSending = false
-                    }
-                },
                 onSpeak = { text ->
                     speechOutput?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lala-reply")
                 },
@@ -862,7 +831,7 @@ private fun ChatScreen(
             Text("Hava durumu için yaklaşık konum alınıyor…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         }
         if (isSending) {
-            Text("Lala yanıt hazırlıyor…, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Lala yanıt hazırlıyor…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
