@@ -89,8 +89,11 @@ internal fun acknowledgeMemoryMutation(
 /** Only explicitly account-bound mutations may be sent to the authenticated server. */
 internal fun pendingMemoryMutationsForUser(
     entries: List<MemoryOutboxEntry>,
-    userId: String
+    userId: String,
+    allowUpserts: Boolean = true
 ): List<MemoryOutboxEntry> {
     if (userId.isBlank()) return emptyList()
-    return entries.filter { it.ownerUserId == userId }.sortedBy { it.createdAtMillis }
+    return entries.filter {
+        it.ownerUserId == userId && (allowUpserts || it.operation == MemoryMutationType.DELETE)
+    }.sortedBy { it.createdAtMillis }
 }
