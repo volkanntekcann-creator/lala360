@@ -136,8 +136,13 @@ class MainActivity : ComponentActivity() {
                         } else {
                             memoryTransferEnabled = api.loadMemoryConsent()
                         }
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
                         memoryTransferEnabled = false
+                        if (error is SessionExpiredException) {
+                            sessionVault.clear()
+                            session = null
+                            signInError = "Google oturumunun süresi doldu. Yeniden giriş yap."
+                        }
                     } finally {
                         consentLoading = false
                     }
@@ -275,7 +280,11 @@ class MainActivity : ComponentActivity() {
                                     .updateMemoryConsent(false)
                                 store.edit().remove(MEMORY_CONSENT_REVOKE_PENDING_USER).apply()
                                 Toast.makeText(this@MainActivity, "Sunucu hafıza izni kapatıldı.", Toast.LENGTH_SHORT).show()
-                            } catch (_: Exception) {
+                            } catch (error: Exception) {
+                                if (error is SessionExpiredException) {
+                                    sessionVault.clear()
+                                    session = null
+                                }
                                 Toast.makeText(this@MainActivity, "Bu cihazda hafıza kullanımı hemen durduruldu. Sunucu izni bağlantı kurulunca tekrar kapatılacak.", Toast.LENGTH_LONG).show()
                             }
                         }
@@ -288,8 +297,12 @@ class MainActivity : ComponentActivity() {
                                 memoryTransferEnabled = enabledOnServer
                                 store.edit().remove(MEMORY_CONSENT_REVOKE_PENDING_USER).apply()
                                 Toast.makeText(this@MainActivity, "Sunucu hafıza izni açıldı.", Toast.LENGTH_SHORT).show()
-                            } catch (_: Exception) {
+                            } catch (error: Exception) {
                                 memoryTransferEnabled = false
+                                if (error is SessionExpiredException) {
+                                    sessionVault.clear()
+                                    session = null
+                                }
                                 Toast.makeText(this@MainActivity, "İzin sunucuya kaydedilemedi; hafıza kullanımı kapalı tutuluyor.", Toast.LENGTH_LONG).show()
                             } finally {
                                 consentLoading = false
@@ -1075,8 +1088,12 @@ private fun GatewaySettingsScreen(
                     Column(Modifier.weight(1f)) {
                         Text("Hafıza notlarının AI yanıtlarında kullanılması", fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (memoryTransferEnabled) "Açık: Notlar, yanıt üretimi için sunucuya gönderilebilir."
-                            else "Kapalı: Lala kayıtlı notlarını AI yanıtları için otomatik kullanmaz.",
+                            when {
+                                consentLoading -> "Sunucu izni kontrol ediliyor…"
+                                sessionUserId == null -> "Hafıza izni için önce Google hesabınla giriş yap."
+                                memoryTransferEnabled -> "Açık: Sunucu, hesabına ait bulut hafızasını yanıtlarında kullanabilir."
+                                else -> "Kapalı: Sunucu hafıza bağlamını kullanamaz."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
