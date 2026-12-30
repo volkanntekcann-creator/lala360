@@ -393,6 +393,34 @@ test("chat preserves verified client memory when a successful vector query retur
   assert.ok(received.some(message => message.content.includes("Toplantı Salon C'de.")));
 });
 
+test("chat trace is restricted to the staging subject allowlist and fails closed", async () => {
+  const cases = [
+    { name: "environment missing", extra: {}, expected: false },
+    { name: "production environment", extra: { LALA_ENVIRONMENT: "production", LALA_TRACE_ALLOWED_SUBJECTS: '["user-a"]' }, expected: false },
+    { name: "allowlist missing", extra: { LALA_ENVIRONMENT: "staging" }, expected: false },
+    { name: "empty allowlist", extra: { LALA_ENVIRONMENT: "staging", LALA_TRACE_ALLOWED_SUBJECTS: "[]" }, expected: false },
+    { name: "malformed JSON", extra: { LALA_ENVIRONMENT: "staging", LALA_TRACE_ALLOWED_SUBJECTS: "[" }, expected: false },
+    { name: "duplicate subjects", extra: { LALA_ENVIRONMENT: "staging", LALA_TRACE_ALLOWED_SUBJECTS: '["user-a","user-a"]' }, expected: false },
+    { name: "whitespace subject", extra: { LALA_ENVIRONMENT: "staging", LALA_TRACE_ALLOWED_SUBJECTS: '[" user-a"]' }, expected: false },
+    { name: "subject not allowlisted", extra: { LALA_ENVIRONMENT: "staging", LALA_TRACE_ALLOWED_SUBJECTS: '["user-b"]' }, expected: false },
+    { name: "allowlisted staging subject", extra: { LALA_ENVIRONMENT: "staging", LALA_TRACE_ALLOWED_SUBJECTS: '["user-a","synthetic-user-b"]' }, expected: true }
+  ];
+
+  for (const item of cases) {
+    const response = await worker.fetch(request("/v1/chat", {
+      method: "POST",
+      headers: authHeaders("user-a"),
+      body: JSON.stringify({ message: "Sentetik iz testi", include_trace: true })
+    }), apiEnv({
+      AI: { run: async () => ({ response: "Sentetik yanıt." }) },
+      ...item.extra
+    }));
+    assert.equal(response.status, 200, item.name);
+    const body = await response.json();
+    assert.equal(body.data.trace !== undefined, item.expected, item.name);
+  }
+});
+
 test("chat trace is omitted unless explicitly requested", async () => {
   const response = await worker.fetch(request("/v1/chat", {
     method: "POST",
