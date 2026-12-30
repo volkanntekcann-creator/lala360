@@ -344,7 +344,7 @@ jobs:
             secret_names="$(jq -r 'if type == "array" then .[]?.name // empty else .result[]?.name // empty end' "$tmp/secrets.json" | sort -u)"
             secret_count="$(printf '%s\n' "$secret_names" | sed '/^$/d' | wc -l | tr -d ' ')"
             echo "- Production Worker secret inventory: read successfully ($secret_count names; values were not requested or printed)." >> "$GITHUB_STEP_SUMMARY"
-            if printf '%s\\n' "$secret_names" | grep -Fxq "LALA_SESSION_SECRET"; then
+            if grep -Fxq "LALA_SESSION_SECRET" <<< "$secret_names"; then
               echo "- Required secret LALA_SESSION_SECRET: PRESENT (value not requested)." >> "$GITHUB_STEP_SUMMARY"
             else
               echo "- Required secret LALA_SESSION_SECRET: NOT FOUND." >> "$GITHUB_STEP_SUMMARY"
