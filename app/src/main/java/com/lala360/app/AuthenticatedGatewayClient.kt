@@ -43,19 +43,10 @@ internal class AuthenticatedGatewayClient(
         history: List<ChatMessage>,
         memoryPermission: Boolean
     ): LalaReply {
-        val historyJson = JSONArray()
-        filterHistoryForMemoryPermission(history, memoryPermission).takeLast(12).forEach { item ->
-            historyJson.put(JSONObject()
-                .put("role", if (item.fromUser) "user" else "assistant")
-                .put("content", item.text.take(4000)))
-        }
         val result = request(
             path = "/v1/chat",
             method = "POST",
-            body = JSONObject()
-                .put("message", message)
-                .put("history", historyJson)
-                .put("memory_permission", memoryPermission)
+            body = buildAuthenticatedChatRequestBody(message, history, memoryPermission)
         )
         val reply = result.optString("reply").takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("Sunucu boş yanıt döndürdü.")
@@ -150,4 +141,23 @@ internal class AuthenticatedGatewayClient(
             connection.disconnect()
         }
     }
+}
+
+internal fun buildAuthenticatedChatRequestBody(
+    message: String,
+    history: List<ChatMessage>,
+    memoryPermission: Boolean
+): JSONObject {
+    val historyJson = JSONArray()
+    filterHistoryForMemoryPermission(history, memoryPermission).takeLast(12).forEach { item ->
+        historyJson.put(JSONObject()
+            .put("role", if (item.fromUser) "user" else "assistant")
+            .put("content", item.text.take(4000)))
+    }
+    // Raw local notes are never sent by this client. Only server-owned memory IDs/retrieval
+    // may provide personal context after server-side consent has been verified.
+    return JSONObject()
+        .put("message", message)
+        .put("history", historyJson)
+        .put("memory_permission", memoryPermission)
 }
