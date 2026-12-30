@@ -109,17 +109,11 @@ export default {
     if (message.length > 8000) return json({ error: "Message too long" }, 413);
 
     const hasValidMemoryPermission = typeof body.memory_permission === "boolean";
-    const memoryAllowed = hasValidMemoryPermission && body.memory_permission === true;
     const historyAllowed = hasValidMemoryPermission;
     const history = historyAllowed && Array.isArray(body.history) ? body.history : [];
-    const memories = memoryAllowed && Array.isArray(body.memories)
-      ? body.memories.filter(item =>
-          item && typeof item.title === "string" && typeof item.detail === "string"
-        ).slice(0, 20).map(item => ({
-          title: item.title.trim().slice(0, 100),
-          detail: item.detail.trim().slice(0, 500)
-        })).filter(item => item.title && item.detail)
-      : [];
+    // This legacy route uses a shared app token, not a verified user identity.
+    // It cannot consult per-user server consent, so it must never accept memory notes.
+    const memories = [];
     const messages = [
       { role: "system", content: SYSTEM_PROMPT },
       ...(memories.length ? [{
