@@ -535,3 +535,14 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Yeni PR head CI/APK doğrulaması henüz bekleniyor; bu kayıt kaynak değişikliklerinin kapsamını bildirir, test sonucu iddiası değildir.
 
 - PR #187 temiz main tabanlı head için yeni CI tetiklenmesi, Worker/SQLite/Android/APK doğrulaması bekleniyor; eski PR #185 CI sonucu güncel head kanıtı değildir.
+
+
+## 2026-12-30 — PR #179 merge sonrası PR #187 bağımlılık ve migration sırası doğrulaması
+
+- PR #179 GitHub tarafından main'e squash merge edildi; merge commit'i `86c1c5209248a7de2b539316e7c79734eb753fc8`. Bu oturumda merge işlemi yapılmadı.
+- PR #187'nin base'i eski güvenlik dalından `main` olarak değiştirildi. Öncesinde commit karşılaştırması, güncel main'in PR #187 head'inin atası olduğunu gösterdi (main'e göre 12 commit ahead, 0 behind); bu nedenle rebase/cherry-pick yapılmadı ve PR head commit geçmişi korunarak PR hedefi güncellendi.
+- PR #187'nin yeni head'i için GitHub mergeability `true`; compare sonucu `ahead`, merge-base güncel main commit'i. CI run/check henüz görünmüyor.
+- Migration dosyaları sıralı: 0007 vector cleanup, 0008 server memory consent, 0009 tombstone/queue guard. SQLite uyumluluk testi 0007 -> 0008 -> 0009 sırasını, 0008 tekrar uygulanmasını, 0009 trigger korumasını ve completed cleanup sonrası kontrollü cascade davranışını içeriyor.
+- Production diagnostics workflow kaynak kodu incelendi. Workflow yalnız GET/list/info komutları tasarlıyor; ancak Cron schedule için Cloudflare Workers Scripts Schedules GET endpoint'ini çağırmıyor ve secret listesinde `LALA_SESSION_SECRET` varlığını açıkça assert etmiyor. Bu nedenle mevcut workflow tek başına Cron ve gerekli secret varlığını kesin doğrulayamıyor.
+- Bu aşamada production diagnostics workflow dispatch yetkisi/araç desteği bulunmadığından production Cloudflare API çağrısı yapılmadı. Secret değeri okunmadı; D1/Vectorize/Worker üzerinde değişiklik yapılmadı.
+- Birleşik testlerin güncel PR head'inde CI sonucu bekleniyor. Gerçek D1 migration uygulanmadı.
