@@ -21,7 +21,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -57,7 +56,7 @@ class LalaMotionVisualTest {
 
         // Store through the actual test Activity context; this guarantees the
         // target application's files directory is initialized for the test.
-        val context = composeRule.activity
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val screenshot = File(context.filesDir, "lala-motion-gallery.png")
         context.openFileOutput(screenshot.name, android.content.Context.MODE_PRIVATE).use { stream ->
             assertTrue("PNG screenshot could not be encoded", bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream))
