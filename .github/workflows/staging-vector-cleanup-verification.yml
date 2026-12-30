@@ -37,7 +37,7 @@ jobs:
       - name: Checkout exact PR 151 source commit
         uses: actions/checkout@v6
         with:
-          ref: ${{ env.SOURCE_SHA }}
+          ref: 65a92781a8b92d2e2c41e49c2c911f739497db00
           path: source
 
       - name: Verify approval context and immutable source
