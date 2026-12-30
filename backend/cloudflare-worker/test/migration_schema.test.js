@@ -58,3 +58,18 @@ test("tombstone retention guard requires a completed exact vector cleanup job", 
   assert.match(sql, /c\.status = 'completed'/i);
   assert.match(sql, /RAISE\(ABORT/i);
 });
+
+
+const orphanVectorMigrationUrl = new URL("../migrations/0010_versioned_vector_orphan_cleanup.sql", import.meta.url);
+
+test("versioned vector migration adds an independent durable orphan cleanup queue", async () => {
+  const sql = await readFile(orphanVectorMigrationUrl, "utf8");
+  assert.match(sql, /ALTER TABLE memory_vector_sync ADD COLUMN vector_id TEXT/i);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS memory_vector_orphan_cleanup/i);
+  assert.match(sql, /vector_id TEXT NOT NULL UNIQUE/i);
+  assert.match(sql, /CHECK \(status IN \('pending', 'processing', 'completed', 'failed'\)\)/i);
+  assert.match(sql, /CREATE INDEX IF NOT EXISTS idx_memory_vector_orphan_cleanup_due/i);
+  assert.match(sql, /CREATE TRIGGER IF NOT EXISTS prevent_incomplete_memory_vector_orphan_cleanup_delete/i);
+  assert.doesNotMatch(sql, /FOREIGN KEY/i,
+    "late indexing cleanup must survive after the memory tombstone is purged");
+});
