@@ -1,0 +1,28 @@
+name: Memory Lab Open-Set Retrieval
+on:
+  push:
+    branches: [test/memory-lab-open-set-retrieval]
+    paths:
+      - "backend/memory-lab/open_set_*"
+      - ".github/workflows/memory-lab-open-set.yml"
+  pull_request:
+    branches: [staging]
+    paths:
+      - "backend/memory-lab/open_set_*"
+      - ".github/workflows/memory-lab-open-set.yml"
+permissions:
+  contents: read
+jobs:
+  open-set:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate synthetic open-set dataset
+        run: node backend/memory-lab/open_set_validate.mjs
+      - name: Check evaluator syntax
+        run: node --check backend/memory-lab/open_set_evaluator.mjs
+      - name: Run open-set regression tests
+        run: node --test backend/memory-lab/open_set_evaluator.test.mjs
