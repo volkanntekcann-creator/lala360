@@ -77,7 +77,7 @@ jobs:
           emulator-boot-timeout: 900
           disable-animations: true
           script: |
-            set -euo pipefail
+            set -eu
             adb wait-for-device
             for attempt in $(seq 1 30); do
               boot_completed="$(adb shell getprop sys.boot_completed | tr -d "\r")"
