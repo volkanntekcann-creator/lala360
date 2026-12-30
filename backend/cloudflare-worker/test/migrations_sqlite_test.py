@@ -158,6 +158,42 @@ def main() -> None:
     assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ? AND status = 'pending' AND next_attempt_at <= ?", ("google:user-a", "memory-legacy-1", "2026-01-07")).fetchone()[0] == 1
     db.execute("DELETE FROM memory_deletions WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1"))
     assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup").fetchone()[0] == 0
+
+    apply(db, "0008_server_memory_consent.sql")
+    consent_columns = {row[1]: row for row in db.execute("PRAGMA table_info(memory_consent)").fetchall()}
+    assert {"user_id", "enabled", "consent_version", "updated_at"}.issubset(consent_columns)
+    assert consent_columns["enabled"][4] == "0", consent_columns["enabled"]
+    db.execute(
+        "INSERT INTO memory_consent (user_id, consent_version, updated_at) VALUES (?, ?, ?)",
+        ("google:user-a", "v1", "2026-01-08"),
+    )
+    assert db.execute("SELECT enabled FROM memory_consent WHERE user_id = ?", ("google:user-a",)).fetchone()[0] == 0
+    try:
+        db.execute(
+            "INSERT INTO memory_consent (user_id, enabled, consent_version, updated_at) VALUES (?, ?, ?, ?)",
+            ("google:user-b", 2, "v1", "2026-01-08"),
+        )
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Memory consent accepted a non-boolean enabled value")
+    db.execute(
+        "INSERT INTO memory_consent_events (event_id, user_id, enabled, consent_version, source, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        ("event-grant", "google:user-a", 1, "v1", "android_app", "2026-01-08"),
+    )
+    db.execute(
+        "INSERT INTO memory_consent_events (event_id, user_id, enabled, consent_version, source, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        ("event-revoke", "google:user-a", 0, "v1", "android_app", "2026-01-09"),
+    )
+    assert db.execute(
+        "SELECT enabled FROM memory_consent_events WHERE user_id = ? ORDER BY created_at DESC LIMIT 1",
+        ("google:user-a",),
+    ).fetchone()[0] == 0
+    consent_index = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?",
+        ("idx_memory_consent_events_user_created",),
+    ).fetchone()
+    assert consent_index and "user_id, created_at DESC" in consent_index[0], consent_index
     print("SQLite migration execution passed; 0007 cleanup queue schema and updated_at index verified.")
 
 if __name__ == "__main__":
