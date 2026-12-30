@@ -520,3 +520,16 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Denetimde migration/Worker kodunda doğrulanmış kritik bir veri izolasyonu veya tombstone atlama açığı tespit edilmedi. Buna rağmen gerçek Cloudflare entegrasyonu, terminal hata uyarısı ve production binding'leri açık üretim hazırlık kapılarıdır.
 - Hiçbir remote D1 migration, gerçek kullanıcı verisi işlemi, staging/production deploy, secret değişikliği veya PR merge yapılmadı.
 - Sonraki adım: bu güncel PR head'inde tam CI/APK doğrulamasını almak; ardından yalnız PR #179 için birleştirme onayı istemek. PR #187, #179 main'e alınmadan main tabanına taşınmayacak; staging migration/deploy ise her iki PR ve ayrı onay sonrasına bırakılacak.
+
+## 2026-12-30 — PR #179 merge ve PR #187 temiz taşıma
+
+- PR #179, güncel head `6177f3ee8ed4f9abeb978d30845f6af2c60022bd` için Android CI #1236 / Watchdog #320 başarılı doğrulamasından sonra squash yöntemiyle main'e birleştirildi.
+- PR #179 merge commit'i: `86c1c5209248a7de2b539316e7c79734eb753fc8`. Migration 0007 ve 0009 main'de bulunuyor; remote D1'e uygulanmadı.
+- Merge sonrası main Android CI run `52819510875` başarılı tamamlandı.
+- PR #187 eski dalının PR #179'un son güvenlik düzeltmelerini tam taşımadığı doğrulandı. Özellikle eski dal 0009 tombstone koruma testlerini düşürüyordu ve vector cleanup yanıtındaki son davranışları geri alıyordu. Bu nedenle doğrudan rebase/merge yerine yeni main tabanlı temiz dal açıldı.
+- Migration 0008, varsayılan kapalı kullanıcı bazlı izin ve grant/revoke audit tablolarını ekler. `/v1/privacy/memory-consent` GET/PUT uç noktaları JWT ile korumalıdır; kullanıcı kimliği yalnız JWT subject'inden alınır.
+- `/v1/chat` kayıtlı hafıza bağlamını yalnızca hem sunucu izni açık hem istek bazlı izin true ise kullanır. İzin satırı yoksa veya okunamıyorsa fail-closed davranır.
+- Ek güvenlik düzeltmesi: ortak uygulama token'ı kullanan legacy `/chat` route'u kullanıcı bazlı sunucu izni doğrulayamadığından istemci tarafından gönderilen kayıtlı hafıza notlarını artık modele aktarmaz. Sohbet geçmişi mevcut açık Boolean sözleşmesine göre ayrı tutulur.
+- Migration 0008 tekrar çalıştırma testi, default-off, CHECK kısıtı, audit ve kullanıcı izolasyonu kontrolleri eklendi. PR #179'un 0009 tombstone/queue koruma SQLite testleri korunmuştur.
+- Gerçek kullanıcı verisi, remote D1, Vectorize, staging/production secret veya deployment değişikliği yapılmadı.
+- Yeni PR head CI/APK doğrulaması henüz bekleniyor; bu kayıt kaynak değişikliklerinin kapsamını bildirir, test sonucu iddiası değildir.
