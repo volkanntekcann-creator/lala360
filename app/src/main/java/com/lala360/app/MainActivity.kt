@@ -14,6 +14,8 @@ import android.os.Bundle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.net.HttpURLConnection
 import java.net.URL
 import androidx.activity.ComponentActivity
@@ -62,6 +64,7 @@ private const val MEMORY_OUTBOX = "memory_outbox"
 private const val GATEWAY_URL = "gateway_url"
 private const val MEMORY_TRANSFER_ENABLED = "memory_transfer_enabled"
 private const val MEMORY_CONSENT_REVOKE_PENDING_USER = "memory_consent_revoke_pending_user"
+private val memoryOutboxSyncMutex = Mutex()
 
 class MainActivity : ComponentActivity() {
     private var speechOutput: TextToSpeech? = null
@@ -134,7 +137,9 @@ class MainActivity : ComponentActivity() {
                             store.edit().remove(MEMORY_CONSENT_REVOKE_PENDING_USER).apply()
                             memoryTransferEnabled = false
                         } else {
-                            memoryTransferEnabled = api.loadMemoryConsent()
+                            val enabled = api.loadMemoryConsent()
+                            memoryTransferEnabled = enabled
+                            if (enabled) syncPendingMemories(store, api, active.userId)
                         }
                     } catch (error: Exception) {
                         memoryTransferEnabled = false
@@ -291,9 +296,10 @@ class MainActivity : ComponentActivity() {
                         lifecycleScope.launch {
                             consentLoading = true
                             try {
-                                val enabledOnServer = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
-                                    .updateMemoryConsent(true)
+                                val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
+                                val enabledOnServer = api.updateMemoryConsent(true)
                                 memoryTransferEnabled = enabledOnServer
+                                if (enabledOnServer) syncPendingMemories(store, api, activeSession.userId)
                                 store.edit().remove(MEMORY_CONSENT_REVOKE_PENDING_USER).apply()
                                 Toast.makeText(this@MainActivity, "Sunucu hafıza izni açıldı.", Toast.LENGTH_SHORT).show()
                             } catch (error: Exception) {
@@ -311,8 +317,18 @@ class MainActivity : ComponentActivity() {
                 },
                 onAdd = { item ->
                     val updatedMemories = listOf(item) + memories
-                    if (saveMemoryMutation(store, updatedMemories, item, MemoryMutationType.UPSERT)) {
+                    if (saveMemoryMutation(
+                            store, updatedMemories, item, MemoryMutationType.UPSERT,
+                            ownerUserId = session?.userId
+                        )) {
                         memories = updatedMemories
+                        val activeSession = session
+                        if (memoryTransferEnabled && activeSession != null) {
+                            lifecycleScope.launch {
+                                val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
+                                syncPendingMemories(store, api, activeSession.userId)
+                            }
+                        }
                         true
                     } else {
                         false
@@ -323,10 +339,18 @@ class MainActivity : ComponentActivity() {
                     val scrubbedMessages = scrubChatHistoryForDeletedMemory(messages, item)
                     val removedMessageCount = messages.size - scrubbedMessages.size
                     if (saveMemoryMutation(
-                            store, updatedMemories, item, MemoryMutationType.DELETE, scrubbedMessages
+                            store, updatedMemories, item, MemoryMutationType.DELETE, scrubbedMessages,
+                            ownerUserId = session?.userId
                         )) {
                         memories = updatedMemories
                         messages = scrubbedMessages
+                        val activeSession = session
+                        if (memoryTransferEnabled && activeSession != null) {
+                            lifecycleScope.launch {
+                                val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
+                                syncPendingMemories(store, api, activeSession.userId)
+                            }
+                        }
                         if (removedMessageCount > 0) {
                             Toast.makeText(
                                 this@MainActivity,
@@ -407,17 +431,19 @@ private fun saveMemoryMutation(
     memories: List<MemoryItem>,
     item: MemoryItem,
     operation: MemoryMutationType,
-    chatMessages: List<ChatMessage>? = null
+    chatMessages: List<ChatMessage>? = null,
+    ownerUserId: String? = null
 ): Boolean {
     if (!decodeMemories(store.getString(MEMORY, "[]")).isValid) return false
     val decodedOutbox = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
     if (!decodedOutbox.isValid) return false
     if (operation == MemoryMutationType.DELETE && chatMessages == null) return false
     val updatedOutbox = enqueueMemoryMutation(
-        decodedOutbox.entries, item, operation, System.currentTimeMillis()
+        decodedOutbox.entries, item, operation, System.currentTimeMillis(),
+        ownerUserId = ownerUserId
     )
-    // The deleted memory, outbox tombstone, and scrubbed local chat are persisted atomically.
-    // Network delivery waits for authenticated /v1 sync integration.
+    // The deleted memory, account-bound outbox mutation, and scrubbed local chat are persisted atomically.
+    // Unbound legacy/offline mutations remain local and are never assigned to a later account implicitly.
     val editor = store.edit()
         .putString(MEMORY, encodeMemories(memories))
         .putString(MEMORY_OUTBOX, encodeMemoryOutbox(updatedOutbox))
@@ -425,6 +451,36 @@ private fun saveMemoryMutation(
         editor.putString(CHAT, encodeChatMessages(chatMessages.orEmpty()))
     }
     return editor.commit()
+}
+
+
+private suspend fun syncPendingMemories(
+    store: android.content.SharedPreferences,
+    api: AuthenticatedGatewayClient,
+    activeUserId: String
+) = memoryOutboxSyncMutex.withLock {
+    if (activeUserId.isBlank()) return@withLock
+    val initial = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+    if (!initial.isValid) return@withLock
+
+    // Snapshot only exact-account entries. Blank/legacy entries are deliberately excluded.
+    val eligible = pendingMemoryMutationsForUser(initial.entries, activeUserId)
+    for (entry in eligible) {
+        try {
+            api.syncMemoryMutation(entry)
+            // Re-read after the network call: a newer local mutation may have replaced this one.
+            val latest = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+            if (!latest.isValid) return@withLock
+            val remaining = acknowledgeMemoryMutation(latest.entries, entry.operationId)
+            if (remaining != latest.entries &&
+                !store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()) {
+                return@withLock
+            }
+        } catch (_: Exception) {
+            // Keep this and subsequent operations queued; the next eligible sync retries safely.
+            return@withLock
+        }
+    }
 }
 
 private fun localReply(input: String, memories: List<MemoryItem>): LalaReply {
