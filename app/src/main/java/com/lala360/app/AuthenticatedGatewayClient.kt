@@ -7,6 +7,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal class SessionExpiredException(message: String) : IllegalStateException(message)
 
@@ -87,25 +89,38 @@ internal class AuthenticatedGatewayClient(
         unwrapGatewayResponse(response.payload)
     }
 
-    private suspend fun refreshSession(current: LalaSession): LalaSession {
-        val refreshed = try {
-            GoogleSessionClient(
-                context = context,
-                gatewayUrl = gatewayUrl,
-                webClientId = webClientId
-            ).refresh(current.refreshToken)
-        } catch (error: Exception) {
-            if (error.message?.contains("HTTP 401") == true ||
-                error.message?.contains("REFRESH_INVALID") == true ||
-                error.message?.contains("REFRESH_REUSE_DETECTED") == true) {
-                sessionVault.clear()
-                throw SessionExpiredException("Google oturumunun süresi doldu. Yeniden giriş yap.")
+    private suspend fun refreshSession(current: LalaSession): LalaSession =
+        refreshMutex.withLock {
+            // Another request may already have rotated the refresh token. Always reload the
+            // vault under the shared lock so concurrent requests cannot trigger reuse detection.
+            val latest = sessionVault.load()
+                ?: throw SessionExpiredException("Google oturumu bulunamadı. Yeniden giriş yap.")
+            if (latest.userId != current.userId) {
+                throw SessionExpiredException("Google hesabı değişti. Yeniden giriş yap.")
             }
-            throw IllegalStateException("Oturum yenilenemedi. Ağ bağlantını kontrol edip tekrar dene.")
+            if (latest.refreshToken != current.refreshToken &&
+                !shouldRefreshAccessToken(latest.accessExpiresAtEpochSeconds, System.currentTimeMillis() / 1000L)) {
+                return@withLock latest
+            }
+            val refreshed = try {
+                GoogleSessionClient(
+                    context = context,
+                    gatewayUrl = gatewayUrl,
+                    webClientId = webClientId
+                ).refresh(latest.refreshToken)
+            } catch (error: Exception) {
+                if (error.message?.contains("HTTP 401") == true ||
+                    error.message?.contains("REFRESH_INVALID") == true ||
+                    error.message?.contains("REFRESH_REUSE_DETECTED") == true) {
+                    sessionVault.clear()
+                    throw SessionExpiredException("Google oturumunun süresi doldu. Yeniden giriş yap.")
+                }
+                throw IllegalStateException("Oturum yenilenemedi. Ağ bağlantını kontrol edip tekrar dene.")
+            }
+            check(sessionVault.save(refreshed)) { "Yenilenen oturum güvenli biçimde kaydedilemedi." }
+            refreshed
         }
-        check(sessionVault.save(refreshed)) { "Yenilenen oturum güvenli biçimde kaydedilemedi." }
-        return refreshed
-    }
+
 
     private data class ApiResponse(val status: Int, val payload: JSONObject)
 
@@ -161,3 +176,5 @@ internal fun buildAuthenticatedChatRequestBody(
         .put("history", historyJson)
         .put("memory_permission", memoryPermission)
 }
+
+private val refreshMutex = Mutex()
