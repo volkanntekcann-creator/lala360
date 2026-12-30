@@ -499,7 +499,7 @@ private fun LalaApp(
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(
                         gatewayUrl, clientToken, memoryTransferEnabled, onSaveSettings, onMemoryTransferChanged,
-                        session?.userId, isSigningIn, signInError, onGoogleSignIn, onGoogleSignOut
+                        sessionUserId, isSigningIn, signInError, onGoogleSignIn, onGoogleSignOut
                     )
                 }
             }
