@@ -15,8 +15,10 @@ internal class SessionExpiredException(message: String) : IllegalStateException(
 internal fun shouldRefreshAccessToken(expiresAtEpochSeconds: Long, nowEpochSeconds: Long): Boolean =
     expiresAtEpochSeconds <= nowEpochSeconds + 60
 
-internal fun parseServerMemoryConsent(value: JSONObject): Boolean =
-    unwrapGatewayResponse(value).optBoolean("enabled", false)
+internal fun parseServerMemoryConsent(value: JSONObject): Boolean {
+    val data = value.optJSONObject("data") ?: return false
+    return data.opt("enabled") == java.lang.Boolean.TRUE
+}
 
 internal class AuthenticatedGatewayClient(
     private val context: Context,
