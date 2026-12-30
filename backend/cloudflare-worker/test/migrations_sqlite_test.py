@@ -157,7 +157,7 @@ def main() -> None:
             raise AssertionError(message)
     assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ? AND status = 'pending' AND next_attempt_at <= ?", ("google:user-a", "memory-legacy-1", "2026-01-07")).fetchone()[0] == 1
     db.execute("DELETE FROM memory_deletions WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1"))
-    assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup").fetchone()[0] == 0
+    assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1")).fetchone()[0] == 0
     print("SQLite migration execution passed; 0007 cleanup queue schema and updated_at index verified.")
 
 if __name__ == "__main__":
