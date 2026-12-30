@@ -567,3 +567,16 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Güncel head için Android CI `52822495129` ve Maintenance Watchdog `52822495341` başarılı.
 - PR #187 Migration 0008 ve server-side consent kodu main'de. Remote D1 migration, staging/production deployment ve secret değişikliği yapılmadı.
 - Sonraki iş: Android Google JWT oturumu, `/v1/chat` ve `/v1/privacy/memory-consent` entegrasyonu için ayrı küçük PR.
+
+
+### Android Google JWT ve server consent entegrasyonu — PR hazırlığı
+
+- PR #187 merge commit `d5296c7d370a890ec5103145517d930b470ff889` üzerine ayrı Android branch'i açıldı.
+- Google Credential Manager challenge/nonce girişi, Android Keystore şifreli access/refresh session vault ve access-token yenileme eklendi.
+- Android `/v1/chat` ve `/v1/privacy/memory-consent` API istemcisi eklendi. Consent GET başarısızsa kapalı kalır; açma işlemi sunucu onayı olmadan etkinleşmez. Kapatma yerelde anında uygulanır ve ağ hatasında aynı hesap için yeniden deneme işareti tutulur.
+- Kimlik doğrulamalı sohbet ham yerel notları göndermez. Legacy ortak-token `/chat` çağrısı da artık local memory payload taşımaz.
+- Yerel hafıza notlarının D1/Vectorize'a eşitlenmesi bu PR'ın kapsamı dışında; kullanıcıya bu ayrım Ayarlar ekranında gösterilir. Mevcut yerel notlar korunur.
+- Mevcut TTS durdurma ve konuşma tanıma kodu korunmuştur. Debug APK'nın `.test` package suffix'i korunur.
+- Unit testler: consent fail-closed parse, refresh zamanı, izin kapalı/açık history filtreleme ve ham hafıza notlarının request'e eklenmemesi.
+- CI henüz tamamlanmadı; PR açıldıktan sonra Android/Worker/SQLite/APK sonuçları doğrulanacaktır.
+- Staging/production deploy, remote migration, gerçek kullanıcı verisi veya OAuth secret değişikliği yapılmadı.
