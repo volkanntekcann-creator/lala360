@@ -224,7 +224,7 @@ class MainActivity : ComponentActivity() {
                                         gatewayUrl, clientToken, text, withUserMessage.dropLast(1)
                                     )
                                 }
-                                else -> localReply(text, emptyList())
+                                else -> localReply(text, memories)
                             }
                         } catch (e: Exception) {
                             if (e is SessionExpiredException) {
