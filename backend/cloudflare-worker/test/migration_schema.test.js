@@ -51,6 +51,8 @@ test("tombstone retention guard requires a completed exact vector cleanup job", 
   const sql = await readFile(vectorCleanupGuardMigrationUrl, "utf8");
   assert.match(sql, /CREATE TRIGGER IF NOT EXISTS prevent_memory_tombstone_delete_before_vector_cleanup/i);
   assert.match(sql, /BEFORE DELETE ON memory_deletions/i);
+  assert.match(sql, /CREATE TRIGGER IF NOT EXISTS prevent_incomplete_memory_vector_cleanup_delete/i);
+  assert.match(sql, /BEFORE DELETE ON memory_vector_cleanup/i);
   assert.match(sql, /c\.user_id = OLD\.user_id/i);
   assert.match(sql, /c\.memory_id = OLD\.memory_id/i);
   assert.match(sql, /c\.status = 'completed'/i);
