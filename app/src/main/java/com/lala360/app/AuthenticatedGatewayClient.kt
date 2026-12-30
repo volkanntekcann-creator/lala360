@@ -160,23 +160,49 @@ internal class AuthenticatedGatewayClient(
     }
 }
 
+internal const val MAX_AUTHENTICATED_CHAT_BYTES = 22_000
+
 internal fun buildAuthenticatedChatRequestBody(
     message: String,
     history: List<ChatMessage>,
     memoryPermission: Boolean
 ): JSONObject {
+    require(message.isNotBlank() && message.length <= 8000) { "Mesaj en fazla 8000 karakter olabilir." }
+    val base = JSONObject()
+        .put("message", message)
+        .put("history", JSONArray())
+        .put("memory_permission", memoryPermission)
+    require(base.toString().toByteArray(Charsets.UTF_8).size <= MAX_AUTHENTICATED_CHAT_BYTES) {
+        "Mesaj sunucu istek sınırını aşıyor."
+    }
+
+    val allowedHistory = filterHistoryForMemoryPermission(history, memoryPermission).takeLast(12)
+    val selected = mutableListOf<ChatMessage>()
+    for (item in allowedHistory.asReversed()) {
+        val candidate = listOf(item) + selected
+        val historyJson = JSONArray()
+        candidate.forEach { entry ->
+            historyJson.put(JSONObject()
+                .put("role", if (entry.fromUser) "user" else "assistant")
+                .put("content", entry.text.take(4000)))
+        }
+        val candidateBody = JSONObject()
+            .put("message", message)
+            .put("history", historyJson)
+            .put("memory_permission", memoryPermission)
+        if (candidateBody.toString().toByteArray(Charsets.UTF_8).size > MAX_AUTHENTICATED_CHAT_BYTES) break
+        selected.clear()
+        selected.addAll(candidate)
+    }
+
     val historyJson = JSONArray()
-    filterHistoryForMemoryPermission(history, memoryPermission).takeLast(12).forEach { item ->
+    selected.forEach { item ->
         historyJson.put(JSONObject()
             .put("role", if (item.fromUser) "user" else "assistant")
             .put("content", item.text.take(4000)))
     }
-    // Raw local notes are never sent by this client. Only server-owned memory IDs/retrieval
-    // may provide personal context after server-side consent has been verified.
     return JSONObject()
         .put("message", message)
         .put("history", historyJson)
         .put("memory_permission", memoryPermission)
 }
-
-private val refreshMutex = Mutex()
