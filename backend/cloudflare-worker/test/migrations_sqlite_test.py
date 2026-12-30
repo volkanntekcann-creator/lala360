@@ -166,6 +166,12 @@ def main() -> None:
     else:
         raise AssertionError("Pending cleanup tombstone was deleted and its queue could be cascaded away")
     assert db.execute("SELECT COUNT(*) FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1")).fetchone()[0] == 1
+    try:
+        db.execute("DELETE FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ?", ("google:user-a", "memory-legacy-1"))
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Pending cleanup queue record was deleted directly")
 
     # A tombstone with no queue record is also retained; this protects legacy or
     # incomplete deletion records until an operator reconciles their vector state.
