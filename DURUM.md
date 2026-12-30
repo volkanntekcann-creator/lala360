@@ -420,5 +420,8 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Cloudflare Worker `POST /weather` endpoint'i mevcut `LALA_CLIENT_TOKEN` ile korunur; Visual Crossing güncel koşulları döndürür, kaynak atfı gösterilir ve eksik/limitli veri boş şablona dönüştürülmez.
 - Gelecek gün tahminleri bu kapsamda desteklenmez; kullanıcıya açıkça bildirilir.
 - Temiz dal `feature/weather-location-query-clean`, doğrudan `main` / `a8331b755fc9134c227e4c334e666cf9960e3291` tabanından oluşturuldu. Yalnızca hava durumu değişiklikleri taşındı; PR #150 konuşma tanıma kodu tekrar eklenmedi.
-- Android/Worker testleri, CI ve APK derlemesi bu temiz dal için yeniden doğrulanacak. Fiziksel cihaz testi ve staging Worker dağıtımı henüz yapılmadı.
+- PR #164: https://github.com/volkanntekcann-creator/lala360/pull/164 (açık taslak, merge edilmedi); temiz dal head commit'i `56fffa4dc538410e726532a4cad70c2f73cee47b`.
+- Android CI #1108 (run ID `52711698059`) başarılı: Worker testleri, D1 migration uyumluluk kontrolleri, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti. APK artifact ID `18225255127`.
+- Maintenance Watchdog #253 (run ID `52711698023`) başarılı: Worker testleri, Memory Lab doğrulamaları, Android unit testleri, Debug APK derlemesi, imza doğrulaması ve artifact yüklemesi geçti. APK artifact ID `18225260141`.
+- Fiziksel cihaz hava durumu testi ve staging Worker dağıtımı henüz yapılmadı.
 - D1/hafıza şeması, secret, staging/production, mevcut kurulum ve kullanıcı verileri değiştirilmedi.
