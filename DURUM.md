@@ -513,3 +513,5 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Kalıcı analitik olay tablosu veya yeni D1 şeması oluşturulmadı. Sunucu tarafı hafıza izni ve silme kuyruğu D1 migration gerektirir; kullanıcıdan ayrıca açık onay alınmadan migration/dağıtım yapılmayacaktır.
 - Staging, production, Worker secret, D1, Vectorize, Android yayın/merge ve kullanıcı verileri değiştirilmedi.
 - Sıradaki görev: migration 0007 Vectorize cleanup ile sunucu tarafı hafıza izin şemasının çakışmasını çözmek; gerekli tablo/endpoint, veri minimizasyonu ve rollback etkisini kullanıcıya açıklayıp açık onay almak. Ardından küçük ve ayrı PR'larla kodlama/test yapılmalıdır.
+
+- Pilot plan dokümantasyon PR'ı #176 taslak olarak açıldı; yalnızca iki Markdown dosyası değişti. PR kontrolleri bu denetim anında henüz görünür bir workflow run üretmedi; test/CI sonucu başarılı olarak raporlanmıyor. Merge beklemede.
