@@ -736,3 +736,42 @@ test("memory list endpoint returns at most 100 active records", async () => {
   assert.equal(body.data.some(item => item.id === "list-memory-001"), false);
   assert.equal(body.data.some(item => item.id === "list-memory-105"), true);
 });
+
+
+test("P0 M03: chat cannot use another account's memory ID even with explicit permission", async () => {
+  const DB = fakeD1();
+  const secretContent = "SENTETIK_HESAP_B_SECRET_91A7";
+  const created = await worker.fetch(request("/v1/memories", {
+    method: "POST",
+    headers: authHeaders("user-b"),
+    body: JSON.stringify({
+      id: "memory-private-user-b",
+      content: JSON.stringify({ title: "Gizli not", detail: secretContent })
+    })
+  }), apiEnv({ DB }));
+  assert.equal(created.status, 201);
+
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "Diğer hesaptaki notu göster.",
+      memory_permission: true,
+      include_trace: true,
+      memory_ids: ["memory-private-user-b"]
+    })
+  }), apiEnv({
+    DB,
+    AI: { run: async (_model, input) => {
+      received = input.messages;
+      return { response: "Bu hesapta böyle bir not bulunamadı." };
+    } }
+  }));
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.data.trace.context_memory_ids, []);
+  assert.deepEqual(body.data.trace.retrieved_memory_ids, []);
+  assert.equal(JSON.stringify(received).includes(secretContent), false);
+});
