@@ -507,3 +507,14 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Yalnızca kaynak kodu ve testler değiştirildi. Remote D1 migration çalıştırılmadı; staging/production, gerçek kullanıcı verisi, secret, deployment, PR merge ve kullanıcıya yayın değişmedi.
 - Güncel PR head `a6bd5049d872410f15c2d81d9d8b03a99a63b2f4` için Android CI #1212 (run `52811225243`) başarılı: Worker testleri, SQLite/D1 migration uyumluluğu, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti. Maintenance Watchdog #295 (run `52810772220`) de başarılı.
 - APK artifact ID `18265822182`, SHA-256 `e853490ce309b633f7044e49101961ac59bdeb76491665f324d3e8de412a2ede`. Remote D1 migration ve dağıtım yapılmadı.
+
+
+## 2026-12-30 — Migration 0008: sunucu tarafı hafıza izni (0007'ye bağımlı taslak)
+
+- 0007 cleanup port dalı temel alınarak bağımlı bir dal açıldı; bu PR, 0007'nin main'e alınmasından önce tek başına birleştirilemez.
+- Migration `0008_server_memory_consent.sql`: kullanıcı başına tek güncel izin kaydı; `enabled` yalnız 0/1; eksik kayıt varsayılan kapalı; grant/revoke olayları için içeriksiz audit tablosu ve kullanıcı/tarih indeksi.
+- Worker `GET|PUT /v1/privacy/memory-consent` uçları kimliği doğrulanmış JWT subject'i kullanır; request body'den user_id kabul etmez. İzin değişikliği ve audit olayı tek D1 batch içinde yazılır.
+- `/v1/chat` hafıza erişimi için hem sunucu izni hem istek bazlı opt-in gerektirir; izin satırı eksik veya okunamazsa erişim kapalı kalır. İzin geri alındıktan sonraki chat isteği hafıza bağlamı alamaz.
+- SQLite sentetik testleri default-off, boolean CHECK, kullanıcı izolasyonu ve grant/revoke audit sırasını kapsar; Worker testleri GET/PUT, sahte user_id reddi ve sonraki istekte revocation davranışını kapsar.
+- Android istemci entegrasyonu henüz yapılmadı; PR #172 halen taslak ve eski main tabanlı. Staging/production D1, gerçek kullanıcı verisi, deploy, merge ve yayın yapılmadı.
+- CI sonucu henüz doğrulanmadı.
