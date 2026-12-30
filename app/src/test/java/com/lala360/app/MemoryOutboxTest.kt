@@ -149,4 +149,46 @@ class MemoryOutboxTest {
         val remaining = acknowledgeMemoryMutation(queue, "op-a")
         assertEquals(listOf("op-b"), remaining.map { it.operationId })
     }
+
+    @Test fun lateAcknowledgementCannotRemoveNewerUpsertCreatedDuringNetworkRequest() {
+        val memory = MemoryItem("Tercih", "Eski değer", "memory-race-upsert")
+        val requestSnapshot = enqueueMemoryMutation(
+            emptyList(), memory, MemoryMutationType.UPSERT, 100L, "request-op"
+        )
+        // Simulate a local edit while the request for request-op is still in flight.
+        val latestQueue = enqueueMemoryMutation(
+            requestSnapshot, memory.copy(detail = "Yeni değer"),
+            MemoryMutationType.UPSERT, 200L, "newer-op"
+        )
+
+        val acknowledged = listOf("request-op")
+        val remaining = acknowledged.fold(latestQueue) { current, operationId ->
+            acknowledgeMemoryMutation(current, operationId)
+        }
+
+        assertEquals(1, remaining.size)
+        assertEquals("newer-op", remaining.single().operationId)
+        assertEquals("Yeni değer", remaining.single().detail)
+    }
+
+    @Test fun batchAcknowledgementAppliedToLatestQueuePreservesConcurrentDelete() {
+        val memory = MemoryItem("Not", "Eski içerik", "memory-race-delete")
+        val requestSnapshot = enqueueMemoryMutation(
+            emptyList(), memory, MemoryMutationType.UPSERT, 100L, "inflight-upsert"
+        )
+        // A user deletion arrives after the sync snapshot was sent.
+        val latestQueue = enqueueMemoryMutation(
+            requestSnapshot, memory, MemoryMutationType.DELETE, 200L, "concurrent-delete"
+        )
+
+        val remaining = listOf("inflight-upsert").fold(latestQueue) { current, operationId ->
+            acknowledgeMemoryMutation(current, operationId)
+        }
+
+        assertEquals(1, remaining.size)
+        assertEquals("concurrent-delete", remaining.single().operationId)
+        assertEquals(MemoryMutationType.DELETE, remaining.single().operation)
+        assertEquals("", remaining.single().title)
+        assertEquals("", remaining.single().detail)
+    }
 }
