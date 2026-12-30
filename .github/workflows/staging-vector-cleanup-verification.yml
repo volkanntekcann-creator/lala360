@@ -26,7 +26,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: "2e9b1d0bbade0956cb60ca90daca1c7c"
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       GH_TOKEN: ${{ github.token }}
-      SOURCE_SHA: "65a92781a8b92d2e2c41e49c2c911f739497db00"
+      SOURCE_SHA: "8fdee0f2315130a8c045ec2e00918119860bf351"
     steps:
       - name: Checkout workflow control revision
         uses: actions/checkout@v6
@@ -37,7 +37,7 @@ jobs:
       - name: Checkout exact PR 151 source commit
         uses: actions/checkout@v6
         with:
-          ref: 65a92781a8b92d2e2c41e49c2c911f739497db00
+          ref: 8fdee0f2315130a8c045ec2e00918119860bf351
           path: source
 
       - name: Verify approval context and immutable source
@@ -67,6 +67,9 @@ jobs:
           grep -Fq 'index_name = "lala360-memory-staging"' wrangler.staging.toml
           grep -Fq 'namespace_id = "360012027"' wrangler.staging.toml
           grep -Fq 'crons = ["*/5 * * * *"]' wrangler.staging.toml
+          grep -Fq 'LALA_ENVIRONMENT = "staging"' wrangler.staging.toml
+          grep -Fq 'isTraceAllowed(env, userId)' src/v1.js
+          grep -Fq 'chat trace is restricted to the staging subject allowlist and fails closed' test/v1-worker.test.js
           if grep -Eq '^name = "lala360"$' wrangler.staging.toml; then
             echo "::error::Production Worker name found in staging config"
             exit 1
