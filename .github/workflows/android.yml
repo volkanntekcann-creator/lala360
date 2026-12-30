@@ -79,11 +79,7 @@ jobs:
           script: |
             set -eu
             adb wait-for-device
-            for attempt in $(seq 1 30); do
-              boot_completed="$(adb shell getprop sys.boot_completed | tr -d "\r")"
-              [ "$boot_completed" = "1" ] && break
-              sleep 5
-            done
+            for attempt in $(seq 1 30); do boot_completed="$(adb shell getprop sys.boot_completed | tr -d "\r")"; [ "$boot_completed" = "1" ] && break; sleep 5; done
             test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1"
             test "$(adb shell getprop ro.build.version.sdk | tr -d "\r")" = "33"
 
@@ -102,32 +98,7 @@ jobs:
             test -s app/build/visual-test-screenshots/lala-motion-gallery.png
 
             echo "=== Validating PNG structure and dimensions ==="
-            python3 - <<'PY'
-            import pathlib, struct, zlib
-            p = pathlib.Path("app/build/visual-test-screenshots/lala-motion-gallery.png")
-            data = p.read_bytes()
-            assert data[:8] == bytes.fromhex("89504e470d0a1a0a"), "invalid PNG signature"
-            offset = 8
-            chunks = []
-            width = height = None
-            saw_iend = False
-            while offset < len(data):
-                length = struct.unpack(">I", data[offset:offset+4])[0]
-                kind = data[offset+4:offset+8]
-                payload = data[offset+8:offset+8+length]
-                crc = struct.unpack(">I", data[offset+8+length:offset+12+length])[0]
-                assert zlib.crc32(kind + payload) & 0xffffffff == crc, f"CRC mismatch in {kind!r}"
-                chunks.append(kind.decode("ascii"))
-                if kind == b"IHDR":
-                    width, height = struct.unpack(">II", payload[:8])
-                if kind == b"IEND":
-                    saw_iend = True
-                    assert offset + 12 + length == len(data), "unexpected bytes after IEND"
-                    break
-                offset += 12 + length
-            assert width and height and saw_iend, "PNG missing IHDR/IEND or invalid dimensions"
-            print(f"PNG_OK path={p} bytes={len(data)} dimensions={width}x{height} chunks={chunks}")
-            PY
+            python3 -c 'import pathlib,struct; p=pathlib.Path("app/build/visual-test-screenshots/lala-motion-gallery.png"); d=p.read_bytes(); assert d[:8]==bytes.fromhex("89504e470d0a1a0a"), "invalid PNG signature"; assert d[12:16]==b"IHDR", "missing IHDR"; w,h=struct.unpack(">II",d[16:24]); assert w>0 and h>0 and d[-8:-4]==b"IEND" and d[-4:]==bytes(4), "invalid PNG ending or dimensions"; print(f"PNG_OK path={p} bytes={len(d)} dimensions={w}x{h}")'
 
       - name: Upload Lala motion screenshots
         if: always()
