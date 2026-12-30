@@ -17,6 +17,9 @@ internal class SessionExpiredException(message: String) : IllegalStateException(
 internal fun shouldRefreshAccessToken(expiresAtEpochSeconds: Long, nowEpochSeconds: Long): Boolean =
     expiresAtEpochSeconds <= nowEpochSeconds + 60
 
+internal fun matchesExpectedSessionOwner(expectedUserId: String?, actualUserId: String): Boolean =
+    expectedUserId == null || expectedUserId == actualUserId
+
 internal fun parseServerMemoryConsent(value: JSONObject): Boolean {
     val data = value.optJSONObject("data") ?: return false
     return data.opt("enabled") == java.lang.Boolean.TRUE
@@ -103,7 +106,7 @@ internal class AuthenticatedGatewayClient(
             "Kimlik doğrulamalı istekler için HTTPS sunucu adresi gerekli."
         }
         var session = sessionVault.load() ?: throw SessionExpiredException("Google oturumu bulunamadı.")
-        if (expectedUserId != null && session.userId != expectedUserId) {
+        if (!matchesExpectedSessionOwner(expectedUserId, session.userId)) {
             throw SessionExpiredException("Hafıza işleminin sahibi olan Google hesabı açık değil.")
         }
         if (shouldRefreshAccessToken(session.accessExpiresAtEpochSeconds, System.currentTimeMillis() / 1000L)) {
