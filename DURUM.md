@@ -420,5 +420,7 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Sesli yanıt sırasında görünür "Sesi durdur" kontrolü eklendi. Yeni mesaj gönderilince ve sesli yanıt kapatılınca devam eden TTS durdurulur.
 - TTS başlangıç/bitiş/hata callback'leri oynatma durumunu arayüzle eşleştirir.
 - Bu dal yalnızca TTS kontrolü değişikliğini içerir. Worker, D1, hafıza şeması, secret, staging ve production değiştirilmedi.
-- CI/APK doğrulaması bu temiz dal için bekleniyor; gerçek cihazda durdurma davranışı henüz test edilmedi.
+- PR #161 için Android CI #1094 (run ID `52709670861`) başarılı: Worker testleri, D1 migration uyumluluğu, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti. APK artifact ID `18222089792` (15.9 MB).
+- Maintenance Watchdog #252 (run ID `52709670838`) başarılı: Worker, Memory Lab doğrulamaları, Android test/build, APK imza doğrulaması ve artifact yüklemesi geçti.
+- Gerçek cihazda TTS durdurma davranışı henüz test edilmedi; PR #161 açık taslak, merge edilmedi.
 - PR #158 eski dalı koruyor; temiz dal üzerinden ayrı PR açılacak.
