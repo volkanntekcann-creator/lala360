@@ -19,12 +19,13 @@ class AuthSessionVaultTest {
         assertEquals(session, vault.load())
     }
 
-    @Test fun clearRemovesOnlyTheEncryptedSession() {
-        val store = FakeStore("encrypted:existing")
+    @Test fun clearRemovesSessionButRetainsDeviceAccountBinding() {
+        val store = FakeStore("encrypted:existing", boundUserId = "google:user-a")
         val vault = AuthSessionVault(store, PrefixCipher())
         assertTrue(vault.clear())
         assertNull(vault.load())
         assertNull(store.value)
+        assertEquals("google:user-a", store.boundUserId)
     }
 
     @Test fun rejectsIncompleteSessionWithoutOverwritingExistingValue() {
@@ -47,7 +48,10 @@ class AuthSessionVaultTest {
         assertFalse(isAccountBoundToSession("google:user-a", ""))
     }
 
-    private class FakeStore(var value: String? = null) : AuthSessionStore {
+    private class FakeStore(
+        var value: String? = null,
+        val boundUserId: String? = null
+    ) : AuthSessionStore {
         override fun readEncryptedSession(): String? = value
         override fun writeEncryptedSession(value: String): Boolean {
             this.value = value
