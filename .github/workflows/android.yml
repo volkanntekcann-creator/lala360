@@ -32,7 +32,7 @@ jobs:
               raise SystemExit("GOOGLE_WEB_CLIENT_ID is missing from wrangler.staging.toml")
 
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
-              env_file.write(f"LALA360_GOOGLE_WEB_CLIENT_ID={client_id}\\n")
+              env_file.write(f"LALA360_GOOGLE_WEB_CLIENT_ID={client_id}\n")
           PY
 
       - name: Set up JDK 17
