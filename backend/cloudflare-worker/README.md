@@ -48,6 +48,7 @@ The existing Android MVP continues to use the legacy `POST /chat` route and its 
 - `GET /v1/memory-cleanup`: list up to 25 failed vector-cleanup jobs for the authenticated account; returns identifiers and status metadata only, never memory content or vector IDs.
 - `POST /v1/memory-cleanup/:memoryId/retry`: requeue one failed cleanup job owned by the authenticated account. The scheduled worker performs the retry; this endpoint does not call Vectorize directly.
 - `POST /v1/chat`: JWT-authenticated chat with server-verified memory context and optional Vectorize retrieval.
+- `GET|PUT /v1/privacy/memory-consent`: authenticated, user-bound memory-transfer consent. Missing rows are disabled; only an explicit `PUT` with the supported consent version changes the state. Every grant/revocation is appended to a minimal audit table.
 
 Session-authenticated data API requests (`/v1/chat`, `/v1/memories/*`, and `/v1/memory-cleanup/*`) share a per-user rate-limit key through the existing `AUTH_CHALLENGE_LIMITER` binding. With the current Wrangler simple limit, the threshold is 10 requests per 60 seconds per user. The login challenge continues to use a separate IP-prefixed key. If the limiter binding is missing or unavailable, these data API requests fail closed with HTTP 503; exceeded limits return HTTP 429. The Google sign-in, refresh, and logout endpoints are not covered by this per-user limiter and remain a separate hardening task.
 
