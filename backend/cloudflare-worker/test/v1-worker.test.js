@@ -210,8 +210,13 @@ function fakeD1() {
 }
 
 
-test("memory consent defaults to disabled and is isolated by authenticated user", async () => {
+test("memory consent defaults to disabled and blocks memory for users without a server record", async () => {
   const DB = fakeD1();
+  DB.rows.push({
+    id: "default-off-memory", user_id: "user-b",
+    content: JSON.stringify({ title: "Synthetic", detail: "SYNTHETIC_DEFAULT_OFF_77A1" }),
+    type: "manual", created_at: new Date().toISOString(), updated_at: new Date().toISOString()
+  });
   const response = await worker.fetch(request("/v1/privacy/memory-consent", {
     headers: authHeaders("user-b")
   }), apiEnv({ DB }));
@@ -220,6 +225,17 @@ test("memory consent defaults to disabled and is isolated by authenticated user"
     enabled: false, consent_version: "v1", updated_at: null
   });
   assert.equal(DB.consents.some(row => row.user_id === "user-b"), false);
+
+  let received;
+  const chat = await worker.fetch(request("/v1/chat", {
+    method: "POST", headers: authHeaders("user-b"),
+    body: JSON.stringify({ message: "Bu notu kullanma", memory_permission: true, memory_ids: ["default-off-memory"] })
+  }), apiEnv({ DB, AI: { run: async (_model, input) => {
+    received = input.messages;
+    return { response: "Sabit sentetik yanıt." };
+  } } }));
+  assert.equal(chat.status, 200);
+  assert.equal(JSON.stringify(received).includes("SYNTHETIC_DEFAULT_OFF_77A1"), false);
 });
 
 test("explicit consent grant and revocation are audited and gate subsequent chat requests", async () => {
