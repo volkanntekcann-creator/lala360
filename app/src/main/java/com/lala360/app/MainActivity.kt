@@ -284,7 +284,7 @@ class MainActivity : ComponentActivity() {
                                     sessionVault.clear()
                                     session = null
                                 }
-                                Toast.makeText(this@MainActivity, "Bu cihazda hafıza kullanımı hemen durduruldu. Sunucu izni bağlantı kurulunca tekrar kapatılacak.", Toast.LENGTH_LONG).show()
+                                Toast.makeText(this@MainActivity, "Bu cihazda hafıza kullanımı hemen durduruldu. Sunucu izni bir sonraki oturum açma denemesinde tekrar kapatılacak.", Toast.LENGTH_LONG).show()
                             }
                         }
                     } else {
