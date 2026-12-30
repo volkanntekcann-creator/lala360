@@ -4,6 +4,7 @@ import { deleteMemoryVector, retrieveRelevantMemories, vectorIdForUserMemory } f
 const MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 const MAX_CHAT_BYTES = 24000;
 const MAX_MEMORY_BYTES = 6000;
+const MEMORY_CONSENT_VERSION = "v1";
 const JWT_CLOCK_SKEW_SECONDS = 60;
 
 const SYSTEM_PROMPT = `Sen Lala'sın: kullanıcının Türkçe konuşan, güvenilir, doğal ve düşünceli dijital yol arkadaşısın.
@@ -134,6 +135,42 @@ async function readJson(request, maxBytes, requestId) {
   } catch {
     return { response: fail("INVALID_JSON", "Geçerli bir JSON gönderilmelidir.", 400, requestId) };
   }
+}
+
+async function handleMemoryConsent(request, env, userId, requestId) {
+  if (!env.DB || typeof env.DB.prepare !== "function") {
+    return fail("DATABASE_UNAVAILABLE", "Hafıza izni servisi yapılandırılmamış.", 503, requestId);
+  }
+  if (request.method === "GET") {
+    const row = await env.DB.prepare(
+      "SELECT enabled, consent_version, updated_at FROM memory_consent WHERE user_id = ?"
+    ).bind(userId).first();
+    return json({
+      enabled: row?.enabled === 1,
+      consent_version: row?.consent_version || MEMORY_CONSENT_VERSION,
+      updated_at: row?.updated_at || null
+    }, 200, requestId);
+  }
+  const parsed = await readJson(request, 1024, requestId);
+  if (parsed.response) return parsed.response;
+  const body = parsed.value;
+  if (Object.keys(body).some(key => !["enabled", "consent_version"].includes(key)) ||
+      typeof body.enabled !== "boolean" ||
+      body.consent_version !== MEMORY_CONSENT_VERSION) {
+    return fail("INVALID_MEMORY_CONSENT", "Hafıza izni için geçerli enabled ve consent_version alanları gereklidir.", 400, requestId);
+  }
+  const now = new Date().toISOString();
+  const eventId = crypto.randomUUID();
+  const enabled = body.enabled ? 1 : 0;
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO memory_consent (user_id, enabled, consent_version, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET enabled = excluded.enabled, consent_version = excluded.consent_version, updated_at = excluded.updated_at"
+    ).bind(userId, enabled, MEMORY_CONSENT_VERSION, now),
+    env.DB.prepare(
+      "INSERT INTO memory_consent_events (event_id, user_id, enabled, consent_version, source, created_at) VALUES (?, ?, ?, ?, 'android_app', ?)"
+    ).bind(eventId, userId, enabled, MEMORY_CONSENT_VERSION, now)
+  ]);
+  return json({ enabled: body.enabled, consent_version: MEMORY_CONSENT_VERSION, updated_at: now }, 200, requestId);
 }
 
 async function handleMemoryCleanup(request, env, url, userId, requestId) {
@@ -301,7 +338,18 @@ async function handleChat(request, env, userId, requestId) {
   if (message.length > 8000) return fail("MESSAGE_TOO_LONG", "Mesaj en fazla 8000 karakter olabilir.", 413, requestId);
 
   const hasValidMemoryPermission = typeof body.memory_permission === "boolean";
-  const memoryAllowed = hasValidMemoryPermission && body.memory_permission === true;
+  let serverConsentEnabled = false;
+  if (env.DB && typeof env.DB.prepare === "function") {
+    try {
+      const consent = await env.DB.prepare(
+        "SELECT enabled FROM memory_consent WHERE user_id = ?"
+      ).bind(userId).first();
+      serverConsentEnabled = consent?.enabled === 1;
+    } catch {
+      serverConsentEnabled = false;
+    }
+  }
+  const memoryAllowed = serverConsentEnabled && hasValidMemoryPermission && body.memory_permission === true;
   const historyAllowed = hasValidMemoryPermission;
   const rawMemoryIds = memoryAllowed && body.memory_ids !== undefined ? body.memory_ids : [];
   if (!Array.isArray(rawMemoryIds) || rawMemoryIds.length > 20 ||
@@ -408,7 +456,8 @@ export default {
     const isChat = url.pathname === "/v1/chat";
     const isMemories = url.pathname === "/v1/memories" || url.pathname.startsWith("/v1/memories/");
     const isCleanup = url.pathname === "/v1/memory-cleanup" || url.pathname.startsWith("/v1/memory-cleanup/");
-    if (!isChat && !isMemories && !isCleanup) {
+    const isMemoryConsent = url.pathname === "/v1/privacy/memory-consent";
+    if (!isChat && !isMemories && !isCleanup && !isMemoryConsent) {
       return fail("NOT_FOUND", "İstenen kaynak bulunamadı.", 404, requestId);
     }
     const cleanupRetryPath = url.pathname.startsWith("/v1/memory-cleanup/") &&
@@ -419,7 +468,8 @@ export default {
         (isCleanup && !(
           (url.pathname === "/v1/memory-cleanup" && request.method === "GET") ||
           (cleanupRetryPath && request.method === "POST")
-        ))) {
+        )) ||
+        (isMemoryConsent && !["GET", "PUT"].includes(request.method))) {
       return fail("METHOD_NOT_ALLOWED", "Bu HTTP yöntemi bu kaynak için desteklenmiyor.", 405, requestId);
     }
 
@@ -451,6 +501,7 @@ export default {
     }
 
     try {
+      if (isMemoryConsent) return await handleMemoryConsent(request, env, identity.userId, requestId);
       if (isCleanup) return await handleMemoryCleanup(request, env, url, identity.userId, requestId);
       if (isMemories) return await handleMemories(request, env, url, identity.userId, requestId);
       return await handleChat(request, env, identity.userId, requestId);
