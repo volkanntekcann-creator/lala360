@@ -58,11 +58,8 @@ class LalaMotionVisualTest {
         // Store under the instrumentation APK package so CI can reliably use run-as
         // without depending on the target app's sandbox lifecycle.
         val context = InstrumentationRegistry.getInstrumentation().context
-        val outputDir = File(context.filesDir, "lala-visual-tests")
-        assertTrue("Screenshot directory could not be created", outputDir.exists() || outputDir.mkdirs())
-
-        val screenshot = File(outputDir, "lala-motion-gallery.png")
-        screenshot.outputStream().use { stream ->
+        val screenshot = File(context.filesDir, "lala-motion-gallery.png")
+        context.openFileOutput(screenshot.name, android.content.Context.MODE_PRIVATE).use { stream ->
             assertTrue("PNG screenshot could not be encoded", bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream))
         }
         assertTrue("Screenshot file is empty", screenshot.length() > 0L)
