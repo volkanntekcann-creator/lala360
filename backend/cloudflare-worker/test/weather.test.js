@@ -70,7 +70,7 @@ test("weather route returns real provider fields and attribution for a city", as
     assert.match(body.reply, /2,4 °C/);
     assert.match(body.reply, /Anlık yağış ölçümü: 0 mm/);
     assert.match(body.reply, /Weather data provided by Visual Crossing Weather/);
-    assert.match(body.reply, /https:\/\/www\\.visualcrossing\\.com/);
+    assert.match(body.reply, /https:\/\/www\.visualcrossing\.com/);
     assert.match(requestedUrl, /Eski%C5%9Fehir/);
     assert.doesNotMatch(requestedUrl, /key=/i);
     assert.match(requestedUrl, /lang=tr/);
