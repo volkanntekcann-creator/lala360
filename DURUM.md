@@ -548,3 +548,16 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Birleşik testlerin güncel PR head'inde CI sonucu bekleniyor. Gerçek D1 migration uygulanmadı.
 
 - Google ID token doğrulaması için sentetik RS256 testleri eklendi: imza, issuer, audience, expiration, nonce, nbf ve azp kontrolleri; yeni test head CI doğrulamasını bekliyor.
+
+
+### PR #187 — güncel CI doğrulaması
+
+- Son test head: `06a822e3d78f3653e1cdc96fadc959656c74c250`.
+- Android CI run `52821752061`: başarılı; Worker `120/120`, SQLite migrations `0001–0009` ve server consent şeması doğrulandı, staging config statik kontrolü geçti, Android unit-test görevi geçti, Debug APK üretildi ve v2 imzası doğrulandı.
+- Maintenance Watchdog run `52821751957`: başarılı; Worker `120/120`, Android build ve APK v2 imzası doğrulandı.
+- Android APK artifact `18270702155`, SHA-256 `fa134ecee8834671d961725b5cdcf94a75d3b044cad6a1ed9b1b050cb74e5a87`.
+- Watchdog APK artifact `18271290118`, SHA-256 `b09c68f0981da816fd50752a92b9e649fa3f78ae0d2102f495cc0c4392c9bba7`.
+- Önceki iki CI denemesinde legacy `/chat` için eski hafıza aktarımını bekleyen bir test başarısız oldu. Uygulama fail-closed sözleşmesine göre düzeltildi; ilgili test güncellendi. Son iki CI run tamamen başarılı.
+- Google ID token testleri RS256 imza, issuer, audience, expiration, nonce, nbf ve azp doğrulamasını sentetik anahtarlarla kapsıyor.
+- Gerçek Cloudflare staging hesabı, D1, Vectorize ve secret varlığı bu CI'da incelenmedi; yalnızca statik yapılandırma doğrulandı.
+- PR #187 açık ve mergeable; birleştirme için kullanıcı onayı bekleniyor. Migration 0008 remote staging veya production'a uygulanmadı.
