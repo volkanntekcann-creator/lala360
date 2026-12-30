@@ -411,9 +411,7 @@ class MainActivity : ComponentActivity() {
         }
         val decoded = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
         check(decoded.isValid) { "Hafıza işlem kuyruğu okunamadı; kayıtlar korunuyor." }
-        val pending = decoded.entries.filter {
-            includeUploads || it.operation == MemoryMutationType.DELETE
-        }
+        val pending = pendingMemoryMutations(decoded.entries, includeUploads)
         if (pending.isNotEmpty()) {
             val acknowledged = withContext(Dispatchers.IO) {
                 AuthApi(STAGING_API_URL).syncOutbox(session.accessToken, pending)
