@@ -911,7 +911,7 @@ test("authenticated API is rate limited by user and fails closed when limiter is
 
 test("legacy tombstone without a queue record is reconciled into a cleanup job", async () => {
   const DB = fakeD1();
-  DB.deletions.push({ user_id: "user-a", memory_id: "legacy-deleted-memory", deleted_at: fixedNow });
+  DB.deletions.push({ user_id: "user-a", memory_id: "legacy-deleted-memory", deleted_at: new Date().toISOString() });
   const deletedVectorIds = [];
   const response = await worker.fetch(request("/v1/memories/legacy-deleted-memory", {
     method: "DELETE", headers: authHeaders("user-a")
@@ -932,7 +932,7 @@ test("vector deletion failure is reported as pending while logical deletion rema
   const DB = fakeD1();
   DB.rows.push({
     id: "synthetic-vector-failure", user_id: "user-a", content: "synthetic",
-    type: "manual", created_at: fixedNow, updated_at: fixedNow
+    type: "manual", created_at: new Date().toISOString(), updated_at: new Date().toISOString()
   });
   const response = await worker.fetch(request("/v1/memories/synthetic-vector-failure", {
     method: "DELETE", headers: authHeaders("user-a")
