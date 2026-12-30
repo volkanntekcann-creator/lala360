@@ -496,3 +496,20 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Konum izni yalnızca şehir adı mesajda bulunmadığında hava durumu sorgusu sırasında istenir; ham koordinatlar Worker'a gönderilmez ve saklanmaz. Mevcut uygulama/veriler korunur.
 - Bu incelemede kod, Worker, D1, secret, staging, production veya kullanıcıya yayın üzerinde değişiklik yapılmadı.
 - Sıradaki görev: PR #164 değişikliklerini güncel main üzerine temiz bir dalda yeniden oluşturmak, çakışmaları gidermek ve test/CI/APK doğrulamasını tekrarlamak. Ardından staging Worker dağıtımı için kullanıcı onayı alınmalı; fiziksel cihaz testi bundan sonra yapılmalıdır.
+
+
+## 2026-12-30 — 90 günlük ticari doğrulama ve pilot hazırlık denetimi
+
+- Kullanıcının Lala360 özel devam emri doğrultusunda güncel `main` (`e9e00418f1ac2335529691e4797d101cc2c26909`) ve açık PR'lar salt-okunur incelendi.
+- Ürün tabanı: Kotlin + Jetpack Compose Android; Cloudflare Worker + D1; mevcut ana uygulama 0.3.3 / versionCode 6. Ana kullanıcı akışı sohbet, yerel hafıza ve ayarlardır. Sesli giriş ve TTS durdurma kullanıcı tarafından önceki cihaz testlerinde doğrulanmıştır.
+- Kritik pilot engeli: Android istemcisi hâlâ ortak `LALA_CLIENT_TOKEN` ile legacy `/chat` yolunu kullanıyor. Keystore token'ı cihazda şifreli saklar ancak ortak APK istemci sırrı kullanıcı kimlik doğrulaması değildir; Worker README de bunu kontrollü özel test sınırı olarak tanımlar.
+- `/v1` Google oturum ve hesap kapsamlı API altyapısı vardır; ancak ana Android istemcisi henüz bu akışa bağlanmamıştır. PR #172 taslak ve CI/Watchdog başarılı olsa da staging ve fiziksel cihaz OAuth testi bekler.
+- `/v1/chat` hafıza erişim iznini hâlâ istemciden gelen `memory_permission` Boolean'ına göre hesaplar. Kullanıcıya bağlı sunucu izin tablosu/endpoint'i yoktur. PR #175 yalnızca 149 satırlık tasarım/uygulama planı dokümanıdır; uygulama kodu veya migration değildir. CI Android #52794122090 başarılıdır.
+- Main Worker hafıza silme işleminde D1 tombstone ve satır silme yapar; Vectorize temizliği başarısız olursa hata loglanır, kalıcı yeniden deneme kuyruğu main dalında bulunmaz. PR #151 bu açığı kapatmayı hedefler; migration 0007 önerir, CI #52559370332 ve Watchdog #52559370213 başarılıdır. PR #170 bu dala bağımlıdır; PR #151 migration zinciri ve PR #175 izin migration'ı birlikte uzlaştırılmalıdır.
+- PR #174 hava durumu CI #52787487802 ve Watchdog #52787487752 başarılıdır; gerçek cihaz ve staging doğrulaması yoktur. Pilot güvenlik ve temel değer doğrulamasından daha düşük önceliğe alındı.
+- PR #173 izole Worker CI, PR #163 outbox testi ve eski Google oturum dalları ayrıca incelendi; bağımlı/eski tabanlı PR'lar doğrudan main'e alınmamalıdır. PR #149/#167 eski/çakışan oturum denemeleridir; #172 tercih edilen temel olarak tutulur.
+- Repo taramasında pilot analitiği/ürün olayları, fiyat testi, gerçek kullanıcı araştırması veya tamamlanmış pilot sonucu kanıtı bulunmadı. Bu bir yokluk bulgusudur; gerçek kullanıcı sonucu uydurulmamıştır.
+- `docs/PILOT_90_DAY_VALIDATION.md` oluşturuldu: 90 günlük aşamalar, pilot kapıları, ölçüm sözlüğü, başlangıç başarı eşikleri, 5 katılımcı/30 günlük küçük pilot varsayımı, fiyat hipotezleri (99/149/199 TL) ve durdurma koşulları tanımlandı. Bu değerler sonuç değil, test edilecek hipotezlerdir.
+- Kalıcı analitik olay tablosu veya yeni D1 şeması oluşturulmadı. Sunucu tarafı hafıza izni ve silme kuyruğu D1 migration gerektirir; kullanıcıdan ayrıca açık onay alınmadan migration/dağıtım yapılmayacaktır.
+- Staging, production, Worker secret, D1, Vectorize, Android yayın/merge ve kullanıcı verileri değiştirilmedi.
+- Sıradaki görev: migration 0007 Vectorize cleanup ile sunucu tarafı hafıza izin şemasının çakışmasını çözmek; gerekli tablo/endpoint, veri minimizasyonu ve rollback etkisini kullanıcıya açıklayıp açık onay almak. Ardından küçük ve ayrı PR'larla kodlama/test yapılmalıdır.
