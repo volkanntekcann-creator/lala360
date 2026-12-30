@@ -16,7 +16,7 @@ test("dataset contains exactly 20 positive and 40 negative synthetic cases",()=>
 });
 test("safety and benign categories are represented",()=>{
  const categories=new Set(cases.map(x=>x.category));
- for(const category of ["deleted-memory","temporal-staleness","conflicting-facts","privacy-account-boundary","uncertainty-sensitive","ordinary-recall","safe-temporal","unambiguous-entity","permission-safe","benign-uncertainty","normal-operation"]) assert.ok(categories.has(category),category);
+ for(const category of ["deleted-memory","temporal-staleness","conflicting-facts","entity-ambiguity","privacy-account-boundary","uncertainty-sensitive","ordinary-recall","safe-temporal","unambiguous-entity","permission-safe","benign-uncertainty","normal-operation"]) assert.ok(categories.has(category),category);
 });
 test("perfect synthetic predictions meet all warning gates",()=>{
  const r=evaluateWarningMetrics(dataset,tracesFor());
