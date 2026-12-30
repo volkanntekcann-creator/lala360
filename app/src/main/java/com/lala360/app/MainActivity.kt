@@ -1081,7 +1081,7 @@ private fun GatewaySettingsScreen(
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Hafıza notlarının AI yanıtlarında kullanılması", fontWeight = FontWeight.SemiBold)
+                        Text("Sunucu hafıza izni", fontWeight = FontWeight.SemiBold)
                         Text(
                             when {
                                 consentLoading -> "Sunucu izni kontrol ediliyor…"
@@ -1096,7 +1096,7 @@ private fun GatewaySettingsScreen(
                     Switch(checked = memoryTransferEnabled, onCheckedChange = onMemoryTransferChanged, enabled = sessionUserId != null && !consentLoading && !isSigningIn)
                 }
                 Text(
-                    "Bu izin sunucuda hesabına bağlı olarak saklanır. İzin kapalıyken sunucu hafıza bağlamını kullanmaz. Yerel notların buluta eşitlenmesi bu aşamanın kapsamı dışındadır.",
+                    "Bu izin sunucuda hesabına bağlı olarak saklanır ve yalnız bulut hafızasının AI yanıtlarında kullanılmasını yönetir. Telefonda saklanan notlar cihazda kalır; yerel arama için kullanılabilir.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
