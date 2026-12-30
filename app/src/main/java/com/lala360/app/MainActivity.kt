@@ -466,8 +466,7 @@ private suspend fun syncPendingMemories(
     if (!initial.isValid) return@withLock
 
     // Snapshot only exact-account entries. Blank/legacy entries are deliberately excluded.
-    val eligible = pendingMemoryMutationsForUser(initial.entries, activeUserId)
-        .filter { allowUpserts || it.operation == MemoryMutationType.DELETE }
+    val eligible = pendingMemoryMutationsForUser(initial.entries, activeUserId, allowUpserts)
     for (entry in eligible) {
         try {
             api.syncMemoryMutation(entry)
