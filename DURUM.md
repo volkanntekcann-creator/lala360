@@ -604,3 +604,14 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Google OAuth debug package must be `com.lala360.app.test` due the preserved debug suffix. Android OAuth client package/SHA-1 and Worker `GOOGLE_ANDROID_CLIENT_ID` mapping have not been live-verified.
 - No physical-device sign-in, live Cloudflare staging diagnostics, remote migration or deployment was performed. Local memory-to-D1/Vectorize sync remains separate work.
 - PR #189, `2c9ea2adc486b5defc6fdf3d87365efa1f462905` squash-merge commit'iyle 30 Aralık 2026'da `main` dalına birleştirildi. Android JWT oturumu ve server-side consent istemci entegrasyonu main'de; staging/production dağıtımı ve remote migration yapılmadı.
+
+
+## 2026-12-31 — Android hesap kapsamlı yerel hafıza outbox eşitlemesi
+
+- Android outbox kayıtlarına `ownerUserId` alanı eklendi. Yeni işlemler yalnızca o anda açık Google hesabıyla ilişkilendirilir; oturum yokken oluşturulan ve eski sürümden gelen sahipsiz kuyruk kayıtları hiçbir hesaba otomatik bağlanmaz.
+- Eşitleme yalnızca sunucudan okunan hafıza izni açık olduğunda çalışır. İzin kapalıysa, oturum yoksa veya hesap kimliği eşleşmiyorsa sunucuya not gönderilmez.
+- UPSERT mevcut `POST /v1/memories` uç noktasını sabit yerel ID ile kullanır; aynı ID mevcutsa `PUT` ile günceller. Sunucu tombstone yanıtı yeniden oluşturma olarak ele alınmaz. DELETE mevcut authenticated DELETE uç noktasını kullanır.
+- Başarılı yanıt sonrası outbox yeniden okunur ve yalnızca aynı `operationId` silinir. Ağ hatası, hesap uyuşmazlığı veya sunucu tombstone çatışmasında kayıt kuyrukta kalır.
+- Başlık ve ayrıntı sunucudaki tek metin alanına okunabilir satırlar halinde aktarılır. Bu PR yalnızca Android -> Worker gönderimini kapsar; sunucudaki notları cihaza indirme/çoklu cihaz birleştirme bu kapsamda değildir.
+- Migration, D1 şeması, Worker kodu, staging/production ve uygulama yayını değiştirilmedi. Yerel notlar ve mevcut kurulum korunur.
+- Test/CI/APK sonuçları PR doğrulaması tamamlandığında bu kayda eklenecektir.
