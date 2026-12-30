@@ -235,7 +235,7 @@ test("false memory permission preserves supplied clean history but discards all 
   assert.deepEqual(await response.json(), { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
 });
 
-test("true memory permission supplies notes and returns model provenance", async () => {
+test("true client memory permission still cannot send saved notes through the legacy shared-token route", async () => {
   let received;
   const response = await worker.fetch(authorized({
     message: "Ece'nin favori rengi ne?",
@@ -244,10 +244,10 @@ test("true memory permission supplies notes and returns model provenance", async
     memories: [{ title: "Kurgusal kişi", detail: "Ece'nin favori rengi mor." }]
   }), {
     LALA_CLIENT_TOKEN: token,
-    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit sahte AI yanıtı: mor." }; } }
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit sahte AI yanıtı." }; } }
   });
   assert.equal(response.status, 200);
-  assert.ok(received.some(item => item.content.includes("Ece'nin favori rengi mor.")));
+  assert.equal(received.some(item => item.content.includes("Ece'nin favori rengi mor.")), false);
   assert.ok(received.some(item => item.content === "Bunu daha önce konuşmuştuk."));
-  assert.deepEqual(await response.json(), { reply: "Sabit sahte AI yanıtı: mor.", memory_source: "model" });
+  assert.deepEqual(await response.json(), { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
 });
