@@ -439,3 +439,12 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Kullanıcı PR #169 APK'sını Android'e yüklerken "Paket ayrıştırılmasında bir sorun oluştu" hatası bildirdi. İndirilen APK'nın ZIP bütünlüğü sağlam ve CI v2 imza doğrulaması başarılıydı; cihazdaki gerçek kurulum hatasının kesin kök nedeni henüz doğrulanmadı.
 - APK imza uyumluluğunu genişletmek için CI debug imzalama ayarında v1 (JAR) ve v2 şemaları birlikte etkinleştirildi. Bu, yalnızca test APK'sı imzalama yapılandırmasıdır; uygulama kodu, paket kimliği, Worker, D1, hafıza/veritabanı şeması veya kurulu uygulama değişmedi.
 - Yeni CI ve APK imza doğrulaması bekleniyor. Yeni APK'nın fiziksel cihaz kurulumu henüz doğrulanmadı. PR #169 açık taslak; merge/yayın yapılmadı.
+
+
+## 2026-12-30 — PR #169 cihaz testi ve imza yapılandırması düzeltmesi
+
+- Kullanıcı PR #169 test APK'sını Android 13 cihazına başarıyla kurdu; uygulama açıldı.
+- Fiziksel cihazda üç davranış ayrı ayrı doğrulandı: görünür "Sesi durdur" düğmesi TTS'yi kesiyor; yeni mesaj gönderildiğinde önceki TTS kesilip yeni mesaja geçiliyor; sesli yanıt ayarı kapatıldığında TTS hemen duruyor.
+- Son imza uyumluluğu commit'inde Android Gradle Kotlin DSL derleme hatası bulundu: signingConfig mutable property üzerinden doğrudan ayarlanamaz. Android CI #1148 ve Maintenance Watchdog #269 bu derleme yapılandırması hatası nedeniyle başarısız oldu; APK üretilmedi.
+- Düzeltme: v1 ve v2 imza bayrakları ciDebug signing config tanımının içine taşındı. Yeni commit için CI/APK doğrulaması yeniden bekleniyor.
+- PR #169 açık taslak; merge veya kullanıcıya yayın yapılmadı. Mevcut ana uygulama ve verileri, Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi.
