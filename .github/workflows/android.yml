@@ -68,15 +68,64 @@ jobs:
 
       - name: Run Lala motion visual test on emulator
         uses: ReactiveCircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 33
           arch: x86_64
           target: google_apis
           emulator-boot-timeout: 900
           disable-animations: true
-          script: bash -lc 'set -eu; adb start-server; for attempt in $(seq 1 12); do if adb devices | grep -Eq "^emulator-[0-9]+[[:space:]]+device$"; then break; fi; adb start-server || true; sleep 5; done; adb wait-for-device; for attempt in $(seq 1 30); do boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r" || true)"; if [ "$boot_completed" = "1" ]; then break; fi; sleep 5; done; test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1"; test "$(adb shell getprop ro.build.version.sdk | tr -d "\r")" = "33"; gradle --no-daemon connectedDebugAndroidTest; mkdir -p app/build/visual-test-screenshots; echo "Checking connected emulator"; adb devices -l; echo "Listing Lala packages"; adb shell pm list packages | grep -E "lala360|androidx.test" || true; echo "Checking target app package path"; adb shell pm path com.lala360.app || true; echo "Checking target app run-as access"; adb shell run-as com.lala360.app id || true; echo "Checking screenshot inside target app sandbox"; if ! adb shell run-as com.lala360.app sh -c "test -s files/lala-motion-gallery.png"; then echo "Screenshot missing or inaccessible in target app sandbox"; adb shell run-as com.lala360.app ls -la files || true; adb shell pm list packages | grep "com.lala360.app" || true; exit 1; fi; adb exec-out run-as com.lala360.app cat files/lala-motion-gallery.png > app/build/visual-test-screenshots/lala-motion-gallery.png; echo "Checking extracted PNG signature"; test "$(od -An -tx1 -N8 app/build/visual-test-screenshots/lala-motion-gallery.png | tr -d " \n")" = "89504e470d0a1a0a"; test -s app/build/visual-test-screenshots/lala-motion-gallery.png'
+          script: |
+            set -euo pipefail
+            adb wait-for-device
+            for attempt in $(seq 1 30); do
+              boot_completed="$(adb shell getprop sys.boot_completed | tr -d "\r")"
+              [ "$boot_completed" = "1" ] && break
+              sleep 5
+            done
+            test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1"
+            test "$(adb shell getprop ro.build.version.sdk | tr -d "\r")" = "33"
+
+            echo "Application and instrumentation package IDs are logged by the test itself"
+            gradle --no-daemon connectedDebugAndroidTest
+
+            mkdir -p app/build/visual-test-screenshots
+            echo "=== Instrumentation package evidence ==="
+            adb logcat -d -s LalaMotionVisualTest:I
+            echo "=== Installed Lala/test packages after instrumentation ==="
+            adb shell pm list packages | grep -E "lala360|androidx.test" || true
+
+            echo "=== Pulling MediaStore screenshot ==="
+            adb shell ls -l /sdcard/Pictures/Lala360Test/
+            adb pull /sdcard/Pictures/Lala360Test/lala-motion-gallery.png app/build/visual-test-screenshots/lala-motion-gallery.png
+            test -s app/build/visual-test-screenshots/lala-motion-gallery.png
+
+            echo "=== Validating PNG structure and dimensions ==="
+            python3 - <<'PY'
+            import pathlib, struct, zlib
+            p = pathlib.Path("app/build/visual-test-screenshots/lala-motion-gallery.png")
+            data = p.read_bytes()
+            assert data[:8] == bytes.fromhex("89504e470d0a1a0a"), "invalid PNG signature"
+            offset = 8
+            chunks = []
+            width = height = None
+            saw_iend = False
+            while offset < len(data):
+                length = struct.unpack(">I", data[offset:offset+4])[0]
+                kind = data[offset+4:offset+8]
+                payload = data[offset+8:offset+8+length]
+                crc = struct.unpack(">I", data[offset+8+length:offset+12+length])[0]
+                assert zlib.crc32(kind + payload) & 0xffffffff == crc, f"CRC mismatch in {kind!r}"
+                chunks.append(kind.decode("ascii"))
+                if kind == b"IHDR":
+                    width, height = struct.unpack(">II", payload[:8])
+                if kind == b"IEND":
+                    saw_iend = True
+                    assert offset + 12 + length == len(data), "unexpected bytes after IEND"
+                    break
+                offset += 12 + length
+            assert width and height and saw_iend, "PNG missing IHDR/IEND or invalid dimensions"
+            print(f"PNG_OK path={p} bytes={len(data)} dimensions={width}x{height} chunks={chunks}")
+            PY
 
       - name: Upload Lala motion screenshots
         if: always()
@@ -84,7 +133,7 @@ jobs:
         with:
           name: lala-motion-visual-test-screenshots
           path: app/build/visual-test-screenshots/
-          if-no-files-found: warn
+          if-no-files-found: error
 
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
