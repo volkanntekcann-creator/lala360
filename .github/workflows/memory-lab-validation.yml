@@ -71,8 +71,8 @@ jobs:
           node --check backend/memory-lab/warning_metrics.mjs
       - name: Run orchestration, queue, Worker adapter, and API trace tests
         run: node --test backend/memory-lab/run_lab.test.mjs backend/memory-lab/experiment_queue.test.mjs backend/memory-lab/worker_adapter.test.mjs backend/cloudflare-worker/test/worker.test.js
-      - name: Validate warning calibration dataset and metrics
-        run: node --test backend/memory-lab/warning_metrics.test.mjs backend/memory-lab/warning_calibration_dataset.test.mjs
+      - name: Validate warning calibration dataset, independent annotations, and metrics
+        run: node --test backend/memory-lab/warning_metrics.test.mjs backend/memory-lab/warning_calibration_dataset.test.mjs backend/memory-lab/warning_calibration_annotations.test.mjs
       - name: Validate benchmark dataset
         run: node backend/memory-lab/validate_dataset.mjs
       - name: Run evaluator regression tests
