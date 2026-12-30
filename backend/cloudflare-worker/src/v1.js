@@ -245,12 +245,11 @@ async function handleMemories(request, env, url, userId, requestId) {
       "EXISTS (SELECT 1 FROM memory_deletions WHERE memory_id = ? AND user_id = ?) AS tombstone_exists"
     ).bind(id, userId, id, userId, id, userId, id, userId).first();
 
-    if (!state?.memory_exists && !state?.sync_exists && !state?.cleanup_status) {
-      if (state?.tombstone_exists) return json({ deleted: true }, 200, requestId);
+    if (!state?.memory_exists && !state?.sync_exists && !state?.cleanup_status && !state?.tombstone_exists) {
       return fail("MEMORY_NOT_FOUND", "Hafıza kaydı bulunamadı.", 404, requestId);
     }
     if (state.cleanup_status) {
-      return json({ deleted: true }, 200, requestId);
+      return json({ deleted: true, vector_cleanup: state.cleanup_status }, 200, requestId);
     }
 
     const deletedAt = new Date().toISOString();
@@ -266,6 +265,7 @@ async function handleMemories(request, env, url, userId, requestId) {
         "INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, status, attempts, next_attempt_at, created_at) VALUES (?, ?, ?, 'pending', 0, ?, ?) ON CONFLICT(user_id, memory_id) DO NOTHING"
       ).bind(userId, id, vectorId, deletedAt, deletedAt)
     ]);
+    let vectorCleanupStatus = "pending";
     if (env.MEMORY_INDEX) {
       try {
         const vectorDeleted = await deleteMemoryVector(env.MEMORY_INDEX, id, userId, env.LALA_SESSION_SECRET);
@@ -279,11 +279,14 @@ async function handleMemories(request, env, url, userId, requestId) {
             "DELETE FROM memory_vector_sync WHERE user_id = ? AND memory_id = ?"
           ).bind(userId, id)
         ]);
-      } catch (error) {
-        console.error("Lala360 memory vector cleanup deferred:", String(error?.message || "Unknown vector error").slice(0, 200));
+        vectorCleanupStatus = "completed";
+      } catch {
+        // The memory is logically deleted and tombstoned; physical vector cleanup remains queued.
+        // Do not expose provider error details or imply that the vector was physically removed.
+        console.error("LALA360_VECTOR_CLEANUP_DEFERRED");
       }
     }
-    return json({ deleted: true }, 200, requestId);
+    return json({ deleted: true, vector_cleanup: vectorCleanupStatus }, 200, requestId);
   }
 
   return fail("NOT_FOUND", "İstenen kaynak bulunamadı.", 404, requestId);
