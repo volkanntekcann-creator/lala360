@@ -13,9 +13,16 @@ import android.os.Bundle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.net.HttpURLConnection
 import java.net.URL
 import androidx.activity.ComponentActivity
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
@@ -60,9 +67,13 @@ private const val MEMORY = "saved_memories"
 private const val MEMORY_OUTBOX = "memory_outbox"
 private const val GATEWAY_URL = "gateway_url"
 private const val MEMORY_TRANSFER_ENABLED = "memory_transfer_enabled"
+private const val AUTH_BOUND_USER_ID = "auth_bound_user_id"
+private const val STAGING_API_URL = "https://lala360-staging.volkann-tekcann.workers.dev"
+private const val GOOGLE_WEB_CLIENT_ID = "148096020239-o7b4atfb4oeeiadqehdeslcgra5nbv43.apps.googleusercontent.com"
 
 class MainActivity : ComponentActivity() {
     private var speechOutput: TextToSpeech? = null
+    private val memorySyncMutex = Mutex()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         speechOutput = TextToSpeech(this) { status ->
@@ -73,122 +84,362 @@ class MainActivity : ComponentActivity() {
         }
         val store = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val tokenVault = TokenVault(SharedPreferencesTokenVaultStore(store), AndroidKeystoreTokenCipher())
-        val initialClientToken = try {
-            tokenVault.load().orEmpty()
-        } catch (error: Exception) {
-            Toast.makeText(this, "Bağlantı anahtarı güvenli alana taşınamadı; eski kayıt korundu. Ayarlardan tekrar deneyebilirsin.", Toast.LENGTH_LONG).show()
-            ""
-        }
+        val initialClientToken = try { tokenVault.load().orEmpty() } catch (_: Exception) { "" }
+        val sessionVault = AuthSessionVault(
+            SharedPreferencesAuthSessionStore(store),
+            AndroidKeystoreTokenCipher("lala360_google_session_v1")
+        )
+        val initialSession = runCatching { sessionVault.load() }.getOrNull()
+        val credentialManager = CredentialManager.create(this)
+
         setContent {
-            var messages by remember {
-                mutableStateOf<List<ChatMessage>>(
-                    loadMessages(store).ifEmpty {
-                        listOf(ChatMessage(
-                            "Merhaba! Ben Lala. Bu ücretsiz geliştirme sürümünde sohbet geçmişini ve senin eklediğin hafıza notlarını bu telefonda saklayabilirim.",
-                            false,
-                            MEMORY_SOURCE_NONE
-                        ))
+            var authSession by remember { mutableStateOf(initialSession) }
+            var offlineMode by remember { mutableStateOf(false) }
+            var authBusy by remember { mutableStateOf(false) }
+            var authError by remember { mutableStateOf<String?>(null) }
+
+            if (authSession == null && !offlineMode) {
+                GoogleSignInScreen(
+                    isLoading = authBusy,
+                    errorMessage = authError,
+                    onGoogleSignIn = {
+                        if (!authBusy) {
+                            authBusy = true
+                            authError = null
+                            lifecycleScope.launch {
+                                try {
+                                    val api = AuthApi(STAGING_API_URL)
+                                    val challenge = withContext(Dispatchers.IO) { api.createChallenge() }
+                                    val googleOption = GetGoogleIdOption.Builder()
+                                        .setFilterByAuthorizedAccounts(false)
+                                        .setServerClientId(GOOGLE_WEB_CLIENT_ID)
+                                        .setNonce(challenge.nonce)
+                                        .setAutoSelectEnabled(false)
+                                        .build()
+                                    val request = GetCredentialRequest.Builder()
+                                        .addCredentialOption(googleOption)
+                                        .build()
+                                    val result = credentialManager.getCredential(
+                                        context = this@MainActivity,
+                                        request = request
+                                    )
+                                    val credential = result.credential
+                                    if (credential !is CustomCredential ||
+                                        credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                                    ) {
+                                        throw IllegalStateException("Google hesabından geçerli kimlik bilgisi alınamadı.")
+                                    }
+                                    val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+                                    val session = withContext(Dispatchers.IO) {
+                                        api.exchangeGoogleToken(challenge.challengeId, idToken)
+                                    }
+                                    val boundUserId = store.getString(AUTH_BOUND_USER_ID, null)
+                                    if (!isAccountBoundToSession(boundUserId, session.userId)) {
+                                        withContext(Dispatchers.IO) {
+                                            runCatching { api.logout(session.refreshToken) }
+                                        }
+                                        throw IllegalStateException(
+                                            "Bu telefondaki sohbet ve hafıza başka bir Google hesabına bağlı. Verileri korumak için hesap değişimi engellendi; önceki hesabınla giriş yap."
+                                        )
+                                    }
+                                    if (boundUserId.isNullOrBlank()) {
+                                        check(store.edit().putString(AUTH_BOUND_USER_ID, session.userId).commit()) {
+                                            "Hesap güvenli biçimde bu cihaza bağlanamadı."
+                                        }
+                                    }
+                                    check(sessionVault.save(session)) {
+                                        "Oturum bilgileri bu telefonda güvenli biçimde saklanamadı."
+                                    }
+                                    authSession = session
+                                    offlineMode = false
+                                    if (store.getBoolean(MEMORY_TRANSFER_ENABLED, false)) {
+                                        runCatching {
+                                            syncCloudMemories(store, session, includeUploads = true, fetchRemote = true)
+                                        }.onFailure {
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "Giriş yapıldı; hafıza eşitlemesi bağlantı kurulunca yeniden denenecek.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
+                                } catch (failure: Exception) {
+                                    authError = when (failure) {
+                                        is AuthApiException -> when (failure.code) {
+                                            "GOOGLE_TOKEN_INVALID" -> "Google kimlik doğrulaması reddedildi. OAuth ayarları kontrol edilmeli."
+                                            "AUTH_RATE_LIMITED" -> "Çok fazla giriş denemesi yapıldı. Bir dakika sonra tekrar dene."
+                                            else -> "Giriş tamamlanamadı (" + failure.code + "). Tekrar deneyebilirsin."
+                                        }
+                                        else -> failure.message?.takeIf { it.isNotBlank() }
+                                            ?: "Google ile giriş tamamlanamadı. Tekrar deneyebilirsin."
+                                    }
+                                } finally {
+                                    authBusy = false
+                                }
+                            }
+                        }
+                    },
+                    onContinueOffline = {
+                        offlineMode = true
+                        authError = null
                     }
                 )
-            }
-            var memories by remember {
-                mutableStateOf<List<MemoryItem>>(loadMemories(store))
-            }
-            var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
-            var clientToken by remember { mutableStateOf(initialClientToken) }
-            var memoryTransferEnabled by remember { mutableStateOf(store.getBoolean(MEMORY_TRANSFER_ENABLED, false)) }
-            var isSending by remember { mutableStateOf(false) }
-            LalaApp(
-                messages, memories, gatewayUrl, clientToken, memoryTransferEnabled, isSending,
-                onSend = { text, fromVoice ->
-                    val withUserMessage = messages + ChatMessage(text, true, MEMORY_SOURCE_NONE)
-                    messages = withUserMessage
-                    store.edit().putString(CHAT, encodeChatMessages(withUserMessage)).apply()
-                    isSending = true
-                    lifecycleScope.launch {
-                        val reply = try {
-                            if (gatewayUrl.isNotBlank() && clientToken.isNotBlank()) {
-                                withContext(Dispatchers.IO) {
-                                    requestLalaGateway(
-                                        gatewayUrl, clientToken, text, withUserMessage.dropLast(1),
-                                        memories, memoryTransferEnabled
-                                    )
-                                }
-                            } else {
-                                val localMemories = if (memoryTransferEnabled) memories else emptyList()
-                                localReply(text, localMemories)
-                            }
-                        } catch (e: Exception) {
-                            LalaReply(
-                                "Bağlantı hatası: " + (e.message ?: "Sunucuya ulaşılamadı") + ". Ayarları kontrol et.",
+            } else {
+                var messages by remember {
+                    mutableStateOf<List<ChatMessage>>(
+                        loadMessages(store).ifEmpty {
+                            listOf(ChatMessage(
+                                "Merhaba! Ben Lala. Bu ücretsiz geliştirme sürümünde sohbet geçmişini ve senin eklediğin hafıza notlarını bu telefonda saklayabilirim.",
+                                false,
                                 MEMORY_SOURCE_NONE
-                            )
+                            ))
                         }
-                        val updatedMessages = messages + ChatMessage(reply.text, false, reply.memorySource)
-                        messages = updatedMessages
-                        store.edit().putString(CHAT, encodeChatMessages(updatedMessages)).apply()
-                        isSending = false
-                    }
-                },
-                onSpeak = { text ->
-                    speechOutput?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lala-reply")
-                },
-                onSaveSettings = { url, token ->
-                    val normalizedToken = token.trim()
-                    val saved = try { tokenVault.save(normalizedToken) } catch (_: Exception) { false }
-                    if (saved) {
-                        gatewayUrl = url.trim().trimEnd('/')
-                        clientToken = normalizedToken
-                        store.edit().putString(GATEWAY_URL, gatewayUrl).apply()
-                    } else {
-                        Toast.makeText(this@MainActivity, "Bağlantı anahtarı güvenli biçimde kaydedilemedi; mevcut kayıt korundu.", Toast.LENGTH_LONG).show()
-                    }
-                    saved
-                },
-                onMemoryTransferChanged = { enabled ->
-                    memoryTransferEnabled = enabled
-                    store.edit().putBoolean(MEMORY_TRANSFER_ENABLED, enabled).apply()
-                },
-                onAdd = { item ->
-                    val updatedMemories = listOf(item) + memories
-                    if (saveMemoryMutation(store, updatedMemories, item, MemoryMutationType.UPSERT)) {
-                        memories = updatedMemories
-                        true
-                    } else {
-                        false
-                    }
-                },
-                onDelete = { item ->
-                    val updatedMemories = memories - item
-                    val scrubbedMessages = scrubChatHistoryForDeletedMemory(messages, item)
-                    val removedMessageCount = messages.size - scrubbedMessages.size
-                    if (saveMemoryMutation(
-                            store, updatedMemories, item, MemoryMutationType.DELETE, scrubbedMessages
-                        )) {
-                        memories = updatedMemories
-                        messages = scrubbedMessages
-                        if (removedMessageCount > 0) {
+                    )
+                }
+                var memories by remember { mutableStateOf<List<MemoryItem>>(loadMemories(store)) }
+                var gatewayUrl by remember { mutableStateOf(store.getString(GATEWAY_URL, "") ?: "") }
+                var clientToken by remember { mutableStateOf(initialClientToken) }
+                var memoryTransferEnabled by remember {
+                    mutableStateOf(store.getBoolean(MEMORY_TRANSFER_ENABLED, false))
+                }
+                var isSending by remember { mutableStateOf(false) }
+
+                LalaApp(
+                    messages, memories, gatewayUrl, clientToken, memoryTransferEnabled, isSending,
+                    isGoogleSignedIn = authSession != null,
+                    onSignOut = {
+                        val current = authSession
+                        lifecycleScope.launch {
+                            if (current != null) {
+                                withContext(Dispatchers.IO) {
+                                    runCatching { AuthApi(STAGING_API_URL).logout(current.refreshToken) }
+                                }
+                            }
+                            sessionVault.clear()
+                            authSession = null
+                            offlineMode = false
+                            authError = null
+                        }
+                    },
+                    onSend = { text, _ ->
+                        val withUserMessage = messages + ChatMessage(text, true, MEMORY_SOURCE_NONE)
+                        messages = withUserMessage
+                        store.edit().putString(CHAT, encodeChatMessages(withUserMessage)).apply()
+                        isSending = true
+                        lifecycleScope.launch {
+                            val reply = try {
+                                val current = authSession
+                                if (current != null) {
+                                    val validSession = if (
+                                        current.accessExpiresAtMillis <= System.currentTimeMillis() + 60_000L
+                                    ) {
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                AuthApi(STAGING_API_URL).refresh(current.refreshToken)
+                                            }.also { refreshed ->
+                                                check(sessionVault.save(refreshed)) {
+                                                    "Oturum güvenli alana kaydedilemedi."
+                                                }
+                                                authSession = refreshed
+                                            }
+                                        } catch (failure: Exception) {
+                                            if (failure is AuthApiException && failure.httpStatus == 401) {
+                                                sessionVault.clear()
+                                                authSession = null
+                                                offlineMode = false
+                                            }
+                                            throw failure
+                                        }
+                                    } else current
+                                    val syncedMemories = if (memoryTransferEnabled) {
+                                        syncCloudMemories(
+                                            store, validSession, includeUploads = true, fetchRemote = true
+                                        ) ?: memories
+                                    } else emptyList()
+                                    withContext(Dispatchers.IO) {
+                                        AuthApi(STAGING_API_URL).chat(
+                                            validSession.accessToken,
+                                            text,
+                                            withUserMessage.dropLast(1),
+                                            memoryTransferEnabled,
+                                            syncedMemories.map { it.id }
+                                        )
+                                    }
+                                } else if (gatewayUrl.isNotBlank() && clientToken.isNotBlank()) {
+                                    withContext(Dispatchers.IO) {
+                                        requestLalaGateway(
+                                            gatewayUrl, clientToken, text, withUserMessage.dropLast(1),
+                                            memories, memoryTransferEnabled
+                                        )
+                                    }
+                                } else {
+                                    val localMemories = if (memoryTransferEnabled) memories else emptyList()
+                                    localReply(text, localMemories)
+                                }
+                            } catch (failure: Exception) {
+                                LalaReply(
+                                    "Bağlantı hatası: " + (failure.message ?: "Sunucuya ulaşılamadı") +
+                                        ". Yeniden giriş yapmayı veya bağlantı ayarlarını kontrol etmeyi dene.",
+                                    MEMORY_SOURCE_NONE
+                                )
+                            }
+                            val updatedMessages = messages + ChatMessage(reply.text, false, reply.memorySource)
+                            messages = updatedMessages
+                            store.edit().putString(CHAT, encodeChatMessages(updatedMessages)).apply()
+                            isSending = false
+                        }
+                    },
+                    onSpeak = { text ->
+                        speechOutput?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lala-reply")
+                    },
+                    onSaveSettings = { url, token ->
+                        val normalizedToken = token.trim()
+                        val saved = try { tokenVault.save(normalizedToken) } catch (_: Exception) { false }
+                        if (saved) {
+                            gatewayUrl = url.trim().trimEnd('/')
+                            clientToken = normalizedToken
+                            store.edit().putString(GATEWAY_URL, gatewayUrl).apply()
+                        } else {
                             Toast.makeText(
                                 this@MainActivity,
-                                "$removedMessageCount ilgili sohbet mesajı gizlilik için temizlendi.",
+                                "Bağlantı anahtarı güvenli biçimde kaydedilemedi; mevcut kayıt korundu.",
                                 Toast.LENGTH_LONG
                             ).show()
                         }
-                    } else {
-                        Toast.makeText(this@MainActivity, "Not silinemedi; yerel kayıt korunuyor.", Toast.LENGTH_LONG).show()
+                        saved
+                    },
+                    onMemoryTransferChanged = { enabled ->
+                        memoryTransferEnabled = enabled
+                        store.edit().putBoolean(MEMORY_TRANSFER_ENABLED, enabled).apply()
+                        val current = authSession
+                        if (enabled && current != null) {
+                            lifecycleScope.launch {
+                                runCatching {
+                                    syncCloudMemories(store, current, includeUploads = true, fetchRemote = true)
+                                }.onSuccess { synced ->
+                                    if (synced != null) memories = synced
+                                }.onFailure {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "Hafıza izni açıldı; eşitleme bağlantı kurulunca yeniden denenecek.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    },
+                    onAdd = { item ->
+                        val updatedMemories = listOf(item) + memories
+                        if (saveMemoryMutation(store, updatedMemories, item, MemoryMutationType.UPSERT)) {
+                            memories = updatedMemories
+                            val current = authSession
+                            if (memoryTransferEnabled && current != null) {
+                                lifecycleScope.launch {
+                                    runCatching {
+                                        syncCloudMemories(store, current, includeUploads = true, fetchRemote = true)
+                                    }.onSuccess { synced ->
+                                        if (synced != null) memories = synced
+                                    }
+                                }
+                            }
+                            true
+                        } else false
+                    },
+                    onDelete = { item ->
+                        val updatedMemories = memories - item
+                        val scrubbedMessages = scrubChatHistoryForDeletedMemory(messages, item)
+                        val removedMessageCount = messages.size - scrubbedMessages.size
+                        if (saveMemoryMutation(
+                                store, updatedMemories, item, MemoryMutationType.DELETE, scrubbedMessages
+                            )) {
+                            memories = updatedMemories
+                            messages = scrubbedMessages
+                            val current = authSession
+                            if (current != null) {
+                                lifecycleScope.launch {
+                                    runCatching {
+                                        syncCloudMemories(
+                                            store, current,
+                                            includeUploads = memoryTransferEnabled,
+                                            fetchRemote = memoryTransferEnabled
+                                        )
+                                    }.onSuccess { synced ->
+                                        if (synced != null) memories = synced
+                                    }.onFailure {
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Silme işlemi yerelde tamamlandı; sunucuya iletim yeniden denenecek.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            }
+                            if (removedMessageCount > 0) {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "$removedMessageCount ilgili sohbet mesajı gizlilik için temizlendi.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        } else {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Not silinemedi; yerel kayıt korunuyor.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    },
+                    onClear = {
+                        val clearedMessages = listOf(ChatMessage(
+                            "Sohbet geçmişini temizledik. Buradayım; nasıl yardımcı olayım?",
+                            false,
+                            MEMORY_SOURCE_NONE
+                        ))
+                        messages = clearedMessages
+                        store.edit().putString(CHAT, encodeChatMessages(clearedMessages)).apply()
                     }
-                },
-                onClear = {
-                    val clearedMessages = listOf(ChatMessage(
-                        "Sohbet geçmişini temizledik. Buradayım; nasıl yardımcı olayım?",
-                        false,
-                        MEMORY_SOURCE_NONE
-                    ))
-                    messages = clearedMessages
-                    store.edit().putString(CHAT, encodeChatMessages(clearedMessages)).apply()
-                }
-            )
+                )
+            }
         }
+    }
+
+    private suspend fun syncCloudMemories(
+        store: android.content.SharedPreferences,
+        session: AuthSession,
+        includeUploads: Boolean,
+        fetchRemote: Boolean
+    ): List<MemoryItem>? = memorySyncMutex.withLock {
+        check(store.getString(AUTH_BOUND_USER_ID, null) == session.userId) {
+            "Bu telefondaki yerel veriler farklı bir Google hesabına bağlı."
+        }
+        val decoded = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+        check(decoded.isValid) { "Hafıza işlem kuyruğu okunamadı; kayıtlar korunuyor." }
+        val pending = decoded.entries.filter {
+            includeUploads || it.operation == MemoryMutationType.DELETE
+        }
+        if (pending.isNotEmpty()) {
+            val acknowledged = withContext(Dispatchers.IO) {
+                AuthApi(STAGING_API_URL).syncOutbox(session.accessToken, pending)
+            }
+            val current = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+            val remaining = acknowledged.fold(current.entries) { entries, operationId ->
+                acknowledgeMemoryMutation(entries, operationId)
+            }
+            check(store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()) {
+                "Hafıza işlem kuyruğu güncellenemedi."
+            }
+        }
+        if (!fetchRemote) return@withLock null
+
+        val remote = withContext(Dispatchers.IO) {
+            AuthApi(STAGING_API_URL).listMemories(session.accessToken)
+        }
+        val local = loadMemories(store)
+        val merged = (local + remote).distinctBy { it.id }
+        check(store.edit().putString(MEMORY, encodeMemories(merged)).commit()) {
+            "Eşitlenen hafıza kayıtları telefona kaydedilemedi."
+        }
+        merged
     }
 
     override fun onDestroy() {
@@ -320,7 +571,9 @@ private fun LalaApp(
     onMemoryTransferChanged: (Boolean) -> Unit,
     onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    isGoogleSignedIn: Boolean,
+    onSignOut: () -> Unit
 ) {
     var tab by remember { mutableStateOf(Tab.Chat) }
     val reduceMotion = resolveSystemReduceMotion(android.animation.ValueAnimator.areAnimatorsEnabled())
@@ -429,7 +682,8 @@ private fun LalaApp(
                     )
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(
-                        gatewayUrl, clientToken, memoryTransferEnabled, onSaveSettings, onMemoryTransferChanged
+                        gatewayUrl, clientToken, memoryTransferEnabled, onSaveSettings,
+                        onMemoryTransferChanged, isGoogleSignedIn, onSignOut
                     )
                 }
             }
@@ -833,7 +1087,9 @@ private fun GatewaySettingsScreen(
     currentToken: String,
     memoryTransferEnabled: Boolean,
     onSave: (String, String) -> Boolean,
-    onMemoryTransferChanged: (Boolean) -> Unit
+    onMemoryTransferChanged: (Boolean) -> Unit,
+    isGoogleSignedIn: Boolean,
+    onSignOut: () -> Unit
 ) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
@@ -872,6 +1128,19 @@ private fun GatewaySettingsScreen(
                 )
             }
         }
+        if (isGoogleSignedIn) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Google hesabı bağlı", fontWeight = FontWeight.SemiBold)
+                    Text("Sohbet isteklerin güvenli oturum belirteciyle kullanıcı hesabına gönderilir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
+                        Text("Google hesabından çıkış yap")
+                    }
+                }
+            }
+        } else {
         Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Gerçek yapay zekâ bağlantısı için Cloudflare Worker adresini ve özel test erişim anahtarını gir. OpenAI API anahtarı buraya girilmez; yalnızca sunucuda saklanır.")
         OutlinedTextField(url, { url = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Sunucu adresi") }, placeholder = { Text("https://lala360....workers.dev") }, singleLine = true)
@@ -880,5 +1149,6 @@ private fun GatewaySettingsScreen(
         if (saved) Text("✓ Bağlantı ayarları kaydedildi.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         else Text("Sunucu adresini ve özel bağlantı anahtarını girip kaydet.", style = MaterialTheme.typography.bodySmall)
         Text("Güvenlik notu: Bu özel test anahtarı APK içinde tamamen gizli değildir. Uygulamayı başkalarıyla paylaşmadan önce kullanıcı bazlı kimlik doğrulama ve kota sistemi kurulmalıdır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        }
     }
 }
