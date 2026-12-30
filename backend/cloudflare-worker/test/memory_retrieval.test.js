@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { retrieveRelevantMemories } from "../src/memory_retrieval.js";
 
-function fakeDb(rows) {
+function fakeDb(rows, tombstones = new Set()) {
   const sync = [];
   return {
     sync,
@@ -21,7 +21,7 @@ function fakeDb(rows) {
           }
           if (sql.includes("FROM memories m WHERE m.user_id = ? AND m.id IN")) {
             const [userId, ...ids] = args;
-            return { results: rows.filter(row => row.user_id === userId && ids.includes(row.id)) };
+            return { results: rows.filter(row => row.user_id === userId && ids.includes(row.id) && !tombstones.has(row.id)) };
           }
           throw new Error("Unexpected SQL: " + sql);
         },
@@ -163,4 +163,41 @@ test("retrieval refuses an index with incompatible dimensions or distance metric
   const result = await retrieveRelevantMemories(env, "user-a", "soru");
   assert.equal(result.status, "error");
   assert.equal(result.trace.retrieval_observed, false);
+});
+
+
+test("a delete committed during vector upsert removes the late vector and never returns the memory", async () => {
+  const tombstones = new Set();
+  const db = fakeDb([
+    { id: "race-delete", user_id: "user-a", content: JSON.stringify({ title: "Özel", detail: "Silinmiş olmalı" }), updated_at: "2026-12-31" }
+  ], tombstones);
+  const upserts = [];
+  const deletes = [];
+  const env = {
+    DB: db,
+    LALA_SESSION_SECRET: "retrieval-race-test-secret-that-is-long-enough",
+    AI: fakeAi(),
+    MEMORY_INDEX: {
+      async describe() { return { dimensions: 1024, metric: "cosine" }; },
+      async upsert(vectors) {
+        upserts.push(...vectors);
+        // Model a DELETE transaction committing while the external upsert is in flight.
+        tombstones.add("race-delete");
+        return { mutationId: "late-upsert" };
+      },
+      async deleteByIds(ids) { deletes.push(...ids); return { mutationId: "cleanup-late-upsert" }; },
+      async query() {
+        return { matches: [{ id: "late-vector", score: 1, metadata: { memory_id: "race-delete" } }] };
+      }
+    }
+  };
+
+  const result = await retrieveRelevantMemories(env, "user-a", "Özel not");
+  assert.equal(upserts.length, 1, "the race fixture must exercise a completed upsert");
+  assert.equal(deletes.length, 1, "the post-upsert tombstone check must remove the late vector");
+  assert.equal(result.status, "ok");
+  assert.deepEqual(result.memories, [], "D1 tombstone must prevent deleted memory retrieval");
+  assert.equal(result.trace.indexed_memory_count, 0);
+  assert.equal(result.trace.fresh_index_fallback_count, 0);
+  assert.equal(db.sync.length, 0, "a deleted memory must not be acknowledged as indexed");
 });
