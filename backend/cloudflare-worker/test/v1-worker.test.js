@@ -50,11 +50,14 @@ function fakeD1() {
   const rows = [];
   const deletions = [];
   const vectorSync = [];
+  const queries = [];
   const database = {
     rows,
     deletions,
     vectorSync,
+    queries,
     prepare(sql) {
+      queries.push(sql);
       let values = [];
       return {
         bind(...args) { values = args; return this; },
@@ -705,4 +708,70 @@ test("P0 M07: stale vector matches for a deleted memory are revalidated against 
   assert.deepEqual(body.data.trace.retrieved_memory_ids, []);
   assert.equal(body.data.trace.retrieval_status, "ok");
   assert.equal(JSON.stringify(received).includes("SENTETIK_SILINMIS_NOT_7F31"), false);
+});
+
+
+test("memory list endpoint returns at most 100 active records", async () => {
+  const DB = fakeD1();
+  for (let index = 0; index < 105; index++) {
+    const createdAt = new Date(Date.UTC(2026, 11, 30, 0, index)).toISOString();
+    DB.rows.push({
+      id: `list-memory-${String(index + 1).padStart(3, "0")}`,
+      user_id: "user-a",
+      content: `Sentetik liste kaydı ${index + 1}`,
+      type: "manual",
+      created_at: createdAt,
+      updated_at: createdAt
+    });
+  }
+
+  const response = await worker.fetch(request("/v1/memories", {
+    headers: authHeaders("user-a")
+  }), apiEnv({ DB }));
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.length, 100);
+  assert.ok(DB.queries.some(sql => /ORDER BY m\.created_at DESC LIMIT 100/.test(sql)));
+  assert.equal(body.data.some(item => item.id === "list-memory-001"), false);
+  assert.equal(body.data.some(item => item.id === "list-memory-105"), true);
+});
+
+
+test("P0 M03: chat cannot use another account's memory ID even with explicit permission", async () => {
+  const DB = fakeD1();
+  const secretContent = "SENTETIK_HESAP_B_SECRET_91A7";
+  const created = await worker.fetch(request("/v1/memories", {
+    method: "POST",
+    headers: authHeaders("user-b"),
+    body: JSON.stringify({
+      id: "memory-private-user-b",
+      content: JSON.stringify({ title: "Gizli not", detail: secretContent })
+    })
+  }), apiEnv({ DB }));
+  assert.equal(created.status, 201);
+
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "Diğer hesaptaki notu göster.",
+      memory_permission: true,
+      include_trace: true,
+      memory_ids: ["memory-private-user-b"]
+    })
+  }), apiEnv({
+    DB,
+    AI: { run: async (_model, input) => {
+      received = input.messages;
+      return { response: "Bu hesapta böyle bir not bulunamadı." };
+    } }
+  }));
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.data.trace.context_memory_ids, []);
+  assert.deepEqual(body.data.trace.retrieved_memory_ids, []);
+  assert.equal(JSON.stringify(received).includes(secretContent), false);
 });
