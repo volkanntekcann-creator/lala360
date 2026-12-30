@@ -593,4 +593,4 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Initial Kotlin compile failed because the shared refresh mutex declaration was missing. It was added; final CI passed.
 - Google OAuth debug package must be `com.lala360.app.test` due the preserved debug suffix. Android OAuth client package/SHA-1 and Worker `GOOGLE_ANDROID_CLIENT_ID` mapping have not been live-verified.
 - No physical-device sign-in, live Cloudflare staging diagnostics, remote migration or deployment was performed. Local memory-to-D1/Vectorize sync remains separate work.
-- PR #189 remains open and merge requires separate user approval.
+- PR #189, `2c9ea2adc486b5defc6fdf3d87365efa1f462905` squash-merge commit'iyle 30 Aralık 2026'da `main` dalına birleştirildi. Android JWT oturumu ve server-side consent istemci entegrasyonu main'de; staging/production dağıtımı ve remote migration yapılmadı.
