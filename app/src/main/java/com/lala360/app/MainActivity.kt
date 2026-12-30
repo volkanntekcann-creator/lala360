@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
                                     signInError = null
                                     Toast.makeText(this@MainActivity, "Google oturumu açıldı.", Toast.LENGTH_SHORT).show()
                                 } catch (error: Exception) {
-                                    signInError = "Google girişi tamamlanamadı:\\n\\n" + (error.message ?: "Bilinmeyen hata")
+                                    signInError = "Google girişi tamamlanamadı:\n\n" + (error.message ?: "Bilinmeyen hata")
                                 } finally {
                                     isSigningIn = false
                                 }
@@ -929,8 +929,7 @@ private fun GatewaySettingsScreen(
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (sessionUserId != null) {
-                    Text("Google oturumu açık", fontWeight = FontWeight.SemiBold)
-                    Text("Hesap kimliği: " + sessionUserId.take(18) + "…", style = MaterialTheme.typography.bodySmall)
+                    Text("Google oturumu cihazda kayıtlı", fontWeight = FontWeight.SemiBold)
                     Text(
                         "Bu aşamada Google oturumu yalnızca kimlik doğrulama temelidir. Sohbet hâlâ mevcut bağlantı akışını kullanır; Google oturumu üzerinden sohbet veya hafıza aktarımı etkin değildir.",
                         style = MaterialTheme.typography.bodySmall,
