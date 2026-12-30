@@ -535,3 +535,5 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Yeni PR head CI/APK doğrulaması henüz bekleniyor; bu kayıt kaynak değişikliklerinin kapsamını bildirir, test sonucu iddiası değildir.
 
 - PR #187 temiz main tabanlı head için yeni CI tetiklenmesi, Worker/SQLite/Android/APK doğrulaması bekleniyor; eski PR #185 CI sonucu güncel head kanıtı değildir.
+
+- CI doğrulama dalı: `feature/server-memory-consent-ci-20261230`; PR #187 kaynak koduyla aynı, yalnızca bu durum satırı dokümantasyon farkıdır.
