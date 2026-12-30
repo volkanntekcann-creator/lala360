@@ -504,7 +504,7 @@ private fun LalaApp(
             Surface(Modifier.fillMaxSize().padding(padding)) {
                 when (tab) {
                     Tab.Chat -> ChatScreen(
-                        messages, onSend, onClear, gatewayUrl.isNotBlank() && clientToken.isNotBlank(),
+                        messages, onSend, onClear, sessionUserId != null || (gatewayUrl.isNotBlank() && clientToken.isNotBlank()),
                         memoryTransferEnabled, isSending, onSpeak, reduceMotion
                     )
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
