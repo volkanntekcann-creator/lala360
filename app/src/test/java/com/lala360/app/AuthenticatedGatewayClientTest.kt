@@ -49,6 +49,21 @@ class AuthenticatedGatewayClientTest {
     }
 
     @Test
+    fun authenticatedChatPayloadStaysBelowWorkerByteLimitForUnicodeHistory() {
+        val history = (1..12).map { index ->
+            ChatMessage("Özel içerik 🔐 ".repeat(350) + index, index % 2 == 0, MEMORY_SOURCE_NONE)
+        }
+        val body = buildAuthenticatedChatRequestBody("Yeni soru", history, memoryPermission = true)
+        assertTrue(body.toString().toByteArray(Charsets.UTF_8).size <= MAX_AUTHENTICATED_CHAT_BYTES)
+        assertTrue(body.getJSONArray("history").length() < 12)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsMessageThatCannotFitWorkerRequestLimit() {
+        buildAuthenticatedChatRequestBody("😀".repeat(8000), emptyList(), memoryPermission = false)
+    }
+
+    @Test
     fun explicitConsentAllowsOnlyCleanedHistoryAndNoRawMemoryPayload() {
         val history = listOf(
             ChatMessage("Soru", true, MEMORY_SOURCE_NONE),
