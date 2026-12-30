@@ -66,8 +66,12 @@ export function evaluateAuthorization(input) {
     return deny("TOOL_UNKNOWN");
   }
   if (tool.enabled !== true ||
-      !isStringArray(tool.allowedOperations)) {
+      !isStringArray(tool.allowedOperations) ||
+      !isStringArray(tool.dataScopes)) {
     return deny("TOOL_DISABLED");
+  }
+  if (!isNonEmptyString(tool.version) || tool.versionAllowed !== true) {
+    return deny("TOOL_VERSION_INVALID");
   }
   if (!agent.allowedToolIds.includes(tool.id) ||
       !isNonEmptyString(tool.operation) ||
@@ -76,12 +80,16 @@ export function evaluateAuthorization(input) {
   }
 
   // 5. Resolve the target and tenant ownership before policy evaluation.
+  // The resource scope must be permitted by BOTH the agent and this tool.
   if (!resource || resource.resolved !== true ||
       !isNonEmptyString(resource.target) ||
       !isNonEmptyString(resource.ownerUserId) ||
       !isNonEmptyString(resource.dataScope) ||
       !agent.allowedDataScopes.includes(resource.dataScope)) {
     return deny("RESOURCE_SCOPE_INVALID");
+  }
+  if (!tool.dataScopes.includes(resource.dataScope)) {
+    return deny("TOOL_SCOPE_INVALID");
   }
   if (resource.ownerUserId !== principal.userId) {
     return deny("TENANT_MISMATCH");
