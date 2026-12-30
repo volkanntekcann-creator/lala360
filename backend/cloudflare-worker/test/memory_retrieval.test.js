@@ -164,3 +164,36 @@ test("retrieval refuses an index with incompatible dimensions or distance metric
   assert.equal(result.status, "error");
   assert.equal(result.trace.retrieval_observed, false);
 });
+
+
+test("retrieval indexes at most 500 active memories and reports corpus truncation", async () => {
+  const rows = Array.from({ length: 501 }, (_, index) => ({
+    id: `memory-${String(index + 1).padStart(3, "0")}`,
+    user_id: "user-a",
+    content: JSON.stringify({ title: "Sentetik kayıt", detail: `Sentetik hafıza ${index + 1}` }),
+    updated_at: new Date(Date.UTC(2026, 11, 30, 0, index)).toISOString()
+  }));
+  const db = fakeDb(rows);
+  const indexed = [];
+  const env = {
+    DB: db,
+    LALA_SESSION_SECRET: "retrieval-test-secret-that-is-long-enough",
+    AI: fakeAi(),
+    MEMORY_INDEX: {
+      async describe() { return { dimensions: 1024, metric: "cosine" }; },
+      async upsert(vectors) { indexed.push(...vectors); return { mutationId: "bounded-index" }; },
+      async deleteByIds() { return { mutationId: "unused" }; },
+      async query() { return { matches: [] }; }
+    }
+  };
+
+  const result = await retrieveRelevantMemories(env, "user-a", "Sentetik kayıt sorgusu");
+
+  assert.equal(result.status, "ok");
+  assert.equal(result.trace.corpus_memory_count, 500);
+  assert.equal(result.trace.indexed_memory_count, 500);
+  assert.equal(result.trace.corpus_truncated, true);
+  assert.equal(indexed.length, 500);
+  assert.equal(db.sync.length, 500);
+  assert.equal(indexed.some(item => item.metadata.memory_id === "memory-501"), false);
+});
