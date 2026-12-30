@@ -1,10 +1,11 @@
-val googleWebClientId = providers.gradleProperty("LALA360_GOOGLE_WEB_CLIENT_ID").orNull?.trim().orEmpty()
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val googleWebClientId = providers.gradleProperty("LALA360_GOOGLE_WEB_CLIENT_ID").orNull?.trim().orEmpty()
+
 
 android {
     namespace = "com.lala360.app"
