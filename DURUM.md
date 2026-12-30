@@ -510,3 +510,5 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Güncel main tabanındaki birleştirilmiş kod için Android CI #1185 (run ID `52786521080`) başarılı tamamlandı: Worker testleri, D1 migration uyumluluk kontrolü, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti.
 - APK artifact ID `18256530164`, boyut 15,962,524 byte, SHA-256 `495de52bf5a2ab3647a97f09373c4b5bb6320fddadc5142f746485db4f1ae325`; artifact 30 Mart 2027'ye kadar saklanacak.
 - CI sırasında tespit edilen MainActivity birleştirme/import hataları düzeltildi; başarılı run son head commit `4abb0a75fdbcc8f0e6ce27a6be0c35ddb4126441` üzerinde çalıştı. TTS durdurma ve kesme davranışları korundu.
+
+- Visual Crossing'in zorunlu görünür atfı Worker yanıtına tam metin ve sağlayıcı bağlantısıyla eklendi; Worker testi bu atfı doğrular.
