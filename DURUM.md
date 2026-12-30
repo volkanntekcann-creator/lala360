@@ -518,8 +518,8 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Güncel kod ağacı `e1a758ba327ad152d9ca3dbf2288295a4f53dcfa` için Android CI #1236 (run `52817554992`) ve Maintenance Watchdog #320 (run `52817554904`) başarılı: Worker testleri 115/115, staging yapılandırma statik kontrolü, SQLite migration yürütmesi (0007 + 0009 trigger'ları), Android unit testleri, Debug APK derlemesi, APK v2 imza doğrulaması ve artifact yüklemesi geçti. Android APK artifact ID `18268598153`, SHA-256 `eabfd1a1dd9dfcf22767d1854a1648590a49f62de3ba35f4d9e9680442349e2c`; Watchdog APK artifact ID `18269210922`, SHA-256 `583cb6d784da4bc6456205036bbc58a47c9daf0a1b753c3f2637a751ae095d9c`.
 - Bu PR head'i için Android CI #1223 (run `52815559565`) ve Maintenance Watchdog #307 (run `52815560284`) iptal edildi. Önceki CI #1218 bu head'den önceki commit'i doğruladığı için güncel head kanıtı sayılmaz. Bu dokümantasyon güncellemesi yeni CI çalıştırması başlatmak üzere aynı PR dalına eklendi.
 - Denetimde migration/Worker kodunda doğrulanmış kritik bir veri izolasyonu veya tombstone atlama açığı tespit edilmedi. Buna rağmen gerçek Cloudflare entegrasyonu, terminal hata uyarısı ve production binding'leri açık üretim hazırlık kapılarıdır.
-- Hiçbir remote D1 migration, gerçek kullanıcı verisi işlemi, staging/production deploy, secret değişikliği veya PR merge yapılmadı.
-- Sonraki adım: bu güncel PR head'inde tam CI/APK doğrulamasını almak; ardından yalnız PR #179 için birleştirme onayı istemek. PR #187, #179 main'e alınmadan main tabanına taşınmayacak; staging migration/deploy ise her iki PR ve ayrı onay sonrasına bırakılacak.
+- Hiçbir remote D1 migration, gerçek kullanıcı verisi işlemi, staging/production deploy veya secret değişikliği yapılmadı. PR #179 main'e merge edildi; PR #187 açık ve merge onayı bekliyor.
+- Sonraki adım: PR #187 merge onayı; ardından Android JWT oturumu ve sunucu hafıza izni entegrasyonunu ayrı PR olarak geliştirmek. Staging migration/deploy için ayrıca açık onay gereklidir.
 
 ## 2026-12-30 — PR #179 merge ve PR #187 temiz taşıma
 
@@ -538,8 +538,8 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 ## 2026-12-30 — PR #179 merge sonrası PR #187 bağımlılık ve migration sırası doğrulaması
 
 - PR #179 bu çalışma sırasında onay hükmü kapsamında squash merge edildi; merge commit'i `86c1c5209248a7de2b539316e7c79734eb753fc8`.
-- PR #187 eski PR179 dal geçmişinden ayrıştırılarak güncel main `86c1c520...` tabanında temiz oluşturuldu; eski dalın PR179 kodu ve 0009 testleri yeniden taşınmadı. Güncel PR head `0a1c462ebd5b8adaf5dec679f4960b9387d9dfc8`, main'e göre 20 commit ahead / 0 behind.
-- PR #187 GitHub mergeability `true`; Android CI `52821752061` ve Maintenance Watchdog `52821751957` başarılı. Son kod doğrulama head'i `06a822e...`; ardından yalnızca DURUM.md değişti.
+- PR #187 eski PR179 dal geçmişinden ayrıştırılarak güncel main `86c1c520...` tabanında temiz oluşturuldu; eski dalın PR179 kodu ve 0009 testleri yeniden taşınmadı. Güncel PR head `09325dc6ff00cf6e900ba438fdc7cd2cde5e5eb8`, main'e göre 20 commit ahead / 0 behind.
+- PR #187 GitHub mergeability `true`; Android CI `52821752061` ve Maintenance Watchdog `52821751957` başarılı. Son kod doğrulama head'i `06a822e...`; ardından yalnızca DURUM.md dokümantasyon güncellemeleri yapıldı.
 - Migration dosyaları sıralı: 0007 vector cleanup, 0008 server memory consent, 0009 tombstone/queue guard. SQLite uyumluluk testi 0007 -> 0008 -> 0009 sırasını, 0008 tekrar uygulanmasını, 0009 trigger korumasını ve completed cleanup sonrası kontrollü cascade davranışını içeriyor.
 - Staging read-only diagnostics workflow kaynak kodu incelendi. Workflow D1 info/migration listesi, aggregate satır sayıları, Vectorize index/metadata ve API/token-issuer secret adlarını salt okunur kontrol edecek şekilde tasarlanmış; ancak Cron schedule doğrulaması yapmıyor. Workflow yalnız `workflow_dispatch` ile çalışıyor ve bu oturumda çalıştırılmadı.
 - Gerçek Cloudflare staging API çağrısı yapılmadı. Secret değerleri okunmadı; D1/Vectorize/Worker üzerinde değişiklik yapılmadı. Gerçek secret varlığı, kaynak binding'leri ve cron etkinliği henüz doğrulanmadı.
