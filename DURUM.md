@@ -555,4 +555,15 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Önceki iki CI denemesinde legacy `/chat` için eski hafıza aktarımını bekleyen bir test başarısız oldu. Uygulama fail-closed sözleşmesine göre düzeltildi; ilgili test güncellendi. Son iki CI run tamamen başarılı.
 - Google ID token testleri RS256 imza, issuer, audience, expiration, nonce, nbf ve azp doğrulamasını sentetik anahtarlarla kapsıyor.
 - Gerçek Cloudflare staging hesabı, D1, Vectorize ve secret varlığı bu CI'da incelenmedi; yalnızca statik yapılandırma doğrulandı.
-- PR #187 açık ve mergeable; birleştirme için kullanıcı onayı bekleniyor. Migration 0008 remote staging veya production'a uygulanmadı.
+- PR #187, kullanıcı onayı sonrası squash-merge edildi. Merge commit: `d5296c7d370a890ec5103145517d930b470ff889`. Migration 0008 yalnızca depoya eklendi; remote staging veya production'a uygulanmadı.
+
+
+### PR #187 merge sonucu — 2026-12-30
+
+- Kullanıcı açıkça onayladı; PR #187 squash-merge edildi.
+- PR: https://github.com/volkanntekcann-creator/lala360/pull/187
+- Merge commit / main SHA: `d5296c7d370a890ec5103145517d930b470ff889`.
+- Merge öncesi PR head `327588fbcb33a941767fb7decb0b2c4e6f96e461`; son fark yalnızca `DURUM.md` idi. Kaynak kod aynı kaldı.
+- Güncel head için Android CI `52822495129` ve Maintenance Watchdog `52822495341` başarılı.
+- PR #187 Migration 0008 ve server-side consent kodu main'de. Remote D1 migration, staging/production deployment ve secret değişikliği yapılmadı.
+- Sonraki iş: Android Google JWT oturumu, `/v1/chat` ve `/v1/privacy/memory-consent` entegrasyonu için ayrı küçük PR.
