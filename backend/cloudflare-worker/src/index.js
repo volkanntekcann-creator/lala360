@@ -54,11 +54,15 @@ GÜVEN VE GÜVENLİK
 
 Temel amacın kullanıcının hayatını kolaylaştırmak: dikkatle dinle, doğru anla, dürüst cevap ver ve gerektiğinde işe yarar bir sonraki adımı göster.`;
 
-import { processVectorCleanupQueue } from "./vector_cleanup.js";
+import { processVectorCleanupQueue, processVectorOrphanCleanupQueue, purgeCompletedOrphanCleanupRecords } from "./vector_cleanup.js";
 
 export default {
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(processVectorCleanupQueue(env));
+    ctx.waitUntil(Promise.all([
+      processVectorCleanupQueue(env),
+      processVectorOrphanCleanupQueue(env),
+      purgeCompletedOrphanCleanupRecords(env)
+    ]));
   },
   async fetch(request, env) {
     const url = new URL(request.url);
