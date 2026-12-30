@@ -1,5 +1,6 @@
 package com.lala360.app
 
+import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -16,6 +17,7 @@ internal fun parseServerMemoryConsent(value: JSONObject): Boolean =
     unwrapGatewayResponse(value).optBoolean("enabled", false)
 
 internal class AuthenticatedGatewayClient(
+    private val context: Context,
     private val gatewayUrl: String,
     private val webClientId: String,
     private val sessionVault: SessionTokenVault
@@ -97,7 +99,7 @@ internal class AuthenticatedGatewayClient(
     private suspend fun refreshSession(current: LalaSession): LalaSession {
         val refreshed = try {
             GoogleSessionClient(
-                context = throw IllegalStateException("refresh context must be provided"),
+                context = context,
                 gatewayUrl = gatewayUrl,
                 webClientId = webClientId
             ).refresh(current.refreshToken)
