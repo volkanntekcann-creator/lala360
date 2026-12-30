@@ -55,11 +55,15 @@ function fakeD1() {
   const deletions = [];
   const vectorSync = [];
   const vectorCleanup = [];
+  const consents = [{ user_id: "user-a", enabled: 1, consent_version: "v1", updated_at: "2026-12-30T00:00:00.000Z" }];
+  const consentEvents = [];
   const database = {
     rows,
     deletions,
     vectorSync,
     vectorCleanup,
+    consents,
+    consentEvents,
     prepare(sql) {
       let values = [];
       return {
@@ -89,6 +93,11 @@ function fakeD1() {
               ({ id, content, type, created_at, updated_at })) };
         },
         async first() {
+          if (sql.includes("FROM memory_consent")) {
+            const [owner] = values;
+            const row = consents.find(item => item.user_id === owner);
+            return row ? { enabled: row.enabled, consent_version: row.consent_version, updated_at: row.updated_at } : null;
+          }
           if (sql.includes("AS memory_exists")) {
             const [memoryId, memoryOwner, syncId, syncOwner, cleanupId, cleanupOwner, tombstoneId, tombstoneOwner] = values;
             const cleanup = vectorCleanup.find(item => item.user_id === cleanupOwner && item.memory_id === cleanupId);
@@ -111,6 +120,18 @@ function fakeD1() {
           return safe;
         },
         async run() {
+          if (sql.startsWith("INSERT INTO memory_consent (")) {
+            const [user_id, enabled, consent_version, updated_at] = values;
+            const row = consents.find(item => item.user_id === user_id);
+            if (row) Object.assign(row, { enabled, consent_version, updated_at });
+            else consents.push({ user_id, enabled, consent_version, updated_at });
+            return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("INSERT INTO memory_consent_events")) {
+            const [event_id, user_id, enabled, consent_version, created_at] = values;
+            consentEvents.push({ event_id, user_id, enabled, consent_version, source: "android_app", created_at });
+            return { meta: { changes: 1 } };
+          }
           if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'pending'")) {
             const [next_attempt_at, user_id, memory_id] = values;
             const row = vectorCleanup.find(item => item.user_id === user_id &&
@@ -187,6 +208,83 @@ function fakeD1() {
   };
   return database;
 }
+
+
+test("memory consent defaults to disabled for users without a server record", async () => {
+  const DB = fakeD1();
+  const response = await worker.fetch(request("/v1/privacy/memory-consent", {
+    headers: authHeaders("user-b")
+  }), apiEnv({ DB }));
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).data, {
+    enabled: false, consent_version: "v1", updated_at: null
+  });
+  assert.equal(DB.consents.some(row => row.user_id === "user-b"), false);
+});
+
+test("explicit memory consent is user-scoped, audited, and revocation blocks the next chat request", async () => {
+  const DB = fakeD1();
+  DB.rows.push({
+    id: "consent-test-memory", user_id: "user-a",
+    content: JSON.stringify({ title: "Synthetic", detail: "SYNTHETIC_CONSENT_SECRET_9A2F" }),
+    type: "manual", created_at: new Date().toISOString(), updated_at: new Date().toISOString()
+  });
+  const grant = await worker.fetch(request("/v1/privacy/memory-consent", {
+    method: "PUT", headers: authHeaders("user-a"),
+    body: JSON.stringify({ enabled: true, consent_version: "v1" })
+  }), apiEnv({ DB }));
+  assert.equal(grant.status, 200);
+  assert.equal((await grant.json()).data.enabled, true);
+  assert.equal(DB.consentEvents.length, 1);
+  assert.equal(DB.consentEvents[0].user_id, "user-a");
+
+  const otherUser = await worker.fetch(request("/v1/privacy/memory-consent", {
+    headers: authHeaders("user-b")
+  }), apiEnv({ DB }));
+  assert.equal((await otherUser.json()).data.enabled, false);
+
+  let before;
+  const chat = body => worker.fetch(request("/v1/chat", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ message: "Bunu hatırla?", memory_permission: true, memory_ids: ["consent-test-memory"], ...body })
+  }), apiEnv({ DB, AI: { run: async (_model, input) => {
+    before = input.messages;
+    return { response: "Sabit sentetik yanıt." };
+  } } }));
+  await chat({});
+  assert.equal(JSON.stringify(before).includes("SYNTHETIC_CONSENT_SECRET_9A2F"), true);
+
+  const revoke = await worker.fetch(request("/v1/privacy/memory-consent", {
+    method: "PUT", headers: authHeaders("user-a"),
+    body: JSON.stringify({ enabled: false, consent_version: "v1" })
+  }), apiEnv({ DB }));
+  assert.equal(revoke.status, 200);
+  assert.equal((await revoke.json()).data.enabled, false);
+  assert.equal(DB.consentEvents.length, 2);
+  assert.deepEqual(DB.consentEvents.map(event => event.enabled), [1, 0]);
+
+  let after;
+  const nextChat = await worker.fetch(request("/v1/chat", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ message: "Aynı notu sor", memory_permission: true, memory_ids: ["consent-test-memory"] })
+  }), apiEnv({ DB, AI: { run: async (_model, input) => {
+    after = input.messages;
+    return { response: "Not kullanılmadı." };
+  } } }));
+  assert.equal(nextChat.status, 200);
+  assert.equal(JSON.stringify(after).includes("SYNTHETIC_CONSENT_SECRET_9A2F"), false);
+});
+
+test("invalid consent payloads cannot grant memory access", async () => {
+  const DB = fakeD1();
+  const response = await worker.fetch(request("/v1/privacy/memory-consent", {
+    method: "PUT", headers: authHeaders("user-b"),
+    body: JSON.stringify({ enabled: true, consent_version: "unknown", user_id: "user-a" })
+  }), apiEnv({ DB }));
+  assert.equal(response.status, 400);
+  assert.equal(DB.consents.some(row => row.user_id === "user-b"), false);
+  assert.equal(DB.consentEvents.length, 0);
+});
 
 test("health endpoint reports the v1 service without requiring a session", async () => {
   const response = await worker.fetch(request("/health"), {});
