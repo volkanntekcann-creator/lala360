@@ -432,3 +432,10 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Böylece test APK'sı hem görünür "Sesi durdur" kontrolünü hem yeni mesajda/ayar kapatıldığında TTS kesilmesini içerir ve eski uygulamanın yanına kurulabilir.
 - Henüz CI/APK doğrulaması ve fiziksel cihazda özellik testi bekleniyor. Eski uygulama kaldırılmadı; Worker, D1, hafıza/veritabanı şeması, secret, staging ve production değiştirilmedi.
 - Bu değişiklik PR olarak açılacak; birleştirme veya kullanıcıya yayın yapılmayacak.
+
+
+## 2026-12-30 — Test APK ayrıştırma hatası için imza uyumluluğu
+
+- Kullanıcı PR #169 APK'sını Android'e yüklerken "Paket ayrıştırılmasında bir sorun oluştu" hatası bildirdi. İndirilen APK'nın ZIP bütünlüğü sağlam ve CI v2 imza doğrulaması başarılıydı; cihazdaki gerçek kurulum hatasının kesin kök nedeni henüz doğrulanmadı.
+- APK imza uyumluluğunu genişletmek için CI debug imzalama ayarında v1 (JAR) ve v2 şemaları birlikte etkinleştirildi. Bu, yalnızca test APK'sı imzalama yapılandırmasıdır; uygulama kodu, paket kimliği, Worker, D1, hafıza/veritabanı şeması veya kurulu uygulama değişmedi.
+- Yeni CI ve APK imza doğrulaması bekleniyor. Yeni APK'nın fiziksel cihaz kurulumu henüz doğrulanmadı. PR #169 açık taslak; merge/yayın yapılmadı.
