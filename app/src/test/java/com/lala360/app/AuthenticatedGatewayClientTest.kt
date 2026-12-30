@@ -81,4 +81,11 @@ class AuthenticatedGatewayClientTest {
         assertTrue(buildRemoteMemoryContent("Başlık", "Detay").length <= 5000)
     }
 
+    @Test
+    fun memoryMutationRequiresExactAccountOwner() {
+        assertTrue(matchesExpectedSessionOwner(null, "account-a"))
+        assertTrue(matchesExpectedSessionOwner("account-a", "account-a"))
+        assertFalse(matchesExpectedSessionOwner("account-a", "account-b"))
+    }
+
 }
