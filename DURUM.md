@@ -533,3 +533,5 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Migration 0008 tekrar çalıştırma testi, default-off, CHECK kısıtı, audit ve kullanıcı izolasyonu kontrolleri eklendi. PR #179'un 0009 tombstone/queue koruma SQLite testleri korunmuştur.
 - Gerçek kullanıcı verisi, remote D1, Vectorize, staging/production secret veya deployment değişikliği yapılmadı.
 - Yeni PR head CI/APK doğrulaması henüz bekleniyor; bu kayıt kaynak değişikliklerinin kapsamını bildirir, test sonucu iddiası değildir.
+
+- PR #187 temiz main tabanlı head için yeni CI tetiklenmesi, Worker/SQLite/Android/APK doğrulaması bekleniyor; eski PR #185 CI sonucu güncel head kanıtı değildir.
