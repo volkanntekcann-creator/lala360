@@ -120,4 +120,53 @@ class MemoryOutboxTest {
         val remaining = acknowledgeMemoryMutation(queue, "op-a")
         assertEquals(listOf("op-b"), remaining.map { it.operationId })
     }
+    @Test fun accountOwnershipSurvivesSerializationAndFiltersOtherAccounts() {
+        val first = MemoryItem("A", "Bir", "memory-a")
+        val second = MemoryItem("B", "İki", "memory-b")
+        val queue = enqueueMemoryMutation(
+            emptyList(), first, MemoryMutationType.UPSERT, 1L, "op-a", "google-user-a"
+        ) + enqueueMemoryMutation(
+            emptyList(), second, MemoryMutationType.DELETE, 2L, "op-b", "google-user-b"
+        )
+        val decoded = decodeMemoryOutbox(encodeMemoryOutbox(queue))
+        assertTrue(decoded.isValid)
+        assertEquals(listOf("google-user-a"), pendingMemoryMutationsForUser(decoded.entries, "google-user-a").map { it.ownerUserId })
+        assertEquals(listOf("op-b"), pendingMemoryMutationsForUser(decoded.entries, "google-user-b").map { it.operationId })
+        assertTrue(pendingMemoryMutationsForUser(decoded.entries, "unknown-user").isEmpty())
+    }
+
+    @Test fun legacyUnownedMutationIsNeverImplicitlyAssignedToLoggedInAccount() {
+        val memory = MemoryItem("Eski", "Cihazda kalan not", "memory-legacy")
+        val unowned = enqueueMemoryMutation(emptyList(), memory, MemoryMutationType.UPSERT, 1L, "legacy-op")
+        val restored = decodeMemoryOutbox(encodeMemoryOutbox(unowned))
+        assertTrue(restored.isValid)
+        assertEquals("", restored.entries.single().ownerUserId)
+        assertTrue(pendingMemoryMutationsForUser(restored.entries, "new-account").isEmpty())
+    }
+
+    @Test fun offlineDeleteRetainsPreviouslyBoundAccountOwner() {
+        val memory = MemoryItem("Not", "Hesaba bağlı", "memory-owner")
+        val upsert = enqueueMemoryMutation(
+            emptyList(), memory, MemoryMutationType.UPSERT, 1L, "upsert-op", "account-a"
+        )
+        val deletedWhileSignedOut = enqueueMemoryMutation(
+            upsert, memory, MemoryMutationType.DELETE, 2L, "delete-op"
+        )
+        assertEquals("account-a", deletedWhileSignedOut.single().ownerUserId)
+        assertEquals(MemoryMutationType.DELETE, deletedWhileSignedOut.single().operation)
+    }
+
+    @Test fun explicitMutationByAnotherSignedInAccountRebindsOnlyThatMutation() {
+        val memory = MemoryItem("Not", "Güncel", "memory-owner")
+        val first = enqueueMemoryMutation(
+            emptyList(), memory, MemoryMutationType.UPSERT, 1L, "op-a", "account-a"
+        )
+        val second = enqueueMemoryMutation(
+            first, memory, MemoryMutationType.UPSERT, 2L, "op-b", "account-b"
+        )
+        assertEquals("account-b", second.single().ownerUserId)
+        assertTrue(pendingMemoryMutationsForUser(second, "account-a").isEmpty())
+        assertEquals("op-b", pendingMemoryMutationsForUser(second, "account-b").single().operationId)
+    }
+
 }
