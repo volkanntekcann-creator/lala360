@@ -16,6 +16,98 @@ const corsHeaders = {
   "Access-Control-Max-Age": "86400"
 };
 
+async function handleWeatherRequest(request) {
+  let body;
+  try {
+    const rawBody = await request.text();
+    if (new TextEncoder().encode(rawBody).byteLength > 2048) {
+      return json({ error: "Request too large" }, 413);
+    }
+    body = JSON.parse(rawBody);
+  } catch (error) {
+    return json({ error: error instanceof SyntaxError ? "Invalid JSON" : "Unable to read request" }, 400);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ error: "Invalid request body" }, 400);
+  }
+
+  const city = typeof body.city === "string" ? body.city.trim() : "";
+  if (!city || city.length > 80 || !/^[\p{L}\p{M}\s.'-]{2,80}$/u.test(city)) {
+    return json({ error: "A valid city name is required" }, 400);
+  }
+  // The Android client resolves the city locally; raw device coordinates never reach this endpoint.
+  const location = city;
+
+  const parameters = new URLSearchParams({
+    unitGroup: "metric",
+    include: "current",
+    elements: "datetime,temp,feelslike,humidity,precip,windspeed,conditions",
+    lang: "tr",
+    appid: "lala360",
+    contentType: "json"
+  });
+  const providerUrl =
+    "https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/" +
+    encodeURIComponent(location) + "?" + parameters.toString();
+
+  let upstream;
+  try {
+    upstream = await fetch(providerUrl, {
+      cf: { cacheTtl: 600, cacheEverything: true }
+    });
+  } catch {
+    return json({ error: "Weather provider unavailable" }, 502);
+  }
+  if (upstream.status === 429) {
+    return json({ error: "Weather provider rate limit reached" }, 503);
+  }
+  if (!upstream.ok) {
+    return json({ error: "Weather provider request failed" }, 502);
+  }
+
+  let weather;
+  try {
+    weather = await upstream.json();
+  } catch {
+    return json({ error: "Weather provider returned invalid data" }, 502);
+  }
+  const current = weather?.currentConditions;
+  const resolvedAddress = typeof weather?.resolvedAddress === "string"
+    ? weather.resolvedAddress.trim()
+    : "";
+  if (!resolvedAddress || !current ||
+      typeof current.temp !== "number" || !Number.isFinite(current.temp) ||
+      typeof current.conditions !== "string" || !current.conditions.trim()) {
+    return json({ error: "Weather data is incomplete" }, 502);
+  }
+
+  const lines = [
+    `${resolvedAddress} için güncel hava durumu: ${current.temp.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} °C.`,
+    `Durum: ${current.conditions.trim()}.`
+  ];
+  if (typeof current.feelslike === "number" && Number.isFinite(current.feelslike)) {
+    lines.push(`Hissedilen sıcaklık: ${current.feelslike.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} °C.`);
+  }
+  if (typeof current.precip === "number" && Number.isFinite(current.precip) && current.precip >= 0) {
+    lines.push(current.precip > 0
+      ? `Anlık yağış ölçümü: ${current.precip.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} mm.`
+      : "Anlık yağış ölçümü: 0 mm.");
+  }
+
+  if (typeof current.humidity === "number" && Number.isFinite(current.humidity)) {
+    lines.push(`Nem: %${Math.round(current.humidity)}.`);
+  }
+  if (typeof current.windspeed === "number" && Number.isFinite(current.windspeed)) {
+    lines.push(`Rüzgâr: ${current.windspeed.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} km/sa.`);
+  }
+  if (typeof current.datetime === "string" && current.datetime.trim()) {
+    lines.push(`Veri saati: ${current.datetime.trim()}.`);
+  }
+  lines.push("Weather data provided by Visual Crossing Weather: https://www.visualcrossing.com/.");
+
+  return json({ reply: lines.join("\n"), memory_source: "none", weather_source: "visual-crossing" });
+}
+
 const MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 const SYSTEM_PROMPT = `Sen Lala'sın: kullanıcının Türkçe konuşan, güvenilir, doğal ve düşünceli dijital yol arkadaşısın.
 
@@ -67,13 +159,16 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ ok: true, service: "lala360-ai-gateway" });
     }
-    if (url.pathname !== "/chat" || request.method !== "POST") {
+    if ((url.pathname !== "/chat" && url.pathname !== "/weather") || request.method !== "POST") {
       return json({ error: "Not found" }, 404);
     }
 
     if (!env.LALA_CLIENT_TOKEN ||
         request.headers.get("Authorization") !== `Bearer ${env.LALA_CLIENT_TOKEN}`) {
       return json({ error: "Unauthorized" }, 401);
+    }
+    if (url.pathname === "/weather") {
+      return handleWeatherRequest(request);
     }
     if (!env.AI || typeof env.AI.run !== "function") {
       return json({ error: "Workers AI binding is not configured." }, 503);

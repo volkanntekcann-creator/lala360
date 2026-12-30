@@ -496,3 +496,19 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Konum izni yalnızca şehir adı mesajda bulunmadığında hava durumu sorgusu sırasında istenir; ham koordinatlar Worker'a gönderilmez ve saklanmaz. Mevcut uygulama/veriler korunur.
 - Bu incelemede kod, Worker, D1, secret, staging, production veya kullanıcıya yayın üzerinde değişiklik yapılmadı.
 - Sıradaki görev: PR #164 değişikliklerini güncel main üzerine temiz bir dalda yeniden oluşturmak, çakışmaları gidermek ve test/CI/APK doğrulamasını tekrarlamak. Ardından staging Worker dağıtımı için kullanıcı onayı alınmalı; fiziksel cihaz testi bundan sonra yapılmalıdır.
+
+
+## 2026-12-30 — Hava durumu özelliğinin güncel main üzerine taşınması
+
+- PR #164'teki hava durumu kapsamı, PR #169 sonrasındaki güncel main tabanına ayrı bir dalda yeniden oluşturuldu.
+- Android MainActivity uyarlamasında mevcut TTS durdurma, yeni mesaj geldiğinde konuşmayı kesme ve sesli yanıt kapatma davranışları korunuyor; hava durumu için sohbet gönderim yönlendirmesi genişletildi.
+- Yaklaşık konum izni yalnızca hava durumu sorusunda açık şehir adı bulunmadığında istenir; cihaz şehir adını çözer ve Worker'a ham koordinat gönderilmez.
+- Worker hava durumu endpoint'i mevcut kimlik doğrulama kontrolünün arkasındadır; D1/hafıza şeması, secret ve kalıcı veri değişikliği yoktur.
+- Android/Worker testleri, CI ve APK imza doğrulaması bu dalda yeniden çalıştırılacak. Fiziksel cihaz testi ve staging dağıtımı henüz yapılmadı.
+- PR birleştirme, staging/production dağıtımı ve kullanıcıya yayın için ayrıca açık onay gerekir.
+
+- Güncel main tabanındaki birleştirilmiş kod için Android CI #1185 (run ID `52786521080`) başarılı tamamlandı: Worker testleri, D1 migration uyumluluk kontrolü, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti.
+- APK artifact ID `18256530164`, boyut 15,962,524 byte, SHA-256 `495de52bf5a2ab3647a97f09373c4b5bb6320fddadc5142f746485db4f1ae325`; artifact 30 Mart 2027'ye kadar saklanacak.
+- CI sırasında tespit edilen MainActivity birleştirme/import hataları düzeltildi; başarılı run son head commit `4abb0a75fdbcc8f0e6ce27a6be0c35ddb4126441` üzerinde çalıştı. TTS durdurma ve kesme davranışları korundu.
+
+- Visual Crossing'in zorunlu görünür atfı Worker yanıtına tam metin ve sağlayıcı bağlantısıyla eklendi; Worker testi bu atfı doğrular.
