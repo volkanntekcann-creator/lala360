@@ -514,4 +514,4 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Staging, production, Worker secret, D1, Vectorize, Android yayın/merge ve kullanıcı verileri değiştirilmedi.
 - Sıradaki görev: migration 0007 Vectorize cleanup ile sunucu tarafı hafıza izin şemasının çakışmasını çözmek; gerekli tablo/endpoint, veri minimizasyonu ve rollback etkisini kullanıcıya açıklayıp açık onay almak. Ardından küçük ve ayrı PR'larla kodlama/test yapılmalıdır.
 
-- Pilot plan dokümantasyon PR'ı #176 taslak olarak açıldı; yalnızca iki Markdown dosyası değişti. PR kontrolleri bu denetim anında henüz görünür bir workflow run üretmedi; test/CI sonucu başarılı olarak raporlanmıyor. Merge beklemede.
+- Pilot plan dokümantasyon PR'ı #176 taslak olarak açıldı; yalnızca iki Markdown dosyası değişti. Android CI #1200 (run ID `52807386051`) başarılı tamamlandı: Worker testleri, D1 migration SQLite uyumluluk testi, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti. APK artifact ID `18263997926`, SHA-256 `aa7925b62e6deb91ec1b6832565b92f82faaad3f05566104653daac9f1e90a84`. PR merge beklemede.
