@@ -50,6 +50,8 @@ function fakeD1() {
             .map(({ id, content, type, created_at, updated_at }) => ({ id, content, type, created_at, updated_at })) };
         },
         async first() {
+          // Synthetic mutation fixtures model a user who explicitly granted server-side memory consent.
+          if (sql.includes("FROM memory_consent")) return { enabled: 1, consent_version: "v1" };
           if (sql.includes("AS memory_exists")) {
             const [memoryId, memoryOwner, syncId, syncOwner, cleanupId, cleanupOwner, tombstoneId, tombstoneOwner] = values;
             const cleanup = vectorCleanup.find(item => item.user_id === cleanupOwner && item.memory_id === cleanupId);
