@@ -61,6 +61,10 @@ jobs:
       - name: Test Cloudflare Worker
         run: node --test backend/cloudflare-worker/test/*.test.js
 
+      - name: Validate Cloudflare Worker environment configuration (static only)
+        working-directory: backend/cloudflare-worker
+        run: npm run validate:staging:static
+
       - name: Execute D1 migrations against SQLite compatibility engine
         run: python3 backend/cloudflare-worker/test/migrations_sqlite_test.py
 
