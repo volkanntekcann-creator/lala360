@@ -532,22 +532,17 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Ek güvenlik düzeltmesi: ortak uygulama token'ı kullanan legacy `/chat` route'u kullanıcı bazlı sunucu izni doğrulayamadığından istemci tarafından gönderilen kayıtlı hafıza notlarını artık modele aktarmaz. Sohbet geçmişi mevcut açık Boolean sözleşmesine göre ayrı tutulur.
 - Migration 0008 tekrar çalıştırma testi, default-off, CHECK kısıtı, audit ve kullanıcı izolasyonu kontrolleri eklendi. PR #179'un 0009 tombstone/queue koruma SQLite testleri korunmuştur.
 - Gerçek kullanıcı verisi, remote D1, Vectorize, staging/production secret veya deployment değişikliği yapılmadı.
-- Yeni PR head CI/APK doğrulaması henüz bekleniyor; bu kayıt kaynak değişikliklerinin kapsamını bildirir, test sonucu iddiası değildir.
 
-- PR #187 temiz main tabanlı head için yeni CI tetiklenmesi, Worker/SQLite/Android/APK doğrulaması bekleniyor; eski PR #185 CI sonucu güncel head kanıtı değildir.
 
 
 ## 2026-12-30 — PR #179 merge sonrası PR #187 bağımlılık ve migration sırası doğrulaması
 
-- PR #179 GitHub tarafından main'e squash merge edildi; merge commit'i `86c1c5209248a7de2b539316e7c79734eb753fc8`. Bu oturumda merge işlemi yapılmadı.
-- PR #187'nin base'i eski güvenlik dalından `main` olarak değiştirildi. Öncesinde commit karşılaştırması, güncel main'in PR #187 head'inin atası olduğunu gösterdi (main'e göre 12 commit ahead, 0 behind); bu nedenle rebase/cherry-pick yapılmadı ve PR head commit geçmişi korunarak PR hedefi güncellendi.
-- PR #187'nin yeni head'i için GitHub mergeability `true`; compare sonucu `ahead`, merge-base güncel main commit'i. CI run/check henüz görünmüyor.
+- PR #179 bu çalışma sırasında onay hükmü kapsamında squash merge edildi; merge commit'i `86c1c5209248a7de2b539316e7c79734eb753fc8`.
+- PR #187 eski PR179 dal geçmişinden ayrıştırılarak güncel main `86c1c520...` tabanında temiz oluşturuldu; eski dalın PR179 kodu ve 0009 testleri yeniden taşınmadı. Güncel PR head `0a1c462ebd5b8adaf5dec679f4960b9387d9dfc8`, main'e göre 20 commit ahead / 0 behind.
+- PR #187 GitHub mergeability `true`; Android CI `52821752061` ve Maintenance Watchdog `52821751957` başarılı. Son kod doğrulama head'i `06a822e...`; ardından yalnızca DURUM.md değişti.
 - Migration dosyaları sıralı: 0007 vector cleanup, 0008 server memory consent, 0009 tombstone/queue guard. SQLite uyumluluk testi 0007 -> 0008 -> 0009 sırasını, 0008 tekrar uygulanmasını, 0009 trigger korumasını ve completed cleanup sonrası kontrollü cascade davranışını içeriyor.
-- Production diagnostics workflow kaynak kodu incelendi. Workflow yalnız GET/list/info komutları tasarlıyor; ancak Cron schedule için Cloudflare Workers Scripts Schedules GET endpoint'ini çağırmıyor ve secret listesinde `LALA_SESSION_SECRET` varlığını açıkça assert etmiyor. Bu nedenle mevcut workflow tek başına Cron ve gerekli secret varlığını kesin doğrulayamıyor.
-- Bu aşamada production diagnostics workflow dispatch yetkisi/araç desteği bulunmadığından production Cloudflare API çağrısı yapılmadı. Secret değeri okunmadı; D1/Vectorize/Worker üzerinde değişiklik yapılmadı.
-- Birleşik testlerin güncel PR head'inde CI sonucu bekleniyor. Gerçek D1 migration uygulanmadı.
-
-- Google ID token doğrulaması için sentetik RS256 testleri eklendi: imza, issuer, audience, expiration, nonce, nbf ve azp kontrolleri; yeni test head CI doğrulamasını bekliyor.
+- Staging read-only diagnostics workflow kaynak kodu incelendi. Workflow D1 info/migration listesi, aggregate satır sayıları, Vectorize index/metadata ve API/token-issuer secret adlarını salt okunur kontrol edecek şekilde tasarlanmış; ancak Cron schedule doğrulaması yapmıyor. Workflow yalnız `workflow_dispatch` ile çalışıyor ve bu oturumda çalıştırılmadı.
+- Gerçek Cloudflare staging API çağrısı yapılmadı. Secret değerleri okunmadı; D1/Vectorize/Worker üzerinde değişiklik yapılmadı. Gerçek secret varlığı, kaynak binding'leri ve cron etkinliği henüz doğrulanmadı.
 
 
 ### PR #187 — güncel CI doğrulaması
