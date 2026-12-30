@@ -30,31 +30,15 @@ internal class AuthenticatedChatGateway(
         history: List<ChatMessage>,
         memoryTransferEnabled: Boolean
     ): AuthenticatedChatResult {
-        var activeSession = initialSession
-        if (activeSession.accessExpiresAtEpochSeconds <= System.currentTimeMillis() / 1000L + 45) {
-            activeSession = rotate(activeSession)
+        val policy = SessionRefreshPolicy(
+            nowEpochSeconds = { System.currentTimeMillis() / 1000L },
+            refreshSession = { session -> sessionClient.refresh(session.refreshToken) },
+            persistSession = { session -> sessionVault.save(session) }
+        )
+        val (reply, activeSession) = policy.execute(initialSession) { accessToken ->
+            request(accessToken, message, history, memoryTransferEnabled)
         }
-        return try {
-            AuthenticatedChatResult(
-                request(activeSession.accessToken, message, history, memoryTransferEnabled),
-                activeSession
-            )
-        } catch (error: GatewayHttpException) {
-            if (error.statusCode != 401) throw error
-            activeSession = rotate(activeSession)
-            AuthenticatedChatResult(
-                request(activeSession.accessToken, message, history, memoryTransferEnabled),
-                activeSession
-            )
-        }
-    }
-
-    private suspend fun rotate(session: LalaSession): LalaSession {
-        val refreshed = sessionClient.refresh(session.refreshToken)
-        check(sessionVault.save(refreshed)) {
-            "Yenilenen oturum güvenli alana kaydedilemedi; güvenlik için sohbet durduruldu."
-        }
-        return refreshed
+        return AuthenticatedChatResult(reply, activeSession)
     }
 
     private suspend fun request(
