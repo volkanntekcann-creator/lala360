@@ -40,7 +40,7 @@ The Worker accepts only user/assistant history entries, limits history to the la
 
 ## Authenticated D1 memory API (staging)
 
-The existing Android MVP continues to use the legacy `POST /chat` route and its private-test bearer token. The new authenticated API is additive and isolated under `/v1`; it does not change that client contract.
+The existing Android MVP continues to use the legacy `POST /chat` route and its private-test bearer token. Because that shared token does not identify an account, the legacy route discards all client-supplied saved-memory notes; it may preserve only explicitly supplied chat history. The authenticated `/v1` API is additive until Android session migration is complete.
 
 - `POST /v1/auth/challenge` and `POST /v1/auth/google`: Google ID-token challenge flow.
 - `POST /v1/auth/refresh` and `POST /v1/auth/logout`: rotating refresh-token lifecycle.
@@ -50,9 +50,12 @@ The existing Android MVP continues to use the legacy `POST /chat` route and its 
 - `DELETE /v1/memories/:id` returns `vector_cleanup: "completed"` only after Vectorize deletion and D1 sync cleanup both succeed; otherwise it returns `vector_cleanup: "pending"` while the tombstone prevents the memory from being retrieved. A repeated delete can also report the current cleanup status.
 - Migration `0009_guard_memory_tombstone_cleanup.sql` prevents deletion of tombstones or unfinished cleanup queue rows until the corresponding Vectorize cleanup is completed. Account-wide deletion is not implemented by this API.
 - The five-minute cleanup Cron is declared only in `wrangler.staging.toml`. Production `wrangler.toml` has no D1/Vectorize bindings, so this PR deliberately does not schedule a production cleanup consumer until the production runtime bindings are verified and explicitly configured.
-- `POST /v1/chat`: JWT-authenticated chat with server-verified memory context and optional Vectorize retrieval.
+- `POST /v1/chat`: JWT-authenticated chat with server-verified memory context and optional Vectorize retrieval. Memory context requires both an explicit request-level `memory_permission: true` and the user's server-side consent; a missing, disabled, or unreadable consent record blocks all D1/Vectorize memory context.
+- `GET|PUT /v1/privacy/memory-consent`: authenticated, per-user consent. Missing records default to disabled; `PUT` accepts only the current consent version and appends a grant/revocation audit event.
 
-Session-authenticated data API requests (`/v1/chat`, `/v1/memories/*`, and `/v1/memory-cleanup/*`) share a per-user rate-limit key through the existing `AUTH_CHALLENGE_LIMITER` binding. With the current Wrangler simple limit, the threshold is 10 requests per 60 seconds per user. The login challenge continues to use a separate IP-prefixed key. If the limiter binding is missing or unavailable, these data API requests fail closed with HTTP 503; exceeded limits return HTTP 429. The Google sign-in, refresh, and logout endpoints are not covered by this per-user limiter and remain a separate hardening task.
+Migration `0008_server_memory_consent.sql` is additive and idempotent. There is intentionally no automatic down migration: dropping these tables would erase consent/audit history and a code rollback that restores legacy memory transfer would bypass the server-authoritative policy. Roll back with a forward-fix Worker revision; do not drop consent tables as an operational rollback.
+
+Session-authenticated data API requests (`/v1/chat`, `/v1/memories/*`, `/v1/memory-cleanup/*`, and `/v1/privacy/memory-consent`) share a per-user rate-limit key through the existing `AUTH_CHALLENGE_LIMITER` binding. With the current Wrangler simple limit, the threshold is 10 requests per 60 seconds per user. The login challenge continues to use a separate IP-prefixed key. If the limiter binding is missing or unavailable, these data API requests fail closed with HTTP 503; exceeded limits return HTTP 429. The Google sign-in, refresh, and logout endpoints are not covered by this per-user limiter and remain a separate hardening task.
 
 When a cleanup job reaches its terminal `failed` state, the Worker emits a content-free `Lala360 vector cleanup reached terminal failed state` log event with a fixed error code. The log intentionally omits user IDs, memory IDs, vector IDs, and memory content. This is a signal for Cloudflare Workers Logs/Observability; it is not an automatic notification or guaranteed alert. Operators should periodically inspect the failed-job endpoint while the product has no alert delivery integration.
 

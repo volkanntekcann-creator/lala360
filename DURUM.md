@@ -518,5 +518,41 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Güncel kod ağacı `e1a758ba327ad152d9ca3dbf2288295a4f53dcfa` için Android CI #1236 (run `52817554992`) ve Maintenance Watchdog #320 (run `52817554904`) başarılı: Worker testleri 115/115, staging yapılandırma statik kontrolü, SQLite migration yürütmesi (0007 + 0009 trigger'ları), Android unit testleri, Debug APK derlemesi, APK v2 imza doğrulaması ve artifact yüklemesi geçti. Android APK artifact ID `18268598153`, SHA-256 `eabfd1a1dd9dfcf22767d1854a1648590a49f62de3ba35f4d9e9680442349e2c`; Watchdog APK artifact ID `18269210922`, SHA-256 `583cb6d784da4bc6456205036bbc58a47c9daf0a1b753c3f2637a751ae095d9c`.
 - Bu PR head'i için Android CI #1223 (run `52815559565`) ve Maintenance Watchdog #307 (run `52815560284`) iptal edildi. Önceki CI #1218 bu head'den önceki commit'i doğruladığı için güncel head kanıtı sayılmaz. Bu dokümantasyon güncellemesi yeni CI çalıştırması başlatmak üzere aynı PR dalına eklendi.
 - Denetimde migration/Worker kodunda doğrulanmış kritik bir veri izolasyonu veya tombstone atlama açığı tespit edilmedi. Buna rağmen gerçek Cloudflare entegrasyonu, terminal hata uyarısı ve production binding'leri açık üretim hazırlık kapılarıdır.
-- Hiçbir remote D1 migration, gerçek kullanıcı verisi işlemi, staging/production deploy, secret değişikliği veya PR merge yapılmadı.
-- Sonraki adım: bu güncel PR head'inde tam CI/APK doğrulamasını almak; ardından yalnız PR #179 için birleştirme onayı istemek. PR #187, #179 main'e alınmadan main tabanına taşınmayacak; staging migration/deploy ise her iki PR ve ayrı onay sonrasına bırakılacak.
+- Hiçbir remote D1 migration, gerçek kullanıcı verisi işlemi, staging/production deploy veya secret değişikliği yapılmadı. PR #179 main'e merge edildi; PR #187 açık ve merge onayı bekliyor.
+- Sonraki adım: PR #187 merge onayı; ardından Android JWT oturumu ve sunucu hafıza izni entegrasyonunu ayrı PR olarak geliştirmek. Staging migration/deploy için ayrıca açık onay gereklidir.
+
+## 2026-12-30 — PR #179 merge ve PR #187 temiz taşıma
+
+- PR #179, güncel head `6177f3ee8ed4f9abeb978d30845f6af2c60022bd` için Android CI #1236 / Watchdog #320 başarılı doğrulamasından sonra squash yöntemiyle main'e birleştirildi.
+- PR #179 merge commit'i: `86c1c5209248a7de2b539316e7c79734eb753fc8`. Migration 0007 ve 0009 main'de bulunuyor; remote D1'e uygulanmadı.
+- Merge sonrası main Android CI run `52819510875` başarılı tamamlandı.
+- PR #187 eski dalının PR #179'un son güvenlik düzeltmelerini tam taşımadığı doğrulandı. Özellikle eski dal 0009 tombstone koruma testlerini düşürüyordu ve vector cleanup yanıtındaki son davranışları geri alıyordu. Bu nedenle doğrudan rebase/merge yerine yeni main tabanlı temiz dal açıldı.
+- Migration 0008, varsayılan kapalı kullanıcı bazlı izin ve grant/revoke audit tablolarını ekler. `/v1/privacy/memory-consent` GET/PUT uç noktaları JWT ile korumalıdır; kullanıcı kimliği yalnız JWT subject'inden alınır.
+- `/v1/chat` kayıtlı hafıza bağlamını yalnızca hem sunucu izni açık hem istek bazlı izin true ise kullanır. İzin satırı yoksa veya okunamıyorsa fail-closed davranır.
+- Ek güvenlik düzeltmesi: ortak uygulama token'ı kullanan legacy `/chat` route'u kullanıcı bazlı sunucu izni doğrulayamadığından istemci tarafından gönderilen kayıtlı hafıza notlarını artık modele aktarmaz. Sohbet geçmişi mevcut açık Boolean sözleşmesine göre ayrı tutulur.
+- Migration 0008 tekrar çalıştırma testi, default-off, CHECK kısıtı, audit ve kullanıcı izolasyonu kontrolleri eklendi. PR #179'un 0009 tombstone/queue koruma SQLite testleri korunmuştur.
+- Gerçek kullanıcı verisi, remote D1, Vectorize, staging/production secret veya deployment değişikliği yapılmadı.
+
+
+
+## 2026-12-30 — PR #179 merge sonrası PR #187 bağımlılık ve migration sırası doğrulaması
+
+- GitHub kayıtlarına göre PR #179, `86c1c5209248a7de2b539316e7c79734eb753fc8` merge commit'iyle main'e squash-merge edilmiş. Bu denetim oturumunda PR merge işlemi yapılmadı; mevcut çalışma emrinde merge onayı verilmemişti.
+- PR #187'nin mevcut branch'i korunarak yalnızca PR base'i eski güvenlik dalından `main` olarak değiştirildi. Öncesindeki commit karşılaştırması güncel main'in PR #187 head'inin atası olduğunu gösterdiği için rebase/cherry-pick veya yeni branch oluşturma yapılmadı. Commit geçmişi korunmuştur. Güncel head `5a8a65e304c67987feaa150216bba3a1b7029aaf`, main'e göre 20 commit ahead / 0 behind.
+- PR #187 GitHub mergeability `true`; Android CI `52821752061` ve Maintenance Watchdog `52821751957` başarılı. Son kod doğrulama head'i `06a822e...`; ardından yalnızca DURUM.md dokümantasyon güncellemeleri yapıldı.
+- Migration dosyaları sıralı: 0007 vector cleanup, 0008 server memory consent, 0009 tombstone/queue guard. SQLite uyumluluk testi 0007 -> 0008 -> 0009 sırasını, 0008 tekrar uygulanmasını, 0009 trigger korumasını ve completed cleanup sonrası kontrollü cascade davranışını içeriyor.
+- Staging read-only diagnostics workflow kaynak kodu incelendi. Workflow D1 info/migration listesi, aggregate satır sayıları, Vectorize index/metadata ve API/token-issuer secret adlarını salt okunur kontrol edecek şekilde tasarlanmış; ancak Cron schedule doğrulaması yapmıyor. Workflow yalnız `workflow_dispatch` ile çalışıyor ve bu oturumda çalıştırılmadı.
+- Gerçek Cloudflare staging API çağrısı yapılmadı. Secret değerleri okunmadı; D1/Vectorize/Worker üzerinde değişiklik yapılmadı. Gerçek secret varlığı, kaynak binding'leri ve cron etkinliği henüz doğrulanmadı.
+
+
+### PR #187 — güncel CI doğrulaması
+
+- Son test head: `06a822e3d78f3653e1cdc96fadc959656c74c250`.
+- Android CI run `52821752061`: başarılı; Worker `120/120`, SQLite migrations `0001–0009` ve server consent şeması doğrulandı, staging config statik kontrolü geçti, Android unit-test görevi geçti, Debug APK üretildi ve v2 imzası doğrulandı.
+- Maintenance Watchdog run `52821751957`: başarılı; Worker `120/120`, Android build ve APK v2 imzası doğrulandı.
+- Android APK artifact `18270702155`, SHA-256 `fa134ecee8834671d961725b5cdcf94a75d3b044cad6a1ed9b1b050cb74e5a87`.
+- Watchdog APK artifact `18271290118`, SHA-256 `b09c68f0981da816fd50752a92b9e649fa3f78ae0d2102f495cc0c4392c9bba7`.
+- Önceki iki CI denemesinde legacy `/chat` için eski hafıza aktarımını bekleyen bir test başarısız oldu. Uygulama fail-closed sözleşmesine göre düzeltildi; ilgili test güncellendi. Son iki CI run tamamen başarılı.
+- Google ID token testleri RS256 imza, issuer, audience, expiration, nonce, nbf ve azp doğrulamasını sentetik anahtarlarla kapsıyor.
+- Gerçek Cloudflare staging hesabı, D1, Vectorize ve secret varlığı bu CI'da incelenmedi; yalnızca statik yapılandırma doğrulandı.
+- PR #187 açık ve mergeable; birleştirme için kullanıcı onayı bekleniyor. Migration 0008 remote staging veya production'a uygulanmadı.

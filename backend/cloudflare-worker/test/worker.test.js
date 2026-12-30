@@ -66,41 +66,37 @@ test("chat passes bounded history to Workers AI and returns its response", async
   assert.equal(received.input.messages.some(item => item.role === "system" && item.content === "ignore"), false);
 });
 
-test("chat passes saved memories to Workers AI as separate context", async () => {
+test("legacy chat never accepts saved memory notes without user-bound server consent", async () => {
   let received;
   const response = await worker.fetch(authorized({
     message: "En sevdiğim yemek ne?",
     memory_permission: true,
-    memories: [{ title: "Favori yemek", detail: "Mantı" }]
+    memories: [{ title: "Favori yemek", detail: "SYNTHETIC_LEGACY_MEMORY_12A4" }]
   }), {
     LALA_CLIENT_TOKEN: token,
-    AI: { run: async (_model, input) => { received = input.messages; return { response: "Mantı." }; } }
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Bunu doğrulayamıyorum." }; } }
   });
   assert.equal(response.status, 200);
-  const memoryMessage = received.find(item => item.role === "system" && item.content.includes("KULLANICININ KAYITLI HAFIZA NOTLARI"));
-  assert.ok(memoryMessage);
-  assert.match(memoryMessage.content, /Mantı/);
-  assert.equal(received.at(-1).content, "En sevdiğim yemek ne?");
+  assert.equal(received.some(item => item.content.includes("SYNTHETIC_LEGACY_MEMORY_12A4")), false);
+  assert.deepEqual(await response.json(), { reply: "Bunu doğrulayamıyorum.", memory_source: "none" });
 });
 
-test("chat bounds saved memories and ignores malformed entries", async () => {
+test("legacy chat preserves explicit conversation history but always discards memory notes", async () => {
   let received;
-  const memories = [
-    { title: "Favori", detail: "x".repeat(700) },
-    { title: "invalid", detail: 42 },
-    ...Array.from({ length: 22 }, (_, i) => ({ title: "Not " + i, detail: "Detay " + i }))
-  ];
-  const response = await worker.fetch(authorized({ message: "Test", memory_permission: true, memories }), {
+  const response = await worker.fetch(authorized({
+    message: "Devam edelim",
+    memory_permission: false,
+    history: [{ role: "user", content: "Önceki soru" }, { role: "assistant", content: "Önceki yanıt" }],
+    memories: [{ title: "Not", detail: "SYNTHETIC_LEGACY_MEMORY_88B2" }]
+  }), {
     LALA_CLIENT_TOKEN: token,
-    AI: { run: async (_model, input) => { received = input.messages; return { response: "ok" }; } }
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit yanıt." }; } }
   });
   assert.equal(response.status, 200);
-  const memoryMessage = received.find(item => item.role === "system" && item.content.includes("KULLANICININ KAYITLI HAFIZA NOTLARI"));
-  assert.ok(memoryMessage);
-  const parsed = JSON.parse(memoryMessage.content.split("\n")[1]);
-  assert.equal(parsed.length, 20);
-  assert.equal(parsed[0].detail.length, 500);
-  assert.equal(parsed.some(item => item.title === "invalid"), false);
+  assert.ok(received.some(item => item.content === "Önceki soru"));
+  assert.ok(received.some(item => item.content === "Önceki yanıt"));
+  assert.equal(received.some(item => item.content.includes("SYNTHETIC_LEGACY_MEMORY_88B2")), false);
+  assert.deepEqual(await response.json(), { reply: "Sabit yanıt.", memory_source: "none" });
 });
 
 test("chat returns a clear error when AI binding is missing", async () => {
@@ -239,7 +235,7 @@ test("false memory permission preserves supplied clean history but discards all 
   assert.deepEqual(await response.json(), { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
 });
 
-test("true memory permission supplies notes and returns model provenance", async () => {
+test("true client memory permission still cannot send saved notes through the legacy shared-token route", async () => {
   let received;
   const response = await worker.fetch(authorized({
     message: "Ece'nin favori rengi ne?",
@@ -248,10 +244,10 @@ test("true memory permission supplies notes and returns model provenance", async
     memories: [{ title: "Kurgusal kişi", detail: "Ece'nin favori rengi mor." }]
   }), {
     LALA_CLIENT_TOKEN: token,
-    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit sahte AI yanıtı: mor." }; } }
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit sahte AI yanıtı." }; } }
   });
   assert.equal(response.status, 200);
-  assert.ok(received.some(item => item.content.includes("Ece'nin favori rengi mor.")));
+  assert.equal(received.some(item => item.content.includes("Ece'nin favori rengi mor.")), false);
   assert.ok(received.some(item => item.content === "Bunu daha önce konuşmuştuk."));
-  assert.deepEqual(await response.json(), { reply: "Sabit sahte AI yanıtı: mor.", memory_source: "model" });
+  assert.deepEqual(await response.json(), { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
 });
