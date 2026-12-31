@@ -64,6 +64,15 @@ async function vectorIdForMemory(memoryId, tenantKey) {
   return hashText("lala360:memory-vector:v1:" + tenantKey + ":" + memoryId);
 }
 
+async function requeueTombstonedVectorCleanup(env, userId, memoryId, vectorId) {
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    "INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, status, attempts, next_attempt_at, lease_until, lease_token, last_error_code, created_at, completed_at) " +
+    "SELECT ?, d.memory_id, ?, 'pending', 0, ?, NULL, NULL, NULL, ?, NULL FROM memory_deletions d WHERE d.user_id = ? AND d.memory_id = ? " +
+    "ON CONFLICT(user_id, memory_id) DO UPDATE SET vector_id = excluded.vector_id, status = 'pending', attempts = 0, next_attempt_at = excluded.next_attempt_at, lease_until = NULL, lease_token = NULL, last_error_code = NULL, completed_at = NULL"
+  ).bind(userId, vectorId, now, now, userId, memoryId).run();
+}
+
 export async function vectorIdForUserMemory(memoryId, userId, secret) {
   if (!memoryId || typeof userId !== "string" || typeof secret !== "string" || secret.length < 32) {
     throw new Error("Memory vector identity is not configured");
@@ -133,7 +142,16 @@ async function syncUserMemories(env, userId, tenantKey) {
     const stale = batch.filter(row => !stillCurrent.some(current => current.id === row.id));
     if (stale.length) {
       const staleVectorIds = await Promise.all(stale.map(row => vectorIdForMemory(row.id, tenantKey)));
-      await env.MEMORY_INDEX.deleteByIds(staleVectorIds);
+      try {
+        await env.MEMORY_INDEX.deleteByIds(staleVectorIds);
+      } catch (error) {
+        // A DELETE may have completed its first cleanup before this late upsert.
+        // Re-open the tombstone-backed job so the scheduled worker retries the late vector deletion.
+        for (let index = 0; index < stale.length; index++) {
+          await requeueTombstonedVectorCleanup(env, userId, stale[index].id, staleVectorIds[index]);
+        }
+        throw error;
+      }
     }
     for (const row of stillCurrent) {
       const vector = vectors[batch.findIndex(item => item.id === row.id)];

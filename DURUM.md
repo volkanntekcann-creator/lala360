@@ -628,3 +628,13 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Migration, D1 şeması, Worker kodu, staging/production ve uygulama yayını değiştirilmedi. Yerel notlar ve mevcut kurulum korunur.
 - Nihai hesap-kimliği koruması dahil head `1a3ea65ef2dd718d50d1b63c6433954aefdcfdad` için Android CI push run #1360 (52850015395), PR run #1361 (52850025196) ve Android/Worker/Memory Lab run #373 (52850025127) başarılı. Worker testleri, statik Worker ortam kontrolü, SQLite migration uyumluluğu, sentetik Memory Lab regresyonları, Android birim testleri, debug APK ve APK imza doğrulaması geçti. PR APK artifact ID 18282351863, SHA-256 `875878def1714bd217bd9cae543c3556f0a366e25a819ba68922d219d5e508d8`. `Workers Builds: volkan-os` adlı bağımsız kontrol başarısız; Lala360 Worker testlerinden ayrı.
 - PR #194, 2026-12-31 tarihinde squash merge ile main dalına alındı. Merge commit: `49fdf801bec741dcb80a95dd57562aaa0072f6a1`. Main dalı bu commit'i gösteriyor. Fiziksel cihaz testi henüz yapılmadı; staging/production değişikliği ve kullanıcıya yayın yok.
+
+
+## 2027-01-01 — Late Vectorize upsert cleanup retry hardening
+
+- Güncel main tabanlı ayrı dal: `fix/vectorize-delete-upsert-retry-mainline-20270101`.
+- DELETE/upsert yarışında post-upsert stale-vector silme çağrısı başarısız olursa tombstone'a bağlı `memory_vector_cleanup` işi yeniden `pending` durumuna alınır; lease/completion alanları sıfırlanır ve mevcut zamanlanmış temizleme işçisi tekrar deneyebilir.
+- Silinmiş hafıza retrieval yanıtına eklenmez; fiziksel silme hatası başarı olarak raporlanmaz.
+- Geç upsert sonrasında daha önce tamamlanmış temizliğin yeniden açılmasını kapsayan sentetik regresyon testi eklendi.
+- Önceki dalın CI sonucu başarılıydı (Android CI run `53042556331`); bu yeni main tabanlı dalda aynı kontroller yeniden çalıştırılacaktır.
+- Yalnızca kaynak kodu, test ve durum dokümantasyonu. PR/merge, remote D1 migration, staging/production deploy, secret değişikliği veya gerçek kullanıcı verisi işlemi yapılmadı.
