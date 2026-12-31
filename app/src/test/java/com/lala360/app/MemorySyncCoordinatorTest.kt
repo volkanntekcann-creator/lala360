@@ -189,7 +189,7 @@ class MemorySyncCoordinatorTest {
         val requests = mutableListOf<String>()
         val responses = mutableListOf(StubResponse(
             200,
-            """{"data":{"memories":[{"id":"remote-memory","content":"{\\"title\\":\\"Remote\\",\\"detail\\":\\"From server\\"}"}]}}"""
+            """{"data":[{"id":"remote-memory","content":"{\"title\":\"Remote\",\"detail\":\"From server\"}"}]}"""
         ))
         val writerStarted = java.util.concurrent.CountDownLatch(1)
         var writer: Thread? = null
@@ -256,7 +256,7 @@ class MemorySyncCoordinatorTest {
         val requests = mutableListOf<String>()
         val responses = mutableListOf(StubResponse(
             200,
-            """{"data":{"memories":[{"id":"remote-memory","title":"Remote","detail":"From server"}]}}"""
+            """{"data":[{"id":"remote-memory","content":"{\"title\":\"Remote\",\"detail\":\"From server\"}"}]}"""
         ))
 
         val error = assertThrows(IllegalStateException::class.java) {
