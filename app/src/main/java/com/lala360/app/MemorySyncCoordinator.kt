@@ -15,8 +15,8 @@ internal interface MemorySyncStore {
     fun readOutbox(): String?
     /** Atomically removes only acknowledged operation IDs from the latest durable queue. */
     fun acknowledgeOutbox(operationIds: List<String>): Boolean
-    fun readLocalMemories(): List<MemoryItem>
-    fun writeLocalMemories(memories: List<MemoryItem>): Boolean
+    /** Atomically merges remote records with the latest local snapshot. */
+    fun mergeRemoteMemories(remote: List<MemoryItem>): List<MemoryItem>?
 }
 
 internal class SharedPreferencesMemorySyncStore(
@@ -37,10 +37,16 @@ internal class SharedPreferencesMemorySyncStore(
         preferences.edit().putString("memory_outbox", encodeMemoryOutbox(remaining)).commit()
     }
 
-    override fun readLocalMemories(): List<MemoryItem> = loadLocalMemories()
-
-    override fun writeLocalMemories(memories: List<MemoryItem>): Boolean =
-        preferences.edit().putString("saved_memories", encodeLocalMemories(memories)).commit()
+    override fun mergeRemoteMemories(remote: List<MemoryItem>): List<MemoryItem>? =
+        synchronized(preferences) {
+            val local = loadLocalMemories()
+            val merged = (local + remote).distinctBy { it.id }
+            if (!preferences.edit()
+                    .putString("saved_memories", encodeLocalMemories(merged))
+                    .commit()
+            ) return@synchronized null
+            merged
+        }
 }
 
 internal class MemorySyncCoordinator(
@@ -64,8 +70,6 @@ internal class MemorySyncCoordinator(
             val acknowledged = withContext(Dispatchers.IO) {
                 apiFactory(apiBaseUrl).syncOutbox(session.accessToken, pending)
             }
-            // The store serializes this read-modify-write with local enqueue operations.
-            // This closes the race between reading the latest queue and committing its ack.
             check(store.acknowledgeOutbox(acknowledged)) {
                 "Hafıza işlem kuyruğu güncellenemedi."
             }
@@ -75,9 +79,8 @@ internal class MemorySyncCoordinator(
         val remote = withContext(Dispatchers.IO) {
             apiFactory(apiBaseUrl).listMemories(session.accessToken)
         }
-        val local = store.readLocalMemories()
-        val merged = (local + remote).distinctBy { it.id }
-        check(store.writeLocalMemories(merged)) {
+        val merged = store.mergeRemoteMemories(remote)
+        check(merged != null) {
             "Eşitlenen hafıza kayıtları telefona kaydedilemedi."
         }
         merged
