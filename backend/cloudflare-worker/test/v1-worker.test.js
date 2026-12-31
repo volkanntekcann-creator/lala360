@@ -668,6 +668,7 @@ test("memory create retry is idempotent only for the same account content and ty
 
 test("D1 memory CRUD is scoped to the verified JWT subject", async () => {
   const DB = fakeD1();
+  DB.consents.push({ user_id: "volkan-user", enabled: 1, consent_version: "v1" });
   const headers = authHeaders("volkan-user");
   const createdResponse = await worker.fetch(request("/v1/memories", {
     method: "POST", headers,
@@ -715,6 +716,10 @@ test("D1 memory CRUD is scoped to the verified JWT subject", async () => {
 
 test("one user's JWT cannot list, read, update, or delete another user's memory", async () => {
   const DB = fakeD1();
+  DB.consents.push(
+    { user_id: "owner", enabled: 1, consent_version: "v1" },
+    { user_id: "other-user", enabled: 1, consent_version: "v1" }
+  );
   const ownerHeaders = authHeaders("owner");
   const otherHeaders = authHeaders("other-user");
   const createdResponse = await worker.fetch(request("/v1/memories", {
