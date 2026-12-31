@@ -252,10 +252,14 @@ export async function retrieveRelevantMemories(env, userId, query, options = {})
     // Vectorize writes are eventually visible. Rank freshly embedded D1 rows
     // locally so a memory saved moments ago can still be used in this request.
     for (const fresh of sync.freshVectors) {
-      matchByMemoryId.set(fresh.memoryId, {
-        score: cosineSimilarity(queryVector, fresh.vector),
-        metadata: { memory_id: fresh.memoryId }
-      });
+      // Use the local cosine fallback only when Vectorize has not returned
+      // the active generation. Do not replace a valid Vectorize score.
+      if (!matchByMemoryId.has(fresh.memoryId)) {
+        matchByMemoryId.set(fresh.memoryId, {
+          score: cosineSimilarity(queryVector, fresh.vector),
+          metadata: { memory_id: fresh.memoryId }
+        });
+      }
     }
     const matches = [...matchByMemoryId.values()]
       .sort((left, right) => (right.score ?? -1) - (left.score ?? -1))
