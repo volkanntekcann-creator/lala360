@@ -27,6 +27,7 @@ class MemorySyncCoordinatorTest {
         var failMemoryWrite: Boolean = false
     ) : MemorySyncStore {
         var beforeAckCommit: (() -> Unit)? = null
+        var beforeMemoryCommit: (() -> Unit)? = null
 
         override fun boundUserId() = boundId
         override fun readOutbox() = queue
@@ -46,11 +47,18 @@ class MemorySyncCoordinatorTest {
             check(current.isValid)
             queue = encodeMemoryOutbox(current.entries + entry)
         }
-        override fun readLocalMemories() = local
-        override fun writeLocalMemories(memories: List<MemoryItem>): Boolean {
-            if (failMemoryWrite) return false
-            local = memories
-            return true
+
+        override fun mergeRemoteMemories(remote: List<MemoryItem>): List<MemoryItem>? =
+            synchronized(this) {
+                if (failMemoryWrite) return@synchronized null
+                val merged = (local + remote).distinctBy { it.id }
+                beforeMemoryCommit?.invoke()
+                local = merged
+                merged
+            }
+
+        fun addLocalMemoryConcurrently(memory: MemoryItem) = synchronized(this) {
+            local = (local + memory).distinctBy { it.id }
         }
     }
 
@@ -149,7 +157,6 @@ class MemorySyncCoordinatorTest {
         assertEquals(MemoryMutationType.DELETE, remaining.single().operation)
     }
 
-
     @Test fun concurrentEnqueueCannotBeOverwrittenByAcknowledgementCommit() = runBlocking {
         val store = FakeStore(queue = encodeMemoryOutbox(listOf(
             entry("memory-old", "old-op", MemoryMutationType.UPSERT)
@@ -161,9 +168,7 @@ class MemorySyncCoordinatorTest {
         store.beforeAckCommit = {
             writer = Thread {
                 writerStarted.countDown()
-                store.enqueueConcurrently(
-                    entry("memory-new", "new-op", MemoryMutationType.UPSERT, 2L)
-                )
+                store.enqueueConcurrently(entry("memory-new", "new-op", MemoryMutationType.UPSERT, 2L))
             }.also { it.start() }
             check(writerStarted.await(2, java.util.concurrent.TimeUnit.SECONDS))
         }
@@ -174,6 +179,36 @@ class MemorySyncCoordinatorTest {
         assertFalse(writer?.isAlive == true)
         val remaining = decodeMemoryOutbox(store.queue).entries
         assertEquals(listOf("new-op"), remaining.map { it.operationId })
+    }
+
+    @Test fun concurrentLocalMemoryWriteCannotBeOverwrittenByRemoteMerge() = runBlocking {
+        val localOriginal = MemoryItem("Local", "Original", "local-original")
+        val remote = MemoryItem("Remote", "From server", "remote-memory")
+        val concurrentLocal = MemoryItem("Concurrent", "Added during merge", "local-concurrent")
+        val store = FakeStore(local = listOf(localOriginal))
+        val requests = mutableListOf<String>()
+        val responses = mutableListOf(StubResponse(
+            200,
+            """{"data":{"memories":[{"id":"remote-memory","title":"Remote","detail":"From server"}]}}"""
+        ))
+        val writerStarted = java.util.concurrent.CountDownLatch(1)
+        var writer: Thread? = null
+        store.beforeMemoryCommit = {
+            writer = Thread {
+                writerStarted.countDown()
+                store.addLocalMemoryConcurrently(concurrentLocal)
+            }.also { it.start() }
+            check(writerStarted.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        }
+
+        coordinator(store, responses, requests).sync(session(), true, true)
+        writer?.join(2000)
+
+        assertFalse(writer?.isAlive == true)
+        assertEquals(
+            setOf(localOriginal.id, remote.id, concurrentLocal.id),
+            store.local.map { it.id }.toSet()
+        )
     }
 
     @Test fun partialNetworkFailureLeavesEntireDurableQueueForReplay() = runBlocking {
@@ -214,5 +249,21 @@ class MemorySyncCoordinatorTest {
         assertEquals(before, store.queue)
         assertFalse(decodeMemoryOutbox(store.queue).entries.isEmpty())
         assertEquals(1, requests.size)
+    }
+
+    @Test fun remoteMergePersistenceFailureIsReported() = runBlocking {
+        val store = FakeStore(failMemoryWrite = true)
+        val requests = mutableListOf<String>()
+        val responses = mutableListOf(StubResponse(
+            200,
+            """{"data":{"memories":[{"id":"remote-memory","title":"Remote","detail":"From server"}]}}"""
+        ))
+
+        val error = assertThrows(IllegalStateException::class.java) {
+            runBlocking { coordinator(store, responses, requests).sync(session(), true, true) }
+        }
+
+        assertTrue(error.message.orEmpty().contains("telefona kaydedilemedi"))
+        assertTrue(store.local.isEmpty())
     }
 }
