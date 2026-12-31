@@ -26,12 +26,25 @@ class MemorySyncCoordinatorTest {
         var failOutboxWrite: Boolean = false,
         var failMemoryWrite: Boolean = false
     ) : MemorySyncStore {
+        var beforeAckCommit: (() -> Unit)? = null
+
         override fun boundUserId() = boundId
         override fun readOutbox() = queue
-        override fun writeOutbox(serialized: String): Boolean {
-            if (failOutboxWrite) return false
-            queue = serialized
-            return true
+        override fun acknowledgeOutbox(operationIds: List<String>): Boolean = synchronized(this) {
+            val current = decodeMemoryOutbox(queue)
+            if (!current.isValid || failOutboxWrite) return@synchronized false
+            val remaining = operationIds.fold(current.entries) { entries, operationId ->
+                acknowledgeMemoryMutation(entries, operationId)
+            }
+            beforeAckCommit?.invoke()
+            queue = encodeMemoryOutbox(remaining)
+            true
+        }
+
+        fun enqueueConcurrently(entry: MemoryOutboxEntry) = synchronized(this) {
+            val current = decodeMemoryOutbox(queue)
+            check(current.isValid)
+            queue = encodeMemoryOutbox(current.entries + entry)
         }
         override fun readLocalMemories() = local
         override fun writeLocalMemories(memories: List<MemoryItem>): Boolean {
@@ -134,6 +147,33 @@ class MemorySyncCoordinatorTest {
         assertEquals(1, remaining.size)
         assertEquals("new-delete", remaining.single().operationId)
         assertEquals(MemoryMutationType.DELETE, remaining.single().operation)
+    }
+
+
+    @Test fun concurrentEnqueueCannotBeOverwrittenByAcknowledgementCommit() = runBlocking {
+        val store = FakeStore(queue = encodeMemoryOutbox(listOf(
+            entry("memory-old", "old-op", MemoryMutationType.UPSERT)
+        )))
+        val requests = mutableListOf<String>()
+        val responses = mutableListOf(StubResponse(200, """{"data":{"id":"memory-old"}}"""))
+        val writerStarted = java.util.concurrent.CountDownLatch(1)
+        var writer: Thread? = null
+        store.beforeAckCommit = {
+            writer = Thread {
+                writerStarted.countDown()
+                store.enqueueConcurrently(
+                    entry("memory-new", "new-op", MemoryMutationType.UPSERT, 2L)
+                )
+            }.also { it.start() }
+            check(writerStarted.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        }
+
+        coordinator(store, responses, requests).sync(session(), true, false)
+        writer?.join(2000)
+
+        assertFalse(writer?.isAlive == true)
+        val remaining = decodeMemoryOutbox(store.queue).entries
+        assertEquals(listOf("new-op"), remaining.map { it.operationId })
     }
 
     @Test fun partialNetworkFailureLeavesEntireDurableQueueForReplay() = runBlocking {
