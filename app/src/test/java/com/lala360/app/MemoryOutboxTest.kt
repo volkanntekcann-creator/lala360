@@ -178,4 +178,26 @@ class MemoryOutboxTest {
         assertEquals(MemoryMutationType.DELETE, pending.single().operation)
     }
 
+    @Test fun unownedLegacyDeleteIsNeverAssignedToTheCurrentAccount() {
+        val legacy = MemoryItem("Eski not", "Sahibi bilinmiyor", "legacy-delete")
+        val queued = enqueueMemoryMutation(
+            emptyList(), legacy, MemoryMutationType.DELETE, 10L, "legacy-delete-op"
+        )
+        assertEquals("", queued.single().ownerUserId)
+        assertTrue(pendingMemoryMutationsForUser(queued, "current-account", allowUpserts = false).isEmpty())
+    }
+
+    @Test fun consentOffSyncSelectionKeepsOwnedDeletesAndExcludesEveryUpsert() {
+        val ownedUpsert = MemoryItem("Yeni", "Gönderilmemeli", "owned-upsert", "account-a")
+        val ownedDelete = MemoryItem("Eski", "Silinecek", "owned-delete", "account-a")
+        val queue = listOf(
+            enqueueMemoryMutation(emptyList(), ownedUpsert, MemoryMutationType.UPSERT, 1L, "upsert", "account-a").single(),
+            enqueueMemoryMutation(emptyList(), ownedDelete, MemoryMutationType.DELETE, 2L, "delete", "account-a").single()
+        )
+        val pending = pendingMemoryMutationsForUser(queue, "account-a", allowUpserts = false)
+        assertEquals(listOf("delete"), pending.map { it.operationId })
+        assertEquals(MemoryMutationType.DELETE, pending.single().operation)
+    }
+
+
 }
