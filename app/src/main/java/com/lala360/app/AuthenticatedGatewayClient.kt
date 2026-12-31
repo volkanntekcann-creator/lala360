@@ -17,6 +17,9 @@ internal class SessionExpiredException(message: String) : IllegalStateException(
 internal fun shouldRefreshAccessToken(expiresAtEpochSeconds: Long, nowEpochSeconds: Long): Boolean =
     expiresAtEpochSeconds <= nowEpochSeconds + 60
 
+internal fun matchesExpectedSessionOwner(expectedUserId: String?, actualUserId: String): Boolean =
+    expectedUserId == null || expectedUserId == actualUserId
+
 internal fun parseServerMemoryConsent(value: JSONObject): Boolean {
     val data = value.optJSONObject("data") ?: return false
     return data.opt("enabled") == java.lang.Boolean.TRUE
@@ -44,6 +47,38 @@ internal class AuthenticatedGatewayClient(
         return saved
     }
 
+    /**
+     * Delivers one account-bound local mutation to the existing authenticated memory API.
+     * POST is idempotent for the stable local ID; an exact-ID conflict is updated with PUT.
+     * A server tombstone conflict is deliberately propagated and never converted to an upsert.
+     */
+    suspend fun syncMemoryMutation(entry: MemoryOutboxEntry) {
+        require(entry.ownerUserId.isNotBlank()) { "Hafıza işlemi bir hesaba bağlı değil." }
+        require(entry.memoryId.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "Hafıza kimliği geçersiz." }
+        when (entry.operation) {
+            MemoryMutationType.UPSERT -> {
+                val body = JSONObject()
+                    .put("id", entry.memoryId)
+                    .put("content", buildRemoteMemoryContent(entry.title, entry.detail))
+                    .put("type", "manual")
+                try {
+                    request(path = "/v1/memories", method = "POST", body = body, expectedUserId = entry.ownerUserId)
+                } catch (error: Exception) {
+                    if (error.message?.contains("MEMORY_ALREADY_EXISTS") != true) throw error
+                    request(path = "/v1/memories/${entry.memoryId}", method = "PUT", body = body, expectedUserId = entry.ownerUserId)
+                }
+            }
+            MemoryMutationType.DELETE -> {
+                try {
+                    request(path = "/v1/memories/${entry.memoryId}", method = "DELETE", expectedUserId = entry.ownerUserId)
+                } catch (error: Exception) {
+                    // A missing record is already in the desired state; other errors stay queued.
+                    if (error.message?.contains("MEMORY_NOT_FOUND") != true) throw error
+                }
+            }
+        }
+    }
+
     suspend fun chat(
         message: String,
         history: List<ChatMessage>,
@@ -62,7 +97,8 @@ internal class AuthenticatedGatewayClient(
     private suspend fun request(
         path: String,
         method: String,
-        body: JSONObject? = null
+        body: JSONObject? = null,
+        expectedUserId: String? = null
     ): JSONObject = withContext(Dispatchers.IO) {
         val base = gatewayUrl.trim().trimEnd('/')
         val parsedUrl = URL(base)
@@ -70,6 +106,9 @@ internal class AuthenticatedGatewayClient(
             "Kimlik doğrulamalı istekler için HTTPS sunucu adresi gerekli."
         }
         var session = sessionVault.load() ?: throw SessionExpiredException("Google oturumu bulunamadı.")
+        if (!matchesExpectedSessionOwner(expectedUserId, session.userId)) {
+            throw SessionExpiredException("Hafıza işleminin sahibi olan Google hesabı açık değil.")
+        }
         if (shouldRefreshAccessToken(session.accessExpiresAtEpochSeconds, System.currentTimeMillis() / 1000L)) {
             session = refreshSession(session)
         }
@@ -161,6 +200,9 @@ internal class AuthenticatedGatewayClient(
         }
     }
 }
+
+internal fun buildRemoteMemoryContent(title: String, detail: String): String =
+    listOf(title.trim(), detail.trim()).filter { it.isNotBlank() }.joinToString("\n").take(5000)
 
 internal const val MAX_AUTHENTICATED_CHAT_BYTES = 22_000
 

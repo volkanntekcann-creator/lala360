@@ -74,4 +74,18 @@ class AuthenticatedGatewayClientTest {
         assertEquals(2, body.getJSONArray("history").length())
         assertFalse(body.toString().contains("memories"))
     }
+    @Test
+    fun remoteMemoryContentPreservesTitleAndDetailAsReadableText() {
+        assertEquals("Tercih\nŞekersiz Türk kahvesi", buildRemoteMemoryContent("Tercih", "Şekersiz Türk kahvesi"))
+        assertEquals("Yalnız başlık", buildRemoteMemoryContent(" Yalnız başlık ", " "))
+        assertTrue(buildRemoteMemoryContent("Başlık", "Detay").length <= 5000)
+    }
+
+    @Test
+    fun memoryMutationRequiresExactAccountOwner() {
+        assertTrue(matchesExpectedSessionOwner(null, "account-a"))
+        assertTrue(matchesExpectedSessionOwner("account-a", "account-a"))
+        assertFalse(matchesExpectedSessionOwner("account-a", "account-b"))
+    }
+
 }

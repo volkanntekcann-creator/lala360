@@ -11,7 +11,9 @@ internal data class MemoryOutboxEntry(
     val operation: MemoryMutationType,
     val title: String,
     val detail: String,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
+    /** Blank means this legacy/offline mutation is not safe to assign to any account. */
+    val ownerUserId: String = ""
 )
 internal data class MemoryOutboxDecodeResult(val entries: List<MemoryOutboxEntry>, val isValid: Boolean)
 
@@ -28,7 +30,8 @@ internal fun decodeMemoryOutbox(serialized: String?): MemoryOutboxDecodeResult {
             MemoryOutboxEntry(operationId, memoryId, operation,
                 if (operation == MemoryMutationType.DELETE) "" else item.optString("title"),
                 if (operation == MemoryMutationType.DELETE) "" else item.optString("detail"),
-                item.getLong("createdAtMillis"))
+                item.getLong("createdAtMillis"),
+                item.opt("ownerUserId")?.takeUnless { it == JSONObject.NULL }?.toString()?.trim().orEmpty())
         }
         MemoryOutboxDecodeResult(entries, true)
     } catch (_: Exception) {
@@ -41,7 +44,8 @@ internal fun enqueueMemoryMutation(
     item: MemoryItem,
     operation: MemoryMutationType,
     createdAtMillis: Long,
-    operationId: String = UUID.randomUUID().toString()
+    operationId: String = UUID.randomUUID().toString(),
+    ownerUserId: String? = null
 ): List<MemoryOutboxEntry> {
     val existing = current.firstOrNull { it.memoryId == item.id }
     // A DELETE tombstone is terminal: stale or delayed UPSERTs cannot resurrect it.
@@ -50,7 +54,10 @@ internal fun enqueueMemoryMutation(
         operationId, item.id, operation,
         if (operation == MemoryMutationType.DELETE) "" else item.title,
         if (operation == MemoryMutationType.DELETE) "" else item.detail,
-        createdAtMillis
+        createdAtMillis,
+        ownerUserId?.trim()?.takeIf { it.isNotBlank() }
+            ?: item.ownerUserId.trim().takeIf { it.isNotBlank() }
+            ?: existing?.ownerUserId.orEmpty()
     )
     return current.filterNot { it.memoryId == item.id } + next
 }
@@ -60,7 +67,8 @@ internal fun encodeMemoryOutbox(entries: List<MemoryOutboxEntry>): String {
     entries.forEach { entry ->
         array.put(JSONObject().put("operationId", entry.operationId).put("memoryId", entry.memoryId)
             .put("operation", entry.operation.name).put("title", entry.title).put("detail", entry.detail)
-            .put("createdAtMillis", entry.createdAtMillis))
+            .put("createdAtMillis", entry.createdAtMillis)
+            .put("ownerUserId", entry.ownerUserId))
     }
     return array.toString()
 }
@@ -76,4 +84,16 @@ internal fun acknowledgeMemoryMutation(
 ): List<MemoryOutboxEntry> {
     if (acknowledgedOperationId.isBlank()) return current
     return current.filterNot { it.operationId == acknowledgedOperationId }
+}
+
+/** Only explicitly account-bound mutations may be sent to the authenticated server. */
+internal fun pendingMemoryMutationsForUser(
+    entries: List<MemoryOutboxEntry>,
+    userId: String,
+    allowUpserts: Boolean = true
+): List<MemoryOutboxEntry> {
+    if (userId.isBlank()) return emptyList()
+    return entries.filter {
+        it.ownerUserId == userId && (allowUpserts || it.operation == MemoryMutationType.DELETE)
+    }.sortedBy { it.createdAtMillis }
 }

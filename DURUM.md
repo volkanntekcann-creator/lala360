@@ -604,3 +604,17 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Google OAuth debug package must be `com.lala360.app.test` due the preserved debug suffix. Android OAuth client package/SHA-1 and Worker `GOOGLE_ANDROID_CLIENT_ID` mapping have not been live-verified.
 - No physical-device sign-in, live Cloudflare staging diagnostics, remote migration or deployment was performed. Local memory-to-D1/Vectorize sync remains separate work.
 - PR #189, `2c9ea2adc486b5defc6fdf3d87365efa1f462905` squash-merge commit'iyle 30 Aralık 2026'da `main` dalına birleştirildi. Android JWT oturumu ve server-side consent istemci entegrasyonu main'de; staging/production dağıtımı ve remote migration yapılmadı.
+
+
+## 2026-12-31 — Android hesap kapsamlı yerel hafıza outbox eşitlemesi
+
+- Android outbox kayıtlarına `ownerUserId` alanı eklendi. Yeni işlemler yalnızca o anda açık Google hesabıyla ilişkilendirilir; oturum yokken oluşturulan ve eski sürümden gelen sahipsiz kuyruk kayıtları hiçbir hesaba otomatik bağlanmaz.
+- Eşitleme yalnızca sunucudan okunan hafıza izni açık olduğunda çalışır. İzin kapalıysa, oturum yoksa veya hesap kimliği eşleşmiyorsa sunucuya not gönderilmez.
+- UPSERT mevcut `POST /v1/memories` uç noktasını sabit yerel ID ile kullanır; aynı ID mevcutsa `PUT` ile günceller. Sunucu tombstone yanıtı yeniden oluşturma olarak ele alınmaz. DELETE mevcut authenticated DELETE uç noktasını kullanır.
+- Başarılı yanıt sonrası outbox yeniden okunur ve yalnızca aynı `operationId` silinir. Ağ hatası, hesap uyuşmazlığı veya sunucu tombstone çatışmasında kayıt kuyrukta kalır.
+- Yerel MemoryItem kayıtları da ownerUserId taşır; hesap sahibi alanı JSON'a yazılır ve geri okunur. Eski/NULL alanlar boş kalır, hiçbir hesaba otomatik bağlanmaz. Çıkış yapılmışken silinen hesap bağlı not, önceki sahibini korur. Başlık ve ayrıntı sunucudaki tek metin alanına okunabilir satırlar halinde aktarılır.
+- AI hafıza izni kapalıyken UPSERT gönderilmez; hesap sahibi doğrulanmış DELETE işlemleri yine gönderilebilir. Bir notun başka hesaba ait olduğu durumda aktif hesabın eşitleme filtresi bu DELETE'i göndermez. Bir işlem başarısız olursa bağımsız notların DELETE işlemleri kuyrukta bloke edilmez.
+- Bu PR yalnızca Android -> Worker gönderimini kapsar; sunucudaki notları cihaza indirme/çoklu cihaz birleştirme bu kapsamda değildir.
+- Migration, D1 şeması, Worker kodu, staging/production ve uygulama yayını değiştirilmedi. Yerel notlar ve mevcut kurulum korunur.
+- Nihai hesap-kimliği koruması dahil head `1a3ea65ef2dd718d50d1b63c6433954aefdcfdad` için Android CI push run #1360 (52850015395), PR run #1361 (52850025196) ve Android/Worker/Memory Lab run #373 (52850025127) başarılı. Worker testleri, statik Worker ortam kontrolü, SQLite migration uyumluluğu, sentetik Memory Lab regresyonları, Android birim testleri, debug APK ve APK imza doğrulaması geçti. PR APK artifact ID 18282351863, SHA-256 `875878def1714bd217bd9cae543c3556f0a366e25a819ba68922d219d5e508d8`. `Workers Builds: volkan-os` adlı bağımsız kontrol başarısız; Lala360 Worker testlerinden ayrı.
+- Fiziksel cihaz testi henüz yapılmadı. PR birleştirilmedi; staging/production değişikliği ve kullanıcıya yayın yok.
