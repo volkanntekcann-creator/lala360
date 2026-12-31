@@ -1,3 +1,13 @@
+# 2026-12-31 — PR #194 sonrası staging yapılandırma denetimi (salt okunur)
+
+- PR #194 squash merge commit'i `49fdf801bec741dcb80a95dd57562aaa0072f6a1`; `main` bu commit'i gösteriyor.
+- PR #195 dokümantasyon düzeltmesinin Android CI kontrolü başarılı; PR henüz birleştirilmedi.
+- Depodaki `wrangler.staging.toml` D1 (`lala360-memory-staging`), Vectorize (`lala360-memory-staging`), Workers AI, kullanıcı rate-limit binding'i ve `*/5 * * * *` cleanup Cron tanımlarını içeriyor.
+- Depodaki production `wrangler.toml` yalnız Workers AI ve rate-limit tanımlarını içeriyor; D1, Vectorize ve cleanup Cron tanımları dosyada yok. Cloudflare dashboard üzerinden eklenmiş olabilecek canlı binding'ler bu repo dosyasından doğrulanamaz.
+- Worker kodu, /v1 API uç noktalarında JWT kimliğini `sub` claim'inden alıyor; hafıza listeleme/okuma/güncelleme/silme sorguları `user_id` ile sınırlandırılmış. Hafıza bağlamı kullanımı hem sunucu iznine hem istekteki açık izne bağlı; izin okunamazsa kapalı kabul ediliyor.
+- Staging ve production `/health` canlı uç noktalarına bu oturumdaki erişim denemeleri sonuç vermedi. Cloudflare hesabına bağlı salt-okunur kaynak/API erişimi bulunmadığından gerçek D1/Vectorize kaynakları, migration seviyeleri, secret varlığı, Cron durumu, Google OAuth Android package/SHA-1/azp eşleşmesi ve canlı API davranışı doğrulanamadı.
+- Hiçbir Cloudflare kaynağına yazılmadı; deploy, migration, secret değişikliği, veri değişikliği veya APK yayını yapılmadı. Bu denetim yalnızca GitHub'daki kaynak yapılandırması ve kod incelemesidir; staging hazır onayı değildir.
+
 # 2026-12-31 — Vectorize silme/upsert yarış koşulu düzeltmesi
 
 - Ayrı çalışma dalı: `fix/vectorize-delete-upsert-race-20261231`.
