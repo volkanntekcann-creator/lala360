@@ -88,14 +88,14 @@ function fakeD1() {
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith("INSERT OR IGNORE INTO memories")) {
-            const [id, user_id, content, type, created_at, updated_at, deletionOwner, deletionId] = values;
+            const [id, user_id, content, type, created_at, updated_at, _consentOwner, deletionOwner, deletionId] = values;
             if (deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId) ||
                 rows.some(item => item.id === id && item.user_id === user_id)) return { meta: { changes: 0 } };
             rows.push({ id, user_id, content, type, created_at, updated_at });
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith("UPDATE")) {
-            const [content, type, updated_at, id, owner, deletionOwner, deletionId] = values;
+            const [content, type, updated_at, id, owner, deletionOwner, deletionId, _consentOwner] = values;
             const row = rows.find(item => item.id === id && item.user_id === owner);
             if (!row || deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId)) {
               return { meta: { changes: 0 } };
