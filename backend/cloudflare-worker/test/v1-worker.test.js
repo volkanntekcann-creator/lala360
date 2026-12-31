@@ -158,8 +158,10 @@ function fakeD1() {
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith("INSERT OR IGNORE INTO memories")) {
-            const [id, user_id, content, type, created_at, updated_at, deletionOwner, deletionId] = values;
-            if (deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId) ||
+            const [id, user_id, content, type, created_at, updated_at, consentOwner, deletionOwner, deletionId] = values;
+            const consentEnabled = consents.some(item => item.user_id === consentOwner && item.enabled === 1);
+            if (!consentEnabled ||
+                deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId) ||
                 rows.some(item => item.id === id && item.user_id === user_id)) {
               return { meta: { changes: 0 } };
             }
@@ -174,9 +176,11 @@ function fakeD1() {
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith("UPDATE")) {
-            const [content, type, updated_at, id, owner, deletionOwner, deletionId] = values;
+            const [content, type, updated_at, id, owner, deletionOwner, deletionId, consentOwner] = values;
             const row = rows.find(item => item.id === id && item.user_id === owner);
-            if (!row || deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId)) {
+            const consentEnabled = consents.some(item => item.user_id === consentOwner && item.enabled === 1);
+            if (!row || !consentEnabled ||
+                deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId)) {
               return { meta: { changes: 0 } };
             }
             Object.assign(row, { content, type, updated_at });
@@ -314,6 +318,89 @@ test("unreadable server consent fails closed for memory context", async () => {
   } } }));
   assert.equal(response.status, 200);
   assert.equal(JSON.stringify(received).includes("SYNTHETIC_FAIL_CLOSED_5C21"), false);
+});
+
+test("memory POST and PUT require the authenticated user's explicit server consent; DELETE does not", async () => {
+  const DB = fakeD1();
+  const now = new Date().toISOString();
+  DB.rows.push({
+    id: "user-b-existing", user_id: "user-b", content: "SYNTHETIC_OLD",
+    type: "manual", created_at: now, updated_at: now
+  });
+
+  const deniedPost = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-b"),
+    body: JSON.stringify({ id: "user-b-new", content: "SYNTHETIC_NEW" })
+  }), apiEnv({ DB }));
+  assert.equal(deniedPost.status, 403);
+  await assertErrorContract(deniedPost, "MEMORY_CONSENT_REQUIRED");
+  assert.equal(DB.rows.some(row => row.id === "user-b-new"), false);
+
+  const deniedPut = await worker.fetch(request("/v1/memories/user-b-existing", {
+    method: "PUT", headers: authHeaders("user-b"),
+    body: JSON.stringify({ content: "SYNTHETIC_CHANGED" })
+  }), apiEnv({ DB }));
+  assert.equal(deniedPut.status, 403);
+  await assertErrorContract(deniedPut, "MEMORY_CONSENT_REQUIRED");
+  assert.equal(DB.rows.find(row => row.id === "user-b-existing").content, "SYNTHETIC_OLD");
+
+  // The same user's consent is off, but a verified account-owned deletion must still work.
+  const deleted = await worker.fetch(request("/v1/memories/user-b-existing", {
+    method: "DELETE", headers: authHeaders("user-b")
+  }), apiEnv({ DB }));
+  assert.equal(deleted.status, 200);
+  assert.equal(DB.rows.some(row => row.id === "user-b-existing"), false);
+  assert.equal(DB.deletions.some(row => row.user_id === "user-b" && row.memory_id === "user-b-existing"), true);
+});
+
+test("missing consent row blocks memory writes and consent reads fail closed with 503", async () => {
+  const DB = fakeD1();
+  const missing = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-no-consent"),
+    body: JSON.stringify({ id: "no-consent", content: "SYNTHETIC" })
+  }), apiEnv({ DB }));
+  assert.equal(missing.status, 403);
+  await assertErrorContract(missing, "MEMORY_CONSENT_REQUIRED");
+
+  const prepare = DB.prepare.bind(DB);
+  DB.prepare = sql => {
+    if (sql.includes("FROM memory_consent")) throw new Error("synthetic D1 read failure");
+    return prepare(sql);
+  };
+  const unavailable = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ id: "consent-read-failure", content: "SYNTHETIC" })
+  }), apiEnv({ DB }));
+  assert.equal(unavailable.status, 503);
+  await assertErrorContract(unavailable, "MEMORY_CONSENT_UNAVAILABLE");
+});
+
+test("a concurrent consent revocation wins over a memory POST", async () => {
+  const DB = fakeD1();
+  const prepare = DB.prepare.bind(DB);
+  DB.prepare = sql => {
+    const statement = prepare(sql);
+    if (!sql.startsWith("INSERT OR IGNORE INTO memories")) return statement;
+    return {
+      bind(...values) {
+        const bound = statement.bind(...values);
+        return {
+          async run() {
+            const consent = DB.consents.find(row => row.user_id === "user-a");
+            consent.enabled = 0;
+            return bound.run();
+          }
+        };
+      }
+    };
+  };
+  const response = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ id: "revoked-during-write", content: "SYNTHETIC_RACE" })
+  }), apiEnv({ DB }));
+  assert.equal(response.status, 403);
+  await assertErrorContract(response, "MEMORY_CONSENT_REQUIRED");
+  assert.equal(DB.rows.some(row => row.id === "revoked-during-write"), false);
 });
 
 test("health endpoint reports the v1 service without requiring a session", async () => {
