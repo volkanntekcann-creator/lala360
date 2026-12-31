@@ -405,37 +405,16 @@ class MainActivity : ComponentActivity() {
         session: AuthSession,
         includeUploads: Boolean,
         fetchRemote: Boolean
-    ): List<MemoryItem>? = memorySyncMutex.withLock {
-        check(store.getString(AUTH_BOUND_USER_ID, null) == session.userId) {
-            "Bu telefondaki yerel veriler farklı bir Google hesabına bağlı."
-        }
-        val decoded = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
-        check(decoded.isValid) { "Hafıza işlem kuyruğu okunamadı; kayıtlar korunuyor." }
-        val pending = pendingMemoryMutations(decoded.entries, includeUploads)
-        if (pending.isNotEmpty()) {
-            val acknowledged = withContext(Dispatchers.IO) {
-                AuthApi(STAGING_API_URL).syncOutbox(session.accessToken, pending)
-            }
-            val current = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
-            val remaining = acknowledged.fold(current.entries) { entries, operationId ->
-                acknowledgeMemoryMutation(entries, operationId)
-            }
-            check(store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()) {
-                "Hafıza işlem kuyruğu güncellenemedi."
-            }
-        }
-        if (!fetchRemote) return@withLock null
-
-        val remote = withContext(Dispatchers.IO) {
-            AuthApi(STAGING_API_URL).listMemories(session.accessToken)
-        }
-        val local = loadMemories(store)
-        val merged = (local + remote).distinctBy { it.id }
-        check(store.edit().putString(MEMORY, encodeMemories(merged)).commit()) {
-            "Eşitlenen hafıza kayıtları telefona kaydedilemedi."
-        }
-        merged
-    }
+    ): List<MemoryItem>? = MemorySyncCoordinator(
+        store = SharedPreferencesMemorySyncStore(
+            preferences = store,
+            loadLocalMemories = { loadMemories(store) },
+            encodeLocalMemories = ::encodeMemories
+        ),
+        apiBaseUrl = STAGING_API_URL,
+        apiFactory = { baseUrl -> AuthApi(baseUrl) },
+        mutex = memorySyncMutex
+    ).sync(session, includeUploads, fetchRemote)
 
     override fun onDestroy() {
         speechOutput?.stop()
