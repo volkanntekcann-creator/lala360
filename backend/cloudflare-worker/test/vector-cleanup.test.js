@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { processVectorCleanupQueue } from "../src/vector_cleanup.js";
+import { processVectorCleanupQueue, processVectorOrphanCleanupQueue, purgeCompletedOrphanCleanupRecords } from "../src/vector_cleanup.js";
 
-function fakeQueue(rows) {
+function fakeQueue(rows, table = "memory_vector_cleanup") {
   const jobs = rows.map(row => ({ ...row }));
   const sync = [{ user_id: "user-a", memory_id: "m1" }];
   const db = {
@@ -19,7 +19,7 @@ function fakeQueue(rows) {
           ).slice(0, limit) };
         },
         async run() {
-          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'processing'")) {
+          if (sql.startsWith(`UPDATE ${table} SET status = 'processing'`)) {
             const [lease, token, id, nowA, nowB] = values;
             const row = jobs.find(item => item.id === id &&
               ((item.status === "pending" && item.next_attempt_at <= nowA) ||
@@ -28,7 +28,7 @@ function fakeQueue(rows) {
             Object.assign(row, { status: "processing", lease_until: lease, lease_token: token });
             return { meta: { changes: 1 } };
           }
-          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'completed'")) {
+          if (sql.startsWith(`UPDATE ${table} SET status = 'completed'`)) {
             const [completed, id, token, now] = values;
             const row = jobs.find(item => item.id === id && item.status === "processing" &&
               item.lease_token === token && item.lease_until > now);
@@ -36,7 +36,7 @@ function fakeQueue(rows) {
             Object.assign(row, { status: "completed", completed_at: completed, lease_until: null });
             return { meta: { changes: 1 } };
           }
-          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = ?")) {
+          if (sql.startsWith(`UPDATE ${table} SET status = ?`)) {
             const [status, attempts, next, id, token, now] = values;
             const row = jobs.find(item => item.id === id && item.status === "processing" &&
               item.lease_token === token && item.lease_until > now);
@@ -45,12 +45,13 @@ function fakeQueue(rows) {
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith("DELETE FROM memory_vector_sync")) {
-            const [user, memory, jobId, token] = values;
+            const [user, memory, vectorId, jobId, token] = values;
             const owner = jobs.find(item => item.id === jobId && item.status === "completed" && item.lease_token === token);
             if (!owner) return { meta: { changes: 0 } };
             const before = sync.length;
             for (let i = sync.length - 1; i >= 0; i--) {
-              if (sync[i].user_id === user && sync[i].memory_id === memory) sync.splice(i, 1);
+              if (sync[i].user_id === user && sync[i].memory_id === memory &&
+                  (sync[i].vector_id === vectorId || sync[i].vector_id == null)) sync.splice(i, 1);
             }
             return { meta: { changes: before - sync.length } };
           }
@@ -195,4 +196,52 @@ test("repeated scheduled execution does not duplicate completed vector deletion"
 
   assert.deepEqual(deleted, ["exact-vector-id"]);
   assert.equal(DB.jobs[0].status, "completed");
+});
+
+
+test("orphan cleanup removes the exact stale version without touching current sync state", async () => {
+  const staleVectorId = "version-v1-vector";
+  const DB = fakeQueue([{
+    ...baseJob, id: 91, memory_id: "same-memory",
+    vector_id: staleVectorId
+  }], "memory_vector_orphan_cleanup");
+  DB.sync[0].memory_id = "same-memory";
+  DB.sync[0].vector_id = "version-v2-vector";
+  const deleted = [];
+  const result = await processVectorOrphanCleanupQueue({
+    DB,
+    MEMORY_INDEX: { async deleteByIds(ids) { deleted.push(...ids); } }
+  }, { now: fixedNow });
+
+  assert.equal(result.processed, 1);
+  assert.deepEqual(deleted, [staleVectorId]);
+  assert.equal(DB.jobs[0].status, "completed");
+  assert.equal(DB.sync[0].vector_id, "version-v2-vector",
+    "cleaning an older vector version must not erase the current sync pointer");
+});
+
+
+test("orphan cleanup retention purges only completed rows older than 90 days in bounded batches", async () => {
+  let sqlSeen = "";
+  let valuesSeen = [];
+  const DB = {
+    prepare(sql) {
+      sqlSeen = sql;
+      return {
+        bind(...values) { valuesSeen = values; return this; },
+        async run() { return { meta: { changes: 2 } }; }
+      };
+    }
+  };
+  const result = await purgeCompletedOrphanCleanupRecords({ DB }, {
+    now: "2026-12-31T00:00:00.000Z",
+    limit: 40
+  });
+
+  assert.deepEqual(result, { deleted: 2, skipped: false });
+  assert.match(sqlSeen, /status = 'completed'/);
+  assert.match(sqlSeen, /completed_at IS NOT NULL/);
+  assert.match(sqlSeen, /ORDER BY completed_at ASC LIMIT \?/);
+  assert.equal(valuesSeen[0], "2026-10-02T00:00:00.000Z");
+  assert.equal(valuesSeen[1], 40);
 });

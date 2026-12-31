@@ -182,13 +182,13 @@ async function handleMemoryConsent(request, env, userId, requestId) {
 }
 
 async function handleMemoryCleanup(request, env, url, userId, requestId) {
-  if (!env.DB || typeof env.DB.prepare !== "function") {
+  if (!env.DB || typeof env.DB.prepare !== "function" || typeof env.DB.batch !== "function") {
     return fail("DATABASE_UNAVAILABLE", "Hafıza veritabanı yapılandırılmamış.", 503, requestId);
   }
   if (url.pathname === "/v1/memory-cleanup" && request.method === "GET") {
     const result = await env.DB.prepare(
-      "SELECT memory_id, status, attempts, next_attempt_at, last_error_code, created_at FROM memory_vector_cleanup WHERE user_id = ? AND status = 'failed' ORDER BY created_at DESC LIMIT 25"
-    ).bind(userId).all();
+      "SELECT memory_id, status, attempts, next_attempt_at, last_error_code, created_at, 'memory_vector_cleanup' AS queue_type FROM memory_vector_cleanup WHERE user_id = ? AND status = 'failed' UNION ALL SELECT memory_id, status, attempts, next_attempt_at, last_error_code, created_at, 'memory_vector_orphan_cleanup' AS queue_type FROM memory_vector_orphan_cleanup WHERE user_id = ? AND status = 'failed' ORDER BY created_at DESC LIMIT 25"
+    ).bind(userId, userId).all();
     return json(result.results || [], 200, requestId);
   }
   const prefix = "/v1/memory-cleanup/";
@@ -199,15 +199,20 @@ async function handleMemoryCleanup(request, env, url, userId, requestId) {
     return fail("NOT_FOUND", "İstenen kaynak bulunamadı.", 404, requestId);
   }
   const now = new Date().toISOString();
-  const result = await env.DB.prepare(
-    "UPDATE memory_vector_cleanup SET status = 'pending', attempts = 0, next_attempt_at = ?, lease_until = NULL, lease_token = NULL, last_error_code = NULL WHERE user_id = ? AND memory_id = ? AND status = 'failed'"
-  ).bind(now, userId, memoryId).run();
-  if (!result.meta || result.meta.changes !== 1) {
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE memory_vector_cleanup SET status = 'pending', attempts = 0, next_attempt_at = ?, lease_until = NULL, lease_token = NULL, last_error_code = NULL WHERE user_id = ? AND memory_id = ? AND status = 'failed'"
+    ).bind(now, userId, memoryId),
+    env.DB.prepare(
+      "UPDATE memory_vector_orphan_cleanup SET status = 'pending', attempts = 0, next_attempt_at = ?, lease_until = NULL, lease_token = NULL, last_error_code = NULL WHERE user_id = ? AND memory_id = ? AND status = 'failed'"
+    ).bind(now, userId, memoryId)
+  ]);
+  const changed = (results || []).reduce((sum, result) => sum + Number(result?.meta?.changes || 0), 0);
+  if (changed < 1) {
     return fail("CLEANUP_JOB_NOT_FOUND", "Yeniden kuyruğa alınabilecek başarısız silme işi bulunamadı.", 404, requestId);
   }
   return json({ queued: true, memory_id: memoryId }, 202, requestId);
 }
-
 async function handleMemories(request, env, url, userId, requestId) {
   if (!env.DB || typeof env.DB.prepare !== "function") {
     return fail("DATABASE_UNAVAILABLE", "Hafıza veritabanı yapılandırılmamış.", 503, requestId);
@@ -298,7 +303,7 @@ async function handleMemories(request, env, url, userId, requestId) {
     }
 
     const deletedAt = new Date().toISOString();
-    const vectorId = await vectorIdForUserMemory(id, userId, env.LALA_SESSION_SECRET);
+    const fallbackVectorId = await vectorIdForUserMemory(id, userId, env.LALA_SESSION_SECRET);
     await env.DB.batch([
       env.DB.prepare(
         "INSERT INTO memory_deletions (user_id, memory_id, deleted_at) VALUES (?, ?, ?) ON CONFLICT(user_id, memory_id) DO NOTHING"
@@ -306,23 +311,31 @@ async function handleMemories(request, env, url, userId, requestId) {
       env.DB.prepare(
         "DELETE FROM memories WHERE id = ? AND user_id = ?"
       ).bind(id, userId),
+      // Read the current versioned vector ID inside the same D1 batch. If an
+      // indexer commits first, this captures its exact ID; if deletion commits
+      // first, the indexer's post-upsert fence queues its own orphan vector.
       env.DB.prepare(
-        "INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, status, attempts, next_attempt_at, created_at) VALUES (?, ?, ?, 'pending', 0, ?, ?) ON CONFLICT(user_id, memory_id) DO NOTHING"
-      ).bind(userId, id, vectorId, deletedAt, deletedAt)
+        "INSERT INTO memory_vector_cleanup (user_id, memory_id, vector_id, status, attempts, next_attempt_at, created_at) SELECT ?, ?, COALESCE((SELECT vector_id FROM memory_vector_sync WHERE user_id = ? AND memory_id = ?), ?), 'pending', 0, ?, ? WHERE 1 ON CONFLICT(user_id, memory_id) DO NOTHING"
+      ).bind(userId, id, userId, id, fallbackVectorId, deletedAt, deletedAt)
     ]);
-    let vectorCleanupStatus = "pending";
-    if (env.MEMORY_INDEX) {
+    const cleanupJob = await env.DB.prepare(
+      "SELECT vector_id, status FROM memory_vector_cleanup WHERE user_id = ? AND memory_id = ?"
+    ).bind(userId, id).first();
+    let vectorCleanupStatus = cleanupJob?.status || "pending";
+    if (env.MEMORY_INDEX && cleanupJob?.status === "pending") {
       try {
-        const vectorDeleted = await deleteMemoryVector(env.MEMORY_INDEX, id, userId, env.LALA_SESSION_SECRET);
+        const vectorDeleted = await deleteMemoryVector(
+          env.MEMORY_INDEX, id, userId, env.LALA_SESSION_SECRET, cleanupJob.vector_id
+        );
         if (!vectorDeleted) throw new Error("Vector deletion unavailable");
         const completedAt = new Date().toISOString();
         await env.DB.batch([
           env.DB.prepare(
-            "UPDATE memory_vector_cleanup SET status = 'completed', completed_at = ?, lease_until = NULL, lease_token = NULL WHERE user_id = ? AND memory_id = ?"
-          ).bind(completedAt, userId, id),
+            "UPDATE memory_vector_cleanup SET status = 'completed', completed_at = ?, lease_until = NULL, lease_token = NULL WHERE user_id = ? AND memory_id = ? AND vector_id = ?"
+          ).bind(completedAt, userId, id, cleanupJob.vector_id),
           env.DB.prepare(
-            "DELETE FROM memory_vector_sync WHERE user_id = ? AND memory_id = ?"
-          ).bind(userId, id)
+            "DELETE FROM memory_vector_sync WHERE user_id = ? AND memory_id = ? AND (vector_id = ? OR vector_id IS NULL)"
+          ).bind(userId, id, cleanupJob.vector_id)
         ]);
         vectorCleanupStatus = "completed";
       } catch {

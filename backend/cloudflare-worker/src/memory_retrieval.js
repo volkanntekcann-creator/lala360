@@ -64,6 +64,10 @@ async function vectorIdForMemory(memoryId, tenantKey) {
   return hashText("lala360:memory-vector:v1:" + tenantKey + ":" + memoryId);
 }
 
+async function vectorIdForMemoryVersion(memoryId, tenantKey, contentHash) {
+  return hashText("lala360:memory-vector:v2:" + tenantKey + ":" + memoryId + ":" + contentHash);
+}
+
 export async function vectorIdForUserMemory(memoryId, userId, secret) {
   if (!memoryId || typeof userId !== "string" || typeof secret !== "string" || secret.length < 32) {
     throw new Error("Memory vector identity is not configured");
@@ -79,10 +83,10 @@ async function syncUserMemories(env, userId, tenantKey) {
   const fetchedRows = rowsResult.results || [];
   const corpusTruncated = fetchedRows.length > MAX_INDEXED_MEMORIES;
   const rows = fetchedRows.slice(0, MAX_INDEXED_MEMORIES);
-  if (!rows.length) return { indexedCount: 0, corpusCount: 0, corpusTruncated, freshVectors: [] };
+  if (!rows.length) return { indexedCount: 0, corpusCount: 0, corpusTruncated, freshVectors: [], syncById: new Map() };
 
   const syncResult = await env.DB.prepare(
-    "SELECT memory_id, content_hash, embedding_model, tenant_key FROM memory_vector_sync WHERE user_id = ?"
+    "SELECT memory_id, content_hash, embedding_model, tenant_key, vector_id FROM memory_vector_sync WHERE user_id = ?"
   ).bind(userId).all();
   const syncById = new Map((syncResult.results || []).map(row => [row.memory_id, row]));
   const pending = [];
@@ -91,7 +95,7 @@ async function syncUserMemories(env, userId, tenantKey) {
     const previous = syncById.get(row.id);
     if (!previous || previous.content_hash !== contentHash ||
         previous.embedding_model !== EMBEDDING_MODEL || previous.tenant_key !== tenantKey) {
-      pending.push({ ...row, contentHash });
+      pending.push({ ...row, contentHash, previous });
     }
   }
 
@@ -104,59 +108,79 @@ async function syncUserMemories(env, userId, tenantKey) {
       return memory.title + "\n" + memory.detail;
     });
     const vectors = await embedBatch(env.AI, texts);
-    for (const row of batch) {
-      const previous = syncById.get(row.id);
-      if (previous?.tenant_key && previous.tenant_key !== tenantKey) {
-        await env.MEMORY_INDEX.deleteByIds([await vectorIdForMemory(row.id, previous.tenant_key)]);
+    const vectorRecords = await Promise.all(batch.map(async (row, index) => ({
+      id: await vectorIdForMemoryVersion(row.id, tenantKey, row.contentHash),
+      values: vectors[index],
+      metadata: { user_key: tenantKey, memory_id: row.id, content_hash: row.contentHash }
+    })));
+
+    // Vectorize is not transactional with D1. Every upsert therefore gets a
+    // D1 reconciliation step. Versioned IDs ensure stale writes cannot overwrite
+    // a newer memory version's vector.
+    await env.MEMORY_INDEX.upsert(vectorRecords);
+    for (let index = 0; index < batch.length; index++) {
+      const row = batch[index];
+      const vectorId = vectorRecords[index].id;
+      const previous = row.previous;
+      let previousVectorId = previous?.vector_id || null;
+      if (!previousVectorId && previous?.tenant_key) {
+        previousVectorId = await vectorIdForMemory(row.id, previous.tenant_key);
+      }
+      const now = new Date().toISOString();
+      const statements = [];
+
+      if (previousVectorId && previousVectorId !== vectorId) {
+        statements.push(env.DB.prepare(
+          "INSERT INTO memory_vector_orphan_cleanup (user_id, memory_id, vector_id, status, attempts, next_attempt_at, created_at) VALUES (?, ?, ?, 'pending', 0, ?, ?) ON CONFLICT(vector_id) DO UPDATE SET status = 'pending', attempts = 0, next_attempt_at = excluded.next_attempt_at, lease_until = NULL, lease_token = NULL, last_error_code = NULL, completed_at = NULL"
+        ).bind(userId, row.id, previousVectorId, now, now));
+      }
+
+      // The conditional INSERT is the fence: if deletion or content mutation won
+      // the D1 race, no sync success is recorded for this stale vector.
+      statements.push(env.DB.prepare(
+        "INSERT INTO memory_vector_sync (user_id, memory_id, content_hash, embedding_model, tenant_key, vector_id, updated_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM memories m WHERE m.user_id = ? AND m.id = ? AND m.content = ?) AND NOT EXISTS (SELECT 1 FROM memory_deletions d WHERE d.user_id = ? AND d.memory_id = ?) ON CONFLICT(user_id, memory_id) DO UPDATE SET content_hash = excluded.content_hash, embedding_model = excluded.embedding_model, tenant_key = excluded.tenant_key, vector_id = excluded.vector_id, updated_at = excluded.updated_at"
+      ).bind(userId, row.id, row.contentHash, EMBEDDING_MODEL, tenantKey, vectorId, now,
+        userId, row.id, row.content, userId, row.id));
+
+      // Re-arm even a previously completed orphan job. This covers the case
+      // where cleanup deleted the vector just before a delayed upsert completed.
+      statements.push(env.DB.prepare(
+        "INSERT INTO memory_vector_orphan_cleanup (user_id, memory_id, vector_id, status, attempts, next_attempt_at, created_at) SELECT ?, ?, ?, 'pending', 0, ?, ? WHERE NOT EXISTS (SELECT 1 FROM memories m WHERE m.user_id = ? AND m.id = ? AND m.content = ?) OR EXISTS (SELECT 1 FROM memory_deletions d WHERE d.user_id = ? AND d.memory_id = ?) ON CONFLICT(vector_id) DO UPDATE SET status = 'pending', attempts = 0, next_attempt_at = excluded.next_attempt_at, lease_until = NULL, lease_token = NULL, last_error_code = NULL, completed_at = NULL"
+      ).bind(userId, row.id, vectorId, now, now, userId, row.id, row.content, userId, row.id));
+
+      await env.DB.batch(statements);
+      const currentSync = await env.DB.prepare(
+        "SELECT vector_id FROM memory_vector_sync WHERE user_id = ? AND memory_id = ?"
+      ).bind(userId, row.id).first();
+      if (currentSync?.vector_id === vectorId) {
+        syncById.set(row.id, {
+          memory_id: row.id,
+          content_hash: row.contentHash,
+          embedding_model: EMBEDDING_MODEL,
+          tenant_key: tenantKey,
+          vector_id: vectorId
+        });
+        freshVectors.push({ memoryId: row.id, vector: vectors[index] });
+        indexedCount += 1;
       }
     }
-    const vectorRecords = await Promise.all(batch.map(async (row, index) => ({
-      id: await vectorIdForMemory(row.id, tenantKey),
-      values: vectors[index],
-      metadata: { user_key: tenantKey, memory_id: row.id }
-    })));
-    await env.MEMORY_INDEX.upsert(vectorRecords);
-
-    // Vectorize writes can finish after a concurrent DELETE has committed its
-    // tombstone and even after the cleanup worker has removed the old vector.
-    // Re-read D1 after the external write; only acknowledge rows whose current
-    // content still matches the embedded snapshot and which remain untombstoned.
-    const placeholders = batch.map(() => "?").join(", ");
-    const currentResult = await env.DB.prepare(
-      "SELECT m.id, m.content FROM memories m WHERE m.user_id = ? AND m.id IN (" + placeholders + ") AND NOT EXISTS (SELECT 1 FROM memory_deletions d WHERE d.user_id = m.user_id AND d.memory_id = m.id)"
-    ).bind(userId, ...batch.map(row => row.id)).all();
-    const currentById = new Map((currentResult.results || []).map(row => [row.id, row]));
-    const stillCurrent = batch.filter(row => {
-      const current = currentById.get(row.id);
-      return current && current.content === row.content;
-    });
-    const stale = batch.filter(row => !stillCurrent.some(current => current.id === row.id));
-    if (stale.length) {
-      const staleVectorIds = await Promise.all(stale.map(row => vectorIdForMemory(row.id, tenantKey)));
-      await env.MEMORY_INDEX.deleteByIds(staleVectorIds);
-    }
-    for (const row of stillCurrent) {
-      const vector = vectors[batch.findIndex(item => item.id === row.id)];
-      freshVectors.push({ memoryId: row.id, vector });
-      await env.DB.prepare(
-        "INSERT INTO memory_vector_sync (user_id, memory_id, content_hash, embedding_model, tenant_key, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, memory_id) DO UPDATE SET content_hash = excluded.content_hash, embedding_model = excluded.embedding_model, tenant_key = excluded.tenant_key, updated_at = excluded.updated_at"
-      ).bind(userId, row.id, await hashText(row.content), EMBEDDING_MODEL, tenantKey, new Date().toISOString()).run();
-    }
-    indexedCount += stillCurrent.length;
   }
   return {
     indexedCount,
     corpusCount: rows.length,
     corpusTruncated,
-    freshVectors
+    freshVectors,
+    syncById
   };
 }
-
-export async function deleteMemoryVector(index, memoryId, userId, secret) {
+export async function deleteMemoryVector(index, memoryId, userId, secret, exactVectorId = null) {
   if (!index || typeof index.deleteByIds !== "function" || !memoryId ||
       typeof userId !== "string" || typeof secret !== "string") return false;
   const tenantKey = await hashUserId(userId, secret);
-  await index.deleteByIds([await vectorIdForMemory(memoryId, tenantKey)]);
+  const vectorId = typeof exactVectorId === "string" && exactVectorId
+    ? exactVectorId
+    : await vectorIdForMemory(memoryId, tenantKey);
+  await index.deleteByIds([vectorId]);
   return true;
 }
 
@@ -179,7 +203,7 @@ export async function retrieveRelevantMemories(env, userId, query, options = {})
       !env?.MEMORY_INDEX || typeof env.MEMORY_INDEX.query !== "function" ||
       typeof env.MEMORY_INDEX.upsert !== "function" ||
       typeof env.MEMORY_INDEX.describe !== "function" ||
-      !env?.DB || typeof env.DB.prepare !== "function" ||
+      !env?.DB || typeof env.DB.prepare !== "function" || typeof env.DB.batch !== "function" ||
       typeof env.LALA_SESSION_SECRET !== "string" || env.LALA_SESSION_SECRET.length < 32) {
     return {
       status: "not_configured",
@@ -211,17 +235,31 @@ export async function retrieveRelevantMemories(env, userId, query, options = {})
     const matchByMemoryId = new Map();
     for (const match of (Array.isArray(vectorResult?.matches) ? vectorResult.matches : [])) {
       const memoryId = match?.metadata?.memory_id;
-      if (typeof memoryId === "string" && memoryId.length <= 128) {
-        matchByMemoryId.set(memoryId, match);
-      }
+      if (typeof memoryId !== "string" || memoryId.length > 128 ||
+          typeof match?.id !== "string") continue;
+
+      // A memory ID can have multiple historical vectors after content updates.
+      // Only the vector referenced by this user's active D1 sync row is eligible.
+      const activeSync = sync.syncById.get(memoryId);
+      if (!activeSync) continue;
+      const activeVectorId = activeSync.vector_id ||
+        (activeSync.tenant_key ? await vectorIdForMemory(memoryId, activeSync.tenant_key) : null);
+      if (!activeVectorId || match.id !== activeVectorId) continue;
+      if (typeof match.metadata?.content_hash === "string" &&
+          match.metadata.content_hash !== activeSync.content_hash) continue;
+      matchByMemoryId.set(memoryId, match);
     }
     // Vectorize writes are eventually visible. Rank freshly embedded D1 rows
     // locally so a memory saved moments ago can still be used in this request.
     for (const fresh of sync.freshVectors) {
-      matchByMemoryId.set(fresh.memoryId, {
-        score: cosineSimilarity(queryVector, fresh.vector),
-        metadata: { memory_id: fresh.memoryId }
-      });
+      // Use the local cosine fallback only when Vectorize has not returned
+      // the active generation. Do not replace a valid Vectorize score.
+      if (!matchByMemoryId.has(fresh.memoryId)) {
+        matchByMemoryId.set(fresh.memoryId, {
+          score: cosineSimilarity(queryVector, fresh.vector),
+          metadata: { memory_id: fresh.memoryId }
+        });
+      }
     }
     const matches = [...matchByMemoryId.values()]
       .sort((left, right) => (right.score ?? -1) - (left.score ?? -1))

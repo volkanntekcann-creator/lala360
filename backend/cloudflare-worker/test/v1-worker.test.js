@@ -55,6 +55,7 @@ function fakeD1() {
   const deletions = [];
   const vectorSync = [];
   const vectorCleanup = [];
+  const vectorOrphanCleanup = [];
   const consents = [{ user_id: "user-a", enabled: 1, consent_version: "v1", updated_at: "2026-12-30T00:00:00.000Z" }];
   const consentEvents = [];
   const database = {
@@ -62,6 +63,7 @@ function fakeD1() {
     deletions,
     vectorSync,
     vectorCleanup,
+    vectorOrphanCleanup,
     consents,
     consentEvents,
     prepare(sql) {
@@ -70,10 +72,14 @@ function fakeD1() {
         bind(...args) { values = args; return this; },
         async all() {
           if (sql.includes("FROM memory_vector_cleanup")) {
-            const [owner] = values;
-            return { results: vectorCleanup.filter(row => row.user_id === owner && row.status === "failed")
-              .slice(0, 25).map(({ memory_id, status, attempts, next_attempt_at, last_error_code, created_at }) =>
-                ({ memory_id, status, attempts, next_attempt_at, last_error_code, created_at })) };
+            const [owner, orphanOwner] = values;
+            const mainJobs = vectorCleanup.filter(row => row.user_id === owner && row.status === "failed")
+              .map(({ memory_id, status, attempts, next_attempt_at, last_error_code, created_at }) =>
+                ({ memory_id, status, attempts, next_attempt_at, last_error_code, created_at, queue_type: "memory_vector_cleanup" }));
+            const orphanJobs = vectorOrphanCleanup.filter(row => row.user_id === orphanOwner && row.status === "failed")
+              .map(({ memory_id, status, attempts, next_attempt_at, last_error_code, created_at }) =>
+                ({ memory_id, status, attempts, next_attempt_at, last_error_code, created_at, queue_type: "memory_vector_orphan_cleanup" }));
+            return { results: [...mainJobs, ...orphanJobs].slice(0, 25) };
           }
           if (sql.includes("FROM memory_vector_sync")) {
             const [owner] = values;
@@ -93,6 +99,10 @@ function fakeD1() {
               ({ id, content, type, created_at, updated_at })) };
         },
         async first() {
+          if (sql.startsWith("SELECT vector_id, status FROM memory_vector_cleanup")) {
+            const [owner, memoryId] = values;
+            return vectorCleanup.find(item => item.user_id === owner && item.memory_id === memoryId) || null;
+          }
           if (sql.includes("FROM memory_consent")) {
             const [owner] = values;
             const row = consents.find(item => item.user_id === owner);
@@ -132,9 +142,11 @@ function fakeD1() {
             consentEvents.push({ event_id, user_id, enabled, consent_version, source: "android_app", created_at });
             return { meta: { changes: 1 } };
           }
-          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'pending'")) {
+          if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'pending'") ||
+              sql.startsWith("UPDATE memory_vector_orphan_cleanup SET status = 'pending'")) {
             const [next_attempt_at, user_id, memory_id] = values;
-            const row = vectorCleanup.find(item => item.user_id === user_id &&
+            const queue = sql.includes("memory_vector_orphan_cleanup") ? vectorOrphanCleanup : vectorCleanup;
+            const row = queue.find(item => item.user_id === user_id &&
               item.memory_id === memory_id && item.status === "failed");
             if (!row) return { meta: { changes: 0 } };
             Object.assign(row, {
@@ -144,7 +156,8 @@ function fakeD1() {
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith("INSERT INTO memory_vector_cleanup")) {
-            const [user_id, memory_id, vector_id, next_attempt_at, created_at] = values;
+            const [user_id, memory_id, syncOwner, syncMemoryId, fallbackVectorId, next_attempt_at, created_at] = values;
+            const vector_id = vectorSync.find(item => item.user_id === syncOwner && item.memory_id === syncMemoryId)?.vector_id || fallbackVectorId;
             if (!vectorCleanup.some(item => item.user_id === user_id && item.memory_id === memory_id)) {
               vectorCleanup.push({ user_id, memory_id, vector_id, status: "pending", attempts: 0, next_attempt_at, created_at, lease_until: null, lease_token: null });
             }
@@ -167,8 +180,8 @@ function fakeD1() {
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith("UPDATE memory_vector_cleanup SET status = 'completed'")) {
-            const [completed_at, user_id, memory_id] = values;
-            const row = vectorCleanup.find(item => item.user_id === user_id && item.memory_id === memory_id);
+            const [completed_at, user_id, memory_id, vector_id] = values;
+            const row = vectorCleanup.find(item => item.user_id === user_id && item.memory_id === memory_id && item.vector_id === vector_id);
             if (!row) return { meta: { changes: 0 } };
             Object.assign(row, { status: "completed", completed_at, lease_until: null, lease_token: null });
             return { meta: { changes: 1 } };
@@ -183,10 +196,11 @@ function fakeD1() {
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith("DELETE FROM memory_vector_sync")) {
-            const [owner, memoryId] = values;
+            const [owner, memoryId, vectorId] = values;
             const before = vectorSync.length;
             for (let i = vectorSync.length - 1; i >= 0; i--) {
-              if (vectorSync[i].user_id === owner && vectorSync[i].memory_id === memoryId) vectorSync.splice(i, 1);
+              if (vectorSync[i].user_id === owner && vectorSync[i].memory_id === memoryId &&
+                  (vectorSync[i].vector_id === vectorId || vectorSync[i].vector_id == null)) vectorSync.splice(i, 1);
             }
             return { meta: { changes: before - vectorSync.length } };
           }
@@ -909,7 +923,8 @@ test("immediate vector deletion completes its queue record and removes sync meta
   DB.vectorSync.push({
     user_id: "user-a", memory_id: "memory-immediate-cleanup",
     content_hash: "synthetic-hash", embedding_model: "synthetic-model",
-    tenant_key: "synthetic-tenant", updated_at: new Date().toISOString()
+    tenant_key: "synthetic-tenant", vector_id: "synthetic-versioned-vector-id",
+    updated_at: new Date().toISOString()
   });
   const deletedVectorIds = [];
   const response = await worker.fetch(request("/v1/memories/memory-immediate-cleanup", {
@@ -925,7 +940,8 @@ test("immediate vector deletion completes its queue record and removes sync meta
   assert.equal(DB.vectorCleanup.length, 1);
   assert.equal(DB.vectorCleanup[0].status, "completed");
   assert.equal(DB.vectorSync.length, 0);
-  assert.equal(deletedVectorIds.length, 1);
+  assert.deepEqual(deletedVectorIds, ["synthetic-versioned-vector-id"],
+    "DELETE must target the exact current versioned vector ID");
 });
 
 
@@ -975,15 +991,25 @@ test("failed cleanup diagnostics expose only the authenticated user's sanitized 
     { user_id: "user-a", memory_id: "own-pending", status: "pending", attempts: 1,
       next_attempt_at: "2026-12-29T12:00:00.000Z", created_at: "2026-12-29T11:00:00.000Z" }
   );
+  DB.vectorOrphanCleanup.push(
+    { user_id: "user-a", memory_id: "own-orphan-failed", status: "failed", attempts: 6,
+      next_attempt_at: "2026-12-29T12:00:00.000Z", last_error_code: "VECTOR_DELETE_FAILED",
+      created_at: "2026-12-29T11:30:00.000Z", vector_id: "orphan-must-not-leak" },
+    { user_id: "user-b", memory_id: "other-orphan-failed", status: "failed", attempts: 6,
+      next_attempt_at: "2026-12-29T12:00:00.000Z", last_error_code: "VECTOR_DELETE_FAILED",
+      created_at: "2026-12-29T11:30:00.000Z", vector_id: "other-orphan-vector" }
+  );
   const response = await worker.fetch(request("/v1/memory-cleanup", {
     headers: authHeaders("user-a")
   }), apiEnv({ DB }));
   assert.equal(response.status, 200);
   const jobs = (await response.json()).data;
-  assert.equal(jobs.length, 1);
-  assert.equal(jobs[0].memory_id, "own-failed");
-  assert.equal("vector_id" in jobs[0], false);
+  assert.equal(jobs.length, 2);
+  assert.deepEqual(jobs.map(job => job.memory_id).sort(), ["own-failed", "own-orphan-failed"]);
+  assert.equal(jobs.every(job => "queue_type" in job), true);
+  assert.equal(jobs.some(job => "vector_id" in job), false);
   assert.equal(JSON.stringify(jobs).includes("other-failed"), false);
+  assert.equal(JSON.stringify(jobs).includes("orphan-must-not-leak"), false);
 });
 
 test("failed cleanup retry is user-scoped and requeues only terminal failed jobs", async () => {
@@ -1001,6 +1027,11 @@ test("failed cleanup retry is user-scoped and requeues only terminal failed jobs
   assert.equal(forbidden.status, 404);
   assert.equal(DB.vectorCleanup[0].status, "failed");
 
+  DB.vectorOrphanCleanup.push(
+    { user_id: "user-a", memory_id: "own-failed", status: "failed", attempts: 6,
+      next_attempt_at: "2026-12-29T12:00:00.000Z", lease_until: "expired",
+      lease_token: "old-orphan-lease", last_error_code: "VECTOR_DELETE_FAILED" }
+  );
   const response = await worker.fetch(request("/v1/memory-cleanup/own-failed/retry", {
     method: "POST", headers: authHeaders("user-a")
   }), apiEnv({ DB }));
@@ -1011,6 +1042,10 @@ test("failed cleanup retry is user-scoped and requeues only terminal failed jobs
   assert.equal(DB.vectorCleanup[0].lease_until, null);
   assert.equal(DB.vectorCleanup[0].lease_token, null);
   assert.equal(DB.vectorCleanup[0].last_error_code, null);
+  assert.equal(DB.vectorOrphanCleanup[0].status, "pending");
+  assert.equal(DB.vectorOrphanCleanup[0].attempts, 0);
+  assert.equal(DB.vectorOrphanCleanup[0].lease_until, null);
+  assert.equal(DB.vectorOrphanCleanup[0].lease_token, null);
 
   const pendingRetry = await worker.fetch(request("/v1/memory-cleanup/own-pending/retry", {
     method: "POST", headers: authHeaders("user-a")
