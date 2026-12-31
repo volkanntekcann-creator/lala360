@@ -208,6 +208,18 @@ async function handleMemoryCleanup(request, env, url, userId, requestId) {
   return json({ queued: true, memory_id: memoryId }, 202, requestId);
 }
 
+async function requireMemoryWriteConsent(env, userId, requestId) {
+  try {
+    const consent = await env.DB.prepare(
+      "SELECT enabled FROM memory_consent WHERE user_id = ?"
+    ).bind(userId).first();
+    if (consent?.enabled === 1) return null;
+    return fail("MEMORY_CONSENT_REQUIRED", "Hafıza oluşturmak veya güncellemek için sunucu izni etkin olmalıdır.", 403, requestId);
+  } catch {
+    return fail("MEMORY_CONSENT_UNAVAILABLE", "Hafıza izni şu anda doğrulanamıyor; işlem yapılmadı.", 503, requestId);
+  }
+}
+
 async function handleMemories(request, env, url, userId, requestId) {
   if (!env.DB || typeof env.DB.prepare !== "function") {
     return fail("DATABASE_UNAVAILABLE", "Hafıza veritabanı yapılandırılmamış.", 503, requestId);
@@ -233,6 +245,9 @@ async function handleMemories(request, env, url, userId, requestId) {
 
   if ((url.pathname === "/v1/memories" && request.method === "POST") ||
       (id && request.method === "PUT")) {
+    // Consent is checked per authenticated owner. Missing/unreadable consent fails closed.
+    const consentFailure = await requireMemoryWriteConsent(env, userId, requestId);
+    if (consentFailure) return consentFailure;
     const parsed = await readJson(request, MAX_MEMORY_BYTES, requestId);
     if (parsed.response) return parsed.response;
     const body = parsed.value;
@@ -250,9 +265,12 @@ async function handleMemories(request, env, url, userId, requestId) {
         return fail("INVALID_MEMORY_ID", "Hafıza kimliği geçersiz.", 400, requestId);
       }
       const inserted = await env.DB.prepare(
-        "INSERT OR IGNORE INTO memories (id, user_id, content, type, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM memory_deletions WHERE user_id = ? AND memory_id = ?)"
-      ).bind(requestedId, userId, content, type, now, now, userId, requestedId).run();
+        "INSERT OR IGNORE INTO memories (id, user_id, content, type, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM memory_consent WHERE user_id = ? AND enabled = 1) AND NOT EXISTS (SELECT 1 FROM memory_deletions WHERE user_id = ? AND memory_id = ?)"
+      ).bind(requestedId, userId, content, type, now, now, userId, userId, requestedId).run();
       if (!inserted.meta || inserted.meta.changes !== 1) {
+        // A concurrent revocation must win over idempotent retry handling.
+        const currentConsentFailure = await requireMemoryWriteConsent(env, userId, requestId);
+        if (currentConsentFailure) return currentConsentFailure;
         const deleted = await env.DB.prepare(
           "SELECT memory_id FROM memory_deletions WHERE user_id = ? AND memory_id = ?"
         ).bind(userId, requestedId).first();
@@ -271,9 +289,11 @@ async function handleMemories(request, env, url, userId, requestId) {
     }
 
     const result = await env.DB.prepare(
-      "UPDATE memories SET content = ?, type = ?, updated_at = ? WHERE id = ? AND user_id = ? AND NOT EXISTS (SELECT 1 FROM memory_deletions WHERE user_id = ? AND memory_id = ?)"
-    ).bind(content, type, now, id, userId, userId, id).run();
+      "UPDATE memories SET content = ?, type = ?, updated_at = ? WHERE id = ? AND user_id = ? AND NOT EXISTS (SELECT 1 FROM memory_deletions WHERE user_id = ? AND memory_id = ?) AND EXISTS (SELECT 1 FROM memory_consent WHERE user_id = ? AND enabled = 1)"
+    ).bind(content, type, now, id, userId, userId, id, userId).run();
     if (!result.meta || result.meta.changes === 0) {
+      const currentConsentFailure = await requireMemoryWriteConsent(env, userId, requestId);
+      if (currentConsentFailure) return currentConsentFailure;
       return fail("MEMORY_NOT_FOUND", "Hafıza kaydı bulunamadı.", 404, requestId);
     }
     return json(await selectOne(id), 200, requestId);
