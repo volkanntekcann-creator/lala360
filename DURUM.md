@@ -618,3 +618,12 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Migration, D1 şeması, Worker kodu, staging/production ve uygulama yayını değiştirilmedi. Yerel notlar ve mevcut kurulum korunur.
 - Nihai hesap-kimliği koruması dahil head `1a3ea65ef2dd718d50d1b63c6433954aefdcfdad` için Android CI push run #1360 (52850015395), PR run #1361 (52850025196) ve Android/Worker/Memory Lab run #373 (52850025127) başarılı. Worker testleri, statik Worker ortam kontrolü, SQLite migration uyumluluğu, sentetik Memory Lab regresyonları, Android birim testleri, debug APK ve APK imza doğrulaması geçti. PR APK artifact ID 18282351863, SHA-256 `875878def1714bd217bd9cae543c3556f0a366e25a819ba68922d219d5e508d8`. `Workers Builds: volkan-os` adlı bağımsız kontrol başarısız; Lala360 Worker testlerinden ayrı.
 - Fiziksel cihaz testi henüz yapılmadı. PR birleştirilmedi; staging/production değişikliği ve kullanıcıya yayın yok.
+
+
+## 2027-01-01 — Late Vectorize upsert cleanup retry hardening
+
+- A separate branch based on current `main` adds recovery for the DELETE/upsert race: if post-upsert stale-vector deletion fails, a tombstone-backed `memory_vector_cleanup` job is inserted or reopened as `pending`.
+- Reopening clears stale lease/completion fields and resets attempts so the existing scheduled cleanup worker can retry the exact tenant-scoped vector ID. The original retrieval path still fails closed and does not return the deleted memory.
+- Added a synthetic regression test for a late upsert after a previously completed cleanup, followed by a failed post-upsert vector deletion.
+- Branch-only source/test/documentation change. No PR, merge, remote D1 migration, staging/production deployment, secret change, or live user-data operation.
+- CI is pending; this entry records the intended scope, not a passed test result.
