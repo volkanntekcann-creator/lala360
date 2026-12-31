@@ -477,23 +477,24 @@ private fun saveMemoryMutation(
     item: MemoryItem,
     operation: MemoryMutationType,
     chatMessages: List<ChatMessage>? = null
-): Boolean {
-    if (!decodeMemories(store.getString(MEMORY, "[]")).isValid) return false
+): Boolean = synchronized(store) {
+    // Serialize enqueue with MemorySyncCoordinator's outbox acknowledgement transaction.
+    if (!decodeMemories(store.getString(MEMORY, "[]")).isValid) return@synchronized false
     val decodedOutbox = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
-    if (!decodedOutbox.isValid) return false
-    if (operation == MemoryMutationType.DELETE && chatMessages == null) return false
+    if (!decodedOutbox.isValid) return@synchronized false
+    if (operation == MemoryMutationType.DELETE && chatMessages == null) return@synchronized false
     val updatedOutbox = enqueueMemoryMutation(
         decodedOutbox.entries, item, operation, System.currentTimeMillis()
     )
     // The deleted memory, outbox tombstone, and scrubbed local chat are persisted atomically.
-    // Network delivery waits for authenticated /v1 sync integration.
+    // The same monitor also serializes this write against network acknowledgement commits.
     val editor = store.edit()
         .putString(MEMORY, encodeMemories(memories))
         .putString(MEMORY_OUTBOX, encodeMemoryOutbox(updatedOutbox))
     if (operation == MemoryMutationType.DELETE) {
         editor.putString(CHAT, encodeChatMessages(chatMessages.orEmpty()))
     }
-    return editor.commit()
+    editor.commit()
 }
 
 private fun localReply(input: String, memories: List<MemoryItem>): LalaReply {
