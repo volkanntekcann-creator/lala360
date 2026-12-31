@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { retrieveRelevantMemories } from "../src/memory_retrieval.js";
 
-function fakeDb(rows, tombstones = new Set()) {
+function fakeDb(rows, tombstones = new Set(), cleanupJobs = []) {
   const sync = [];
   return {
     sync,
+    cleanupJobs,
     prepare(sql) {
       let args = [];
       return {
@@ -26,6 +27,20 @@ function fakeDb(rows, tombstones = new Set()) {
           throw new Error("Unexpected SQL: " + sql);
         },
         async run() {
+          if (sql.startsWith("INSERT INTO memory_vector_cleanup")) {
+            const [user_id, vector_id, next_attempt_at, created_at, tombstone_user_id, memory_id] = args;
+            if (user_id === tombstone_user_id && tombstones.has(memory_id)) {
+              const existing = cleanupJobs.find(row => row.user_id === user_id && row.memory_id === memory_id);
+              const values = {
+                user_id, memory_id, vector_id, status: "pending", attempts: 0,
+                next_attempt_at, lease_until: null, lease_token: null,
+                last_error_code: null, created_at, completed_at: null
+              };
+              if (existing) Object.assign(existing, values);
+              else cleanupJobs.push(values);
+            }
+            return { meta: { changes: 1 } };
+          }
           if (sql.startsWith("INSERT INTO memory_vector_sync")) {
             const [user_id, memory_id, content_hash, embedding_model, tenant_key, updated_at] = args;
             const existing = sync.find(row => row.user_id === user_id && row.memory_id === memory_id);
@@ -200,4 +215,40 @@ test("a delete committed during vector upsert removes the late vector and never 
   assert.equal(result.trace.indexed_memory_count, 0);
   assert.equal(result.trace.fresh_index_fallback_count, 0);
   assert.equal(db.sync.length, 0, "a deleted memory must not be acknowledged as indexed");
+});
+
+
+test("failed late-vector deletion reopens the tombstone cleanup job for scheduled retry", async () => {
+  const tombstones = new Set();
+  const cleanupJobs = [{
+    user_id: "user-a", memory_id: "race-delete", vector_id: "persisted-vector",
+    status: "completed", attempts: 0, next_attempt_at: "2026-12-31T00:00:00.000Z",
+    completed_at: "2026-12-31T00:00:01.000Z"
+  }];
+  const db = fakeDb([
+    { id: "race-delete", user_id: "user-a", content: JSON.stringify({ title: "Özel", detail: "Silinmiş olmalı" }), updated_at: "2026-12-31" }
+  ], tombstones, cleanupJobs);
+  const env = {
+    DB: db,
+    LALA_SESSION_SECRET: "retrieval-race-test-secret-that-is-long-enough",
+    AI: fakeAi(),
+    MEMORY_INDEX: {
+      async describe() { return { dimensions: 1024, metric: "cosine" }; },
+      async upsert() {
+        tombstones.add("race-delete");
+        return { mutationId: "late-upsert" };
+      },
+      async deleteByIds() { throw new Error("synthetic Vectorize delete failure"); },
+      async query() { return { matches: [] }; }
+    }
+  };
+
+  const result = await retrieveRelevantMemories(env, "user-a", "Özel not");
+  assert.equal(result.status, "error", "failed physical deletion must not be reported as successful retrieval");
+  assert.deepEqual(result.memories, []);
+  assert.equal(cleanupJobs.length, 1);
+  assert.equal(cleanupJobs[0].status, "pending", "completed cleanup must be reopened after the late upsert");
+  assert.equal(cleanupJobs[0].attempts, 0);
+  assert.equal(cleanupJobs[0].completed_at, null);
+  assert.equal(cleanupJobs[0].vector_id.length, 64);
 });
