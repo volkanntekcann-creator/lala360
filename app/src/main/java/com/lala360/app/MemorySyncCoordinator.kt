@@ -13,7 +13,8 @@ import kotlinx.coroutines.withContext
 internal interface MemorySyncStore {
     fun boundUserId(): String?
     fun readOutbox(): String?
-    fun writeOutbox(serialized: String): Boolean
+    /** Atomically removes only acknowledged operation IDs from the latest durable queue. */
+    fun acknowledgeOutbox(operationIds: List<String>): Boolean
     fun readLocalMemories(): List<MemoryItem>
     fun writeLocalMemories(memories: List<MemoryItem>): Boolean
 }
@@ -27,8 +28,14 @@ internal class SharedPreferencesMemorySyncStore(
 
     override fun readOutbox(): String? = preferences.getString("memory_outbox", "[]")
 
-    override fun writeOutbox(serialized: String): Boolean =
-        preferences.edit().putString("memory_outbox", serialized).commit()
+    override fun acknowledgeOutbox(operationIds: List<String>): Boolean = synchronized(preferences) {
+        val current = decodeMemoryOutbox(preferences.getString("memory_outbox", "[]"))
+        if (!current.isValid) return@synchronized false
+        val remaining = operationIds.fold(current.entries) { entries, operationId ->
+            acknowledgeMemoryMutation(entries, operationId)
+        }
+        preferences.edit().putString("memory_outbox", encodeMemoryOutbox(remaining)).commit()
+    }
 
     override fun readLocalMemories(): List<MemoryItem> = loadLocalMemories()
 
@@ -57,14 +64,9 @@ internal class MemorySyncCoordinator(
             val acknowledged = withContext(Dispatchers.IO) {
                 apiFactory(apiBaseUrl).syncOutbox(session.accessToken, pending)
             }
-            // Re-read after network I/O so mutations created while the request was in
-            // flight are preserved; only the exact acknowledged operation IDs are removed.
-            val current = decodeMemoryOutbox(store.readOutbox())
-            check(current.isValid) { "Hafıza işlem kuyruğu okunamadı; kayıtlar korunuyor." }
-            val remaining = acknowledged.fold(current.entries) { entries, operationId ->
-                acknowledgeMemoryMutation(entries, operationId)
-            }
-            check(store.writeOutbox(encodeMemoryOutbox(remaining))) {
+            // The store serializes this read-modify-write with local enqueue operations.
+            // This closes the race between reading the latest queue and committing its ack.
+            check(store.acknowledgeOutbox(acknowledged)) {
                 "Hafıza işlem kuyruğu güncellenemedi."
             }
         }
