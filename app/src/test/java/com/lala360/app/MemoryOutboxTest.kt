@@ -157,7 +157,7 @@ class MemoryOutboxTest {
         assertEquals(MemoryMutationType.DELETE, deletedWhileSignedOut.single().operation)
     }
 
-    @Test fun explicitMutationByAnotherSignedInAccountRebindsOnlyThatMutation() {
+    @Test fun explicitMutationByAnotherSignedInAccountKeepsFirstAccountsOperation() {
         val memory = MemoryItem("Not", "Güncel", "memory-owner")
         val first = enqueueMemoryMutation(
             emptyList(), memory, MemoryMutationType.UPSERT, 1L, "op-a", "account-a"
@@ -165,8 +165,8 @@ class MemoryOutboxTest {
         val second = enqueueMemoryMutation(
             first, memory, MemoryMutationType.UPSERT, 2L, "op-b", "account-b"
         )
-        assertEquals("account-b", second.single().ownerUserId)
-        assertTrue(pendingMemoryMutationsForUser(second, "account-a").isEmpty())
+        assertEquals(listOf("op-a", "op-b"), second.map { it.operationId })
+        assertEquals("op-a", pendingMemoryMutationsForUser(second, "account-a").single().operationId)
         assertEquals("op-b", pendingMemoryMutationsForUser(second, "account-b").single().operationId)
     }
 
@@ -305,6 +305,73 @@ class MemoryTransferApprovalTest {
         assertEquals("new-note", selected?.operationId)
         val afterSuccess = acknowledgeMemoryMutation(queue, selected!!.operationId)
         assertEquals(listOf("older-backlog"), afterSuccess.map { it.operationId })
+    }
+
+    @Test fun acknowledgeNewestUpsertClearsOlderDuplicatesAndLeavesPreviewEmpty() {
+        val older = MemoryOutboxEntry("old-op", "same-memory", MemoryMutationType.UPSERT, "old", "old", 10L, "account-a")
+        val newest = MemoryOutboxEntry("new-op", "same-memory", MemoryMutationType.UPSERT, "new", "new", 20L, "account-a")
+        val remaining = acknowledgeMemoryMutation(listOf(older, newest), newest)
+        assertTrue(remaining.isEmpty())
+        assertTrue(createMemoryTransferPreview(remaining, "account-a") == null)
+    }
+
+    @Test fun cancelNewestUpsertClearsOlderDuplicatesAndLeavesPreviewEmpty() {
+        val older = MemoryOutboxEntry("old-op", "same-memory", MemoryMutationType.UPSERT, "old", "old", 10L, "account-a")
+        val newest = MemoryOutboxEntry("new-op", "same-memory", MemoryMutationType.UPSERT, "new", "new", 20L, "account-a")
+        val remaining = cancelPendingMemoryTransfer(listOf(older, newest), "new-op", "account-a")
+        assertTrue(remaining.isEmpty())
+        assertTrue(createMemoryTransferPreview(remaining, "account-a") == null)
+    }
+
+    @Test fun deleteAcknowledgementClearsOlderUpsertsForSameAccountAndMemory() {
+        val older = MemoryOutboxEntry("old-upsert", "same-memory", MemoryMutationType.UPSERT, "old", "old", 10L, "account-a")
+        val delete = MemoryOutboxEntry("delete-op", "same-memory", MemoryMutationType.DELETE, "", "", 20L, "account-a")
+        val otherNote = MemoryOutboxEntry("other-note", "other-memory", MemoryMutationType.UPSERT, "keep", "keep", 30L, "account-a")
+        val remaining = acknowledgeMemoryMutation(listOf(older, delete, otherNote), delete)
+        assertEquals(listOf("other-note"), remaining.map { it.operationId })
+        assertTrue(createMemoryTransferPreview(remaining, "account-a")?.operationIds == listOf("other-note"))
+    }
+
+    @Test fun enqueueDeduplicatesOnlySameAccountAndSameMemory() {
+        val oldA = MemoryOutboxEntry("old-a", "same-memory", MemoryMutationType.UPSERT, "old", "old", 10L, "account-a")
+        val duplicateA = MemoryOutboxEntry("dup-a", "same-memory", MemoryMutationType.UPSERT, "dup", "dup", 11L, "account-a")
+        val otherAccount = MemoryOutboxEntry("other-account", "same-memory", MemoryMutationType.UPSERT, "b", "b", 12L, "account-b")
+        val otherNote = MemoryOutboxEntry("other-note", "other-memory", MemoryMutationType.UPSERT, "c", "c", 13L, "account-a")
+        val memory = MemoryItem("Current", "Current detail", "same-memory", "account-a")
+        val result = enqueueMemoryMutation(
+            listOf(oldA, duplicateA, otherAccount, otherNote),
+            memory, MemoryMutationType.UPSERT, 20L, "new-a", "account-a"
+        )
+        assertEquals(listOf("other-account", "other-note", "new-a"), result.map { it.operationId })
+    }
+
+    @Test fun sameTimestampDuplicateSelectionUsesOperationIdDeterministically() {
+        val first = MemoryOutboxEntry("op-a", "same-memory", MemoryMutationType.UPSERT, "a", "a", 50L, "account-a")
+        val last = MemoryOutboxEntry("op-z", "same-memory", MemoryMutationType.UPSERT, "z", "z", 50L, "account-a")
+        val preview = createMemoryTransferPreview(listOf(first, last), "account-a")!!
+        assertEquals(listOf("op-z"), preview.operationIds)
+        val remaining = acknowledgeMemoryMutation(listOf(first, last), last)
+        assertTrue(remaining.isEmpty())
+    }
+
+    @Test fun acknowledgementDoesNotRemoveAnotherAccountOrAnotherNoteDuplicates() {
+        val acknowledged = MemoryOutboxEntry("ack", "same-memory", MemoryMutationType.UPSERT, "a", "a", 20L, "account-a")
+        val oldA = MemoryOutboxEntry("old-a", "same-memory", MemoryMutationType.UPSERT, "old", "old", 10L, "account-a")
+        val otherAccount = MemoryOutboxEntry("other-account", "same-memory", MemoryMutationType.UPSERT, "b", "b", 10L, "account-b")
+        val otherNote = MemoryOutboxEntry("other-note", "different-memory", MemoryMutationType.UPSERT, "c", "c", 10L, "account-a")
+        val remaining = acknowledgeMemoryMutation(listOf(oldA, acknowledged, otherAccount, otherNote), acknowledged)
+        assertEquals(listOf("other-account", "other-note"), remaining.map { it.operationId })
+    }
+
+    @Test fun enqueueAgainstPendingDeleteScrubsSameScopeUpsertsButKeepsOtherAccount() {
+        val oldA = MemoryOutboxEntry("old-a", "same-memory", MemoryMutationType.UPSERT, "old", "old", 10L, "account-a")
+        val delete = MemoryOutboxEntry("delete-a", "same-memory", MemoryMutationType.DELETE, "", "", 20L, "account-a")
+        val otherAccount = MemoryOutboxEntry("other-account", "same-memory", MemoryMutationType.UPSERT, "b", "b", 10L, "account-b")
+        val memory = MemoryItem("Late", "Must not return", "same-memory", "account-a")
+        val result = enqueueMemoryMutation(
+            listOf(oldA, delete, otherAccount), memory, MemoryMutationType.UPSERT, 30L, "late-upsert", "account-a"
+        )
+        assertEquals(listOf("other-account", "delete-a"), result.map { it.operationId })
     }
 
     @Test fun pendingDeletePreventsPreviewOrApprovalOfSameMemoryUpsert() {
