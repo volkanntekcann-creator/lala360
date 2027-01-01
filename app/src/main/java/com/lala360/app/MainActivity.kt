@@ -347,8 +347,11 @@ class MainActivity : ComponentActivity() {
                                     if (session?.userId != preview.ownerUserId) break
                                     val latest = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
                                     if (!latest.isValid) break
-                                    val selected = validateMemoryTransferApproval(latest.entries, preview, session?.userId.orEmpty())
-                                        ?.firstOrNull { it.operationId == approvedEntry.operationId } ?: break
+                                    val selected = validateMemoryTransferApproval(
+                                        latest.entries,
+                                        preview.copy(operationIds = listOf(approvedEntry.operationId), entries = listOf(approvedEntry)),
+                                        session?.userId.orEmpty()
+                                    )?.singleOrNull() ?: break
                                     try {
                                         val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
                                         api.syncMemoryMutation(selected)
@@ -410,7 +413,7 @@ class MainActivity : ComponentActivity() {
                                 // The outbox filters by exact owner and sends DELETE only when UPSERT is disabled.
                                 syncPendingMemories(
                                     store, api, activeSession.userId,
-                                    allowUpserts = memoryTransferEnabled && !consentLoading
+                                    allowUpserts = false
                                 )
                             }
                         }
