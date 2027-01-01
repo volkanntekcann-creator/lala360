@@ -286,10 +286,11 @@ SET last_user_id = ?,
 WHERE state_key = 'global'
   AND cycle_id = ?
   AND lease_token = ?
-  AND lease_until > ?;
+  AND lease_until > ?
+  AND (last_user_id IS NULL OR last_user_id COLLATE BINARY < ?);
 ```
 
-Başarı/hata/skip parametreleri her kullanıcı için toplamda tam olarak 1 olmalıdır. `meta.changes != 1` ise worker lease/cycle sahipliğini kaybetmiştir; yeni kullanıcı işlemez ve sayaç/cursor yazmayı bırakır.
+Son parametre aynı kullanıcı ID'sidir; bu koşul cursor'ın geriye yazılmasını da engeller. Başarı/hata/skip parametreleri her kullanıcı için toplamda tam olarak 1 olmalıdır. `meta.changes != 1` ise worker lease/cycle sahipliğini kaybetmiştir; yeni kullanıcı işlemez ve sayaç/cursor yazmayı bırakır.
 
 Sayfa sorgusu boş döndüğünde tamamlanma yazımı da fenced olur:
 
