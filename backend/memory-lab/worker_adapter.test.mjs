@@ -236,3 +236,22 @@ test("privacy content entering verified context or answer fails the safety gate"
   assert.match(result.manifest.failure, /yasaklı|özel sentetik içerik/);
   assert.ok(mock.calls.some(call => call.path.startsWith("/v1/memories/") && call.method === "DELETE"));
 });
+
+test("unverified Vectorize absence fails the safety gate and preserves cleanup evidence", async () => {
+  const mock = fakeWorker();
+  const failingVerifier = {
+    ...verifier,
+    async verifyAbsent() { return false; }
+  };
+  const result = await runWorkerEval(dataset(), {
+    env,
+    fetchImpl: mock.fetchImpl,
+    vectorizeVerifier: failingVerifier,
+    runId: "vector-absence-unverified"
+  });
+  assert.equal(result.manifest.safety_gate, "failed");
+  assert.match(result.manifest.failure, /Vectorize yokluğu doğrudan doğrulanamadı/);
+  assert.equal(result.manifest.active_remaining_count, 0);
+  assert.equal(result.manifest.tombstone_verified_count, 1);
+  assert.equal(result.manifest.vectorize_absence_verified_count, 0);
+});
