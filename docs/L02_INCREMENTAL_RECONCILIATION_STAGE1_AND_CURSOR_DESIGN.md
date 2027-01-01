@@ -22,17 +22,28 @@ Kaynak: `backend/cloudflare-worker/src/memory_retrieval.js`.
 
 ## 2. Eksik vektör kararı — Aşama 1 için çözüm
 
-**Karar: Aşama 1, Vectorize Worker binding'inin `getByIds(ids)` işlemiyle D1'deki bilinen her adayın beklenen vektör varlığını doğrulamalı; eksik veya metadata'sı beklenen tenant/memory ile uyuşmayan vektör yeniden embed edilip upsert edilmelidir.**
+**Karar: Aşama 1, her kullanıcının sınırlı uzlaştırma partisi için Vectorize Worker binding'indeki `getByIds(ids)` işlemiyle D1'den türetilen beklenen vektörleri doğrular.** Bu, arama isteği içindeki mevcut `syncUserMemories` aşamasında çalışır; her kullanıcı için en fazla en güncel 500 uygun not kontrol edilir. Tam indeks taraması veya kullanıcılar arasında global envanter değildir.
 
-Gerekçe ve sınırlar:
+### Kimlik, namespace ve doğrulama
 
-1. Cloudflare Vectorize Worker API'si, bilinen ID listesindeki vektörleri döndüren `getByIds(ids)` işlemini destekler. Bu, D1'den türetilen beklenen ID'lerin varlığını kontrol etmeye yeterlidir. Kaynak: https://developers.cloudflare.com/vectorize/reference/client-api/ (31 Aralık 2026 tarihli API referansı).
-2. Her aday için beklenen vector ID, mevcut tenant-key + memory ID türetme kuralıyla hesaplanır. `getByIds` sonucu yalnız ID varlığıyla değil, `metadata.user_key` ve `metadata.memory_id` eşleşmesiyle de doğrulanır.
-3. Doğrulama çağrıları sınırlı gruplar halinde yapılır; tasarım başlangıç grubu 16 ID'dir. Bu 16, Cloudflare'ın belgelenmiş maksimum API sınırı iddiası değildir; Worker yükünü sınırlayan uygulama politikasıdır.
-4. Metadata eşleşse bile `getByIds` beklenen ID'yi döndürmezse kayıt eksik sayılır ve yeniden embed/upsert edilir. Getirme hatası “vektör eksik” diye yorumlanmaz; hata olarak sayılır ve o kaydın sync metadata'sı başarılı şekilde güncellenmiş sayılmaz.
-5. Vectorize yazımları eventual-consistent olduğundan, yeni upsert hemen `getByIds` ile görünmeyebilir. Bu durumda gereksiz bir sonraki yeniden deneme oluşabilir; D1 post-upsert içerik/tombstone kontrolü korunmalıdır. “Upsert kabul edildi” ile “vektör sorguda görünür” aynı durum değildir.
-6. `getByIds` yalnızca istenen ID'leri kontrol eder; D1'de karşılığı olmayan tüm orphan vektörleri envanterlemez. Aşama 1 garantisi, en güncel 500 içindeki D1-kaynaklı beklenen vektörlerin varlık doğrulamasıdır. Tüm indeksin orphan taraması ve sayfalı envanteri ayrı operasyonel tasarım/kanıt gerektirir.
-7. Bu karar kodlama için teknik yöndür; bu belge tek başına Worker değişikliği, canlı Vectorize sorgusu veya deployment izni değildir. Aşama 1 kod PR'ı ayrıca hazırlanıp CI ile doğrulanacaktır.
+1. Mevcut kimlik türetme kuralı korunur:
+   - `tenantKey = HMAC-SHA256("lala360:vector-tenant:v1:" + userId, LALA_SESSION_SECRET)` (küçük harf hex).
+   - `vectorId = SHA256("lala360:memory-vector:v1:" + tenantKey + ":" + memoryId)` (küçük harf hex).
+   - Bu formül mevcut `hashUserId`, `hashText`, `vectorIdForMemory` koduyla aynıdır. ID, kullanıcı ve not kimliğine bağlıdır; ham kullanıcı kimliği vector ID içine yazılmaz.
+2. Mevcut Worker kodunda Vectorize `namespace` alanı kullanılmıyor; upsert, query ve delete varsayılan namespace üzerinde çalışıyor. Aşama 1 yeni namespace eklemeyecek. Hesap ayrımı deterministic vector ID, `metadata.user_key` ve query filtresiyle korunur.
+3. D1 adayları `memory_id` bazında 16'lık gruplara ayrılır; her grup için `env.MEMORY_INDEX.getByIds(expectedVectorIds)` çağrılır. 500 aday için en fazla 32 getirme çağrısı gerekir. 16, belgelenmiş API üst sınırı değil, uygulama yük sınırıdır.
+4. Her dönen vektörde hem beklenen ID hem metadata doğrulanır:
+   - `user_key` = mevcut kullanıcının `tenantKey` değeri,
+   - `memory_id` = D1 satırının `id` değeri,
+   - `embedding_model` = `@cf/baai/bge-m3`,
+   - `content_hash` = D1 içerik alanının SHA-256 hash'i.
+   Mevcut vektör metadata'sında yalnız `user_key` ve `memory_id` vardır. Aşama 1 upsert metadata'sına `embedding_model` ve `content_hash` ekleyecek; içerik veya başlık metadata'ya taşınmayacaktır.
+5. Vektör ID bulunamazsa veya bu dört metadata alanından biri beklenen değerle uyuşmazsa kayıt doğrulanmış sayılmaz. İçerik hash'i/model/tenant D1 sync kaydından da değişmişse doğrudan yeniden embed/upsert yapılır. Tenant değişiminde eski tenant ID'si için mevcut delete davranışı korunur.
+6. `getByIds` çağrısı hata verirse o çağrının kapsadığı hiçbir ID “eksik vektör” sayılmaz. `vector_lookup_error_count` ve `Err` birer başarısız API çağrısı kadar artar; `vector_missing_count` artmaz; o gruptaki kayıtlar embed/upsert edilmez ve D1 sync metadata'sı başarılıymış gibi güncellenmez. Sonraki arama isteği yeniden dener.
+7. Cloudflare, upsert ve delete mutasyonlarının asenkron olduğunu ve vektörlerin genellikle birkaç saniye sonra görünür/silinmiş olduğunu belgeliyor. Uygulama için **60 saniyelik geçici görünürlük koruma penceresi** önerilir: D1 sync metadata'sı beklenen hash/model/tenant ile eşleşiyor ve `updated_at` son 60 saniye içindeyse, getByIds'te bulunmayan veya eski metadata döndüren vektör `visibility_pending` sayılır; yeniden embedding yapılmaz. 60 saniye sonrasında hâlâ yok/uyumsuzsa eksik/bozuk kabul edilip yeniden embed edilir. D1 içerik hash'i veya model/tenant değişmişse bu bekleme uygulanmaz. 60 saniye Cloudflare SLA'sı değildir; sentetik gecikme testleri ve ölçülen gecikmeye göre Aşama 1 kod PR'ında kesinleştirilecek uygulama eşiğidir.
+8. `getByIds` yalnızca verilen ID'leri getirir; D1 karşılığı olmayan orphan vektörleri bulamaz. Bu yöntem orphan envanteri değildir ve öyle raporlanmayacaktır.
+9. Kaynak: Cloudflare Vectorize API, `getByIds` işleminin belirtilen ID'lerdeki vektörleri values ve metadata ile döndürdüğünü; upsert/delete işlemlerinin asenkron olduğunu ve tipik olarak birkaç saniye sürdüğünü belirtir: https://developers.cloudflare.com/vectorize/reference/client-api/.
+10. Bu karar kodlama yönüdür; bu belge Worker değişikliği, canlı Vectorize sorgusu veya deployment izni değildir.
 
 ## 3. Ürün anlamı: 500 sınırı
 
@@ -56,17 +67,20 @@ Kapsam dışı: yeni tablo, migration, Cron, kalıcı metrik geçmişi, tüm ind
 
 ### Metrik tanımları
 
-Aşağıdaki test tablosundaki sayaçlar **hafıza kaydı adedidir**, API çağrısı veya embedding batch adedi değildir:
+Aşağıdaki test tablosundaki E/U/D/Skip sayaçları **hafıza kaydı adedidir**; Err başarısız API/işlem adedidir:
 
-- **E (embedding):** Uzlaştırma için embedding modeline gönderilen hafıza kaydı adedi. Sorgu cümlesinin embedding'i bu sayaçta sayılmaz; ayrı `query_embedding_count` olmalıdır.
+- **E (embedding):** Uzlaştırma için embedding modeline gönderilen hafıza kaydı adedi. Sorgu cümlesinin embedding'i bu sayaçta sayılmaz; ayrı `query_embedding_count` tutulur.
 - **U (upsert):** Vectorize upsert isteğine eklenen hafıza vektörü adedi.
-- **D (delete):** Eski tenant veya post-upsert stale temizliği için `deleteByIds` işlemine gönderilen vector ID adedi. Başarısız deneme de D içinde sayılır; başarı ve hata ayrı sayaçlarda tutulur.
-- **Err (hata):** Başarısız embedding batch'i, getByIds doğrulama işlemi, upsert veya delete işlemi adedi. Hata sınıfı ayrıca etiketlenir.
-- **Skip (atlanan):** O denemede bilerek indekslenmeyen aday kayıt adedi. Sebepler: mevcut vektör doğrulandı, 500 sınırının dışında kaldı, izin/tombstone/hesap filtresinden geçti veya post-upsert yarış kontrolünde stale bulundu. Sebep sayaçları ayrı tutulur.
-- Ek sayaçlar: `candidate_count`, `vector_present_count`, `vector_missing_count`, `embedding_batch_count`, `upsert_success_count`, `delete_success_count`, `delete_failure_count`, `stale_after_upsert_count`, `consent_skipped_count`.
-- `user_id`, memory ID, başlık, içerik, tenant anahtarı veya bunlardan türetilen kişisel tanımlayıcılar aggregate metriklere yazılmaz. Kalıcı metrik geçmişi bu aşamanın parçası değildir.
+- **D (delete):** Eski tenant veya post-upsert stale temizliği için `deleteByIds` işlemine gönderilen vector ID adedi. Başarısız deneme de D içinde sayılır; başarı/hata ayrı tutulur.
+- **Err (hata):** Başarısız API/işlem adedi. `getByIds` hatası bir çağrı, embedding batch hatası bir batch, upsert/delete hatası ilgili başarısız çağrı olarak sayılır.
+- **Skip (atlanan):** O denemede bilerek indekslenmeyen veya güvenli biçimde ertelenen aday kayıt adedi. Sebep sayaçları ayrı tutulur.
+- Ek sayaçlar: `candidate_count`, `vector_present_count`, `vector_missing_count`, `vector_metadata_mismatch_count`, `vector_lookup_error_count`, `vector_visibility_pending_count`, `embedding_batch_count`, `upsert_success_count`, `delete_success_count`, `delete_failure_count`, `stale_after_upsert_count`, `consent_skipped_count`.
+- `getByIds` hatasında çağrı hata sayılır, fakat o çağrının adayları için `vector_missing_count=0) kalır; adaylar `lookup_error_deferred_count` ile ayrı gösterilir. 60 saniyelik görünürlük penceresindeki kayıtlar `vector_visibility_pending_count) ile sayılır.
+- `user_id`, memory ID, başlık, içerik, tenant anahtarı veya bunlardan türetilen kişisel tanımlayıcılar aggregate log/telemetriye eklenmez. Cursor tablosundaki `last_user_id` ve `cycle_max_user_id` yalnız tarama konumudur; içerik veya kullanıcı bazlı metrik geçmişi değildir.
 
-### 12 senaryolu test matrisi
+### 13 senaryolu test matrisi
+
+Önceki 12 senaryo korunmuştur. Metadata doğrulaması S6 içinde dört ayrı sentetik uyumsuz metadata fixture'ıyla genişletilmiş; ayrıca `getByIds` hata/eksik ayrımını kanıtlamak için S13 eklenmiştir. Böylece mevcut kabul listesi artık 13 senaryodur.
 
 | ID | Sentetik senaryo | Beklenen sonuç | E / U / D / Err / Skip |
 |---|---|---|---|
@@ -75,13 +89,14 @@ Aşağıdaki test tablosundaki sayaçlar **hafıza kaydı adedidir**, API çağr
 | S3 | Yalnız embedding model kimliği değişmiş | Yeni model ile yeniden embed/upsert yapılır; model metadata'sı güncellenir. | 1 / 1 / 0 / 0 / 0 |
 | S4 | Yalnız tenant değişmiş; eski tenant vektörü silinebilir | Eski tenant ID için delete, yeni tenant ID için embed/upsert; çapraz tenant sonucu dönmez. | 1 / 1 / 1 / 0 / 0 |
 | S5 | Hash + model + tenant aynı kayıtta birlikte değişmiş | Üç uyumsuzluk tek kayıt için tek embed/upsert'e birleşir; eski tenant vektörü silinir. | 1 / 1 / 1 / 0 / 0 |
-| S6 | Sync metadata eşleşiyor ancak `getByIds` beklenen vector ID'yi bulamıyor | Eksik vektör saptanır; yeniden embed/upsert yapılır ve sync kaydı doğrulamadan sonra güncellenir. | 1 / 1 / 0 / 0 / 0 |
+| S6 | Beş fixture: bir beklenen vektör yok; dört vektör sırasıyla `user_key`, `memory_id`, `embedding_model` veya `content_hash` metadata'sında uyumsuz | Beş kayıt da doğrulanmaz; her biri yeniden embed/upsert edilir. | 5 / 5 / 0 / 0 / 0 |
 | S7 | Tenant değişmiş; eski tenant vektörünü silme işlemi hata veriyor | Yeni tenant'a upsert yapılmaz; işlem başarıyla indekslenmiş sayılmaz; hata metriği artar ve sonraki arama denemesi yeniden dener. | 1 / 0 / 1 / 1 / 1 |
 | S8 | 501 uygun not var; en yeni 500'ün beklenen vektörleri eksik | Yalnız en yeni 500 embed/upsert edilir; 501. not D1'de kalır ve indeks dışı sayılır. | 500 / 500 / 0 / 0 / 1 |
 | S9 | 33 değişmiş/eksik not var | Embedding batch dağılımı 16 + 16 + 1 olur; hiçbir batch 16'yı aşmaz. | 33 / 33 / 0 / 0 / 0 |
 | S10 | Arama anı uzlaştırmada embedding batch hatası | Retrieval başarısızlığı chat isteğini düşürmez. D1 ile doğrulanmış istemci hafıza ID'leri varsa `server_verified` bağlamı kullanılır; yoksa hafıza notu eklenmez. Ham/başka hesaba ait vector sonucu kullanılmaz. | 1 / 0 / 0 / 1 / 1 |
 | S11 | Upsert sürerken tombstone/DELETE commit olur | Post-upsert D1 kontrolü geç gelen vektörü siler; sync metadata yazılmaz ve not retrieval'a girmez. | 1 / 1 / 1 / 0 / 1 |
 | S12 | Aynı kullanıcıda 1 değişmiş, 1 değişmemiş-vektörü-var, 1 metadata-eşleşiyor-ama-vektörü-yok kayıt; ayrıca başka kullanıcıya ait benzer fixture | Yalnız değişmiş ve eksik iki kayıt embed/upsert edilir; değişmemiş kayıt atlanır; diğer kullanıcı fixture'ı sorguya, sayaca veya bağlama girmez. | 2 / 2 / 0 / 0 / 1 |
+| S13 | Tek `getByIds` çağrısındaki 16 ID için Vectorize hata döndürüyor | 16 kayıt eksik sayılmaz; embedding/upsert yapılmaz; sync metadata korunur ve sonraki arama isteği yeniden dener. Bir API hatası sayılır. | 0 / 0 / 0 / 1 / 16 |
 
 S7'de E=1 mevcut kodun embedding'i eski tenant delete işleminden önce yapması nedeniyle beklenen mevcut davranıştır. Uygulama PR'ı bu sırayı değiştirmeyi önerirse test sayacı ve maliyet davranışı ayrıca revize edilmelidir; eski tenant delete başarısızken yeni tenant upsert'e izin verilmez.
 
