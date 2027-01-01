@@ -11,6 +11,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import android.os.Bundle
+import android.os.Looper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -328,6 +329,7 @@ class MainActivity : ComponentActivity() {
                     val ownerUserId = session?.userId.orEmpty()
                     lifecycleScope.launch {
                         memoryOutboxSyncMutex.withLock {
+                            requireMainThreadForOutboxMutation()
                             if (ownerUserId.isBlank() || session?.userId != ownerUserId) return@withLock
                             val current = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
                             if (current.isValid) {
@@ -355,6 +357,7 @@ class MainActivity : ComponentActivity() {
                         pendingTransferPreview = null
                         lifecycleScope.launch {
                             memoryOutboxSyncMutex.withLock {
+                                requireMainThreadForOutboxMutation()
                                 val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
                                 transferApprovedMemoryMutations(
                                     approved = approved,
@@ -372,7 +375,7 @@ class MainActivity : ComponentActivity() {
                                     acknowledge = { selected ->
                                         val afterSuccess = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
                                         if (!afterSuccess.isValid) false else {
-                                            val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected.operationId)
+                                            val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected)
                                             remaining != afterSuccess.entries &&
                                                 store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()
                                         }
@@ -403,6 +406,7 @@ class MainActivity : ComponentActivity() {
                                 syncPendingMemories(store, api, activeSession.userId, allowUpserts = false)
                                 if (maySendNewNote) {
                                     memoryOutboxSyncMutex.withLock {
+                                        requireMainThreadForOutboxMutation()
                                         val latest = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
                                         if (latest.isValid && session?.userId == activeSession.userId) {
                                             val selected = findPendingMemoryMutation(
@@ -413,7 +417,7 @@ class MainActivity : ComponentActivity() {
                                                     api.syncMemoryMutation(selected)
                                                     val afterSuccess = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
                                                     if (afterSuccess.isValid) {
-                                                        val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected.operationId)
+                                                        val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected)
                                                         if (remaining != afterSuccess.entries) {
                                                             store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()
                                                         }
@@ -529,6 +533,14 @@ private fun loadMemories(store: android.content.SharedPreferences): List<MemoryI
     return decoded.items
 }
 
+
+/** Outbox read-modify-write sections are main-thread confined. */
+private fun requireMainThreadForOutboxMutation() {
+    check(Looper.myLooper() == Looper.getMainLooper()) {
+        "Memory outbox mutations must stay on the main thread"
+    }
+}
+
 private fun saveMemoryMutation(
     store: android.content.SharedPreferences,
     memories: List<MemoryItem>,
@@ -537,6 +549,7 @@ private fun saveMemoryMutation(
     chatMessages: List<ChatMessage>? = null,
     ownerUserId: String? = null
 ): String? {
+    requireMainThreadForOutboxMutation()
     if (!decodeMemories(store.getString(MEMORY, "[]")).isValid) return null
     val decodedOutbox = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
     if (!decodedOutbox.isValid) return null
@@ -565,6 +578,7 @@ private suspend fun syncPendingMemories(
     activeUserId: String,
     allowUpserts: Boolean
 ) = memoryOutboxSyncMutex.withLock {
+    requireMainThreadForOutboxMutation()
     if (activeUserId.isBlank()) return@withLock
     val initial = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
     if (!initial.isValid) return@withLock
@@ -577,7 +591,7 @@ private suspend fun syncPendingMemories(
             // Re-read after the network call: a newer local mutation may have replaced this one.
             val latest = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
             if (!latest.isValid) return@withLock
-            val remaining = acknowledgeMemoryMutation(latest.entries, entry.operationId)
+            val remaining = acknowledgeMemoryMutation(latest.entries, entry)
             if (remaining != latest.entries &&
                 !store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()) {
                 return@withLock

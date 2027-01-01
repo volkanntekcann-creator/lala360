@@ -88,6 +88,38 @@ jobs:
       - name: Run Android unit tests
         run: gradle --no-daemon -PLALA360_GOOGLE_WEB_CLIENT_ID="$LALA360_GOOGLE_WEB_CLIENT_ID" testDebugUnitTest
 
+      - name: Summarize Android JUnit results
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import xml.etree.ElementTree as ET
+
+          reports = sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"))
+          if not reports:
+              message = "JUnit summary unavailable: no XML test reports were generated."
+              print(message)
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write("### Android JUnit results\\n\\n" + message + "\\n")
+              raise SystemExit(1)
+
+          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          for report in reports:
+              root = ET.parse(report).getroot()
+              for key in totals:
+                  totals[key] += int(root.attrib.get(key, "0"))
+
+          message = (
+              f"JUnit: {totals['tests']} tests, {totals['failures']} failures, "
+              f"{totals['errors']} errors, {totals['skipped']} skipped "
+              f"across {len(reports)} XML files."
+          )
+          print(message)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("### Android JUnit results\\n\\n" + message + "\\n")
+          PY
+
       - name: Build debug APK
         run: gradle --no-daemon -PLALA360_GOOGLE_WEB_CLIENT_ID="$LALA360_GOOGLE_WEB_CLIENT_ID" assembleDebug
 

@@ -39,6 +39,11 @@ internal fun decodeMemoryOutbox(serialized: String?): MemoryOutboxDecodeResult {
     }
 }
 
+private val memoryOutboxOrder = compareBy<MemoryOutboxEntry> { it.createdAtMillis }.thenBy { it.operationId }
+
+private fun sameMemoryScope(entry: MemoryOutboxEntry, ownerUserId: String, memoryId: String): Boolean =
+    entry.ownerUserId == ownerUserId && entry.memoryId == memoryId
+
 internal fun enqueueMemoryMutation(
     current: List<MemoryOutboxEntry>,
     item: MemoryItem,
@@ -47,19 +52,37 @@ internal fun enqueueMemoryMutation(
     operationId: String = UUID.randomUUID().toString(),
     ownerUserId: String? = null
 ): List<MemoryOutboxEntry> {
-    val existing = current.firstOrNull { it.memoryId == item.id }
-    // A DELETE tombstone is terminal: stale or delayed UPSERTs cannot resurrect it.
-    if (existing?.operation == MemoryMutationType.DELETE) return current
+    val explicitOwner = ownerUserId?.trim()?.takeIf { it.isNotBlank() }
+        ?: item.ownerUserId.trim().takeIf { it.isNotBlank() }
+    val existingOwners = current.filter { it.memoryId == item.id }.map { it.ownerUserId }.distinct()
+    // An offline mutation may inherit an owner only when the note has exactly one
+    // existing owner. Ambiguous legacy/account collisions stay unowned and isolated.
+    val resolvedOwner = explicitOwner ?: existingOwners.singleOrNull().orEmpty()
     val next = MemoryOutboxEntry(
         operationId, item.id, operation,
         if (operation == MemoryMutationType.DELETE) "" else item.title,
         if (operation == MemoryMutationType.DELETE) "" else item.detail,
         createdAtMillis,
-        ownerUserId?.trim()?.takeIf { it.isNotBlank() }
-            ?: item.ownerUserId.trim().takeIf { it.isNotBlank() }
-            ?: existing?.ownerUserId.orEmpty()
+        resolvedOwner
     )
-    return current.filterNot { it.memoryId == item.id } + next
+    // Ownerless legacy entries are immutable history: never deduplicate or rewrite them.
+    // New ownerless operations remain local and are appended without claiming old entries.
+    if (resolvedOwner.isBlank()) {
+        // Preserve all legacy ownerless records. An existing ownerless tombstone remains terminal.
+        val hasOwnerlessDelete = current.any {
+            sameMemoryScope(it, "", item.id) && it.operation == MemoryMutationType.DELETE
+        }
+        return if (hasOwnerlessDelete) current else current + next
+    }
+    val scoped = current.filter { sameMemoryScope(it, resolvedOwner, item.id) }
+    val existingDelete = scoped.filter { it.operation == MemoryMutationType.DELETE }
+        .maxWithOrNull(memoryOutboxOrder)
+    // A pending tombstone is terminal. Keep one deterministic tombstone and scrub
+    // every same-account duplicate UPSERT without touching another account or note.
+    if (existingDelete != null) {
+        return current.filterNot { sameMemoryScope(it, resolvedOwner, item.id) } + existingDelete
+    }
+    return current.filterNot { sameMemoryScope(it, resolvedOwner, item.id) } + next
 }
 
 internal fun encodeMemoryOutbox(entries: List<MemoryOutboxEntry>): String {
@@ -80,10 +103,33 @@ internal fun encodeMemoryOutbox(entries: List<MemoryOutboxEntry>): String {
  */
 internal fun acknowledgeMemoryMutation(
     current: List<MemoryOutboxEntry>,
+    acknowledged: MemoryOutboxEntry
+): List<MemoryOutboxEntry> {
+    if (acknowledged.operationId.isBlank() || acknowledged.memoryId.isBlank()) return current
+    val exact = current.singleOrNull {
+        it.operationId == acknowledged.operationId &&
+            it.ownerUserId == acknowledged.ownerUserId &&
+            it.memoryId == acknowledged.memoryId &&
+            it.operation == acknowledged.operation
+    } ?: return current
+    return current.filterNot { entry ->
+        entry.operationId == exact.operationId &&
+            entry.ownerUserId == exact.ownerUserId &&
+            entry.memoryId == exact.memoryId ||
+            (entry.operation == MemoryMutationType.UPSERT &&
+                sameMemoryScope(entry, exact.ownerUserId, exact.memoryId) &&
+                memoryOutboxOrder.compare(entry, exact) <= 0)
+    }
+}
+
+/** Compatibility helper resolves the exact operation before applying scoped cleanup. */
+internal fun acknowledgeMemoryMutation(
+    current: List<MemoryOutboxEntry>,
     acknowledgedOperationId: String
 ): List<MemoryOutboxEntry> {
     if (acknowledgedOperationId.isBlank()) return current
-    return current.filterNot { it.operationId == acknowledgedOperationId }
+    val acknowledged = current.singleOrNull { it.operationId == acknowledgedOperationId } ?: return current
+    return acknowledgeMemoryMutation(current, acknowledged)
 }
 
 /** Only explicitly account-bound mutations may be sent to the authenticated server. */
@@ -95,7 +141,7 @@ internal fun pendingMemoryMutationsForUser(
     if (userId.isBlank()) return emptyList()
     return entries.filter {
         it.ownerUserId == userId && (allowUpserts || it.operation == MemoryMutationType.DELETE)
-    }.sortedBy { it.createdAtMillis }
+    }.sortedWith(memoryOutboxOrder)
 }
 
 
@@ -145,7 +191,7 @@ internal fun createMemoryTransferPreview(
         it.ownerUserId == activeUserId && it.operation == MemoryMutationType.UPSERT
     }.groupBy { it.memoryId }.values.mapNotNull { sameMemory ->
         if (sameMemory.any { it.memoryId in deletedMemoryIds }) null
-        else sameMemory.maxWithOrNull(compareBy<MemoryOutboxEntry> { it.createdAtMillis }.thenBy { it.operationId })
+        else sameMemory.maxWithOrNull(memoryOutboxOrder)
     }.sortedWith(compareBy<MemoryOutboxEntry> { it.createdAtMillis }.thenBy { it.operationId })
     if (pending.isEmpty()) return null
     return MemoryTransferPreview(activeUserId, pending.map { it.operationId }, pending)
@@ -197,10 +243,17 @@ internal fun cancelPendingMemoryTransfer(
     activeUserId: String
 ): List<MemoryOutboxEntry> {
     if (operationId.isBlank() || activeUserId.isBlank()) return current
-    return current.filterNot {
+    val selected = current.singleOrNull {
         it.operationId == operationId &&
             it.ownerUserId == activeUserId &&
             it.operation == MemoryMutationType.UPSERT
+    } ?: return current
+    return current.filterNot { entry ->
+        (entry.operationId == selected.operationId &&
+            sameMemoryScope(entry, activeUserId, selected.memoryId)) ||
+            (entry.operation == MemoryMutationType.UPSERT &&
+                sameMemoryScope(entry, activeUserId, selected.memoryId) &&
+                memoryOutboxOrder.compare(entry, selected) <= 0)
     }
 }
 
