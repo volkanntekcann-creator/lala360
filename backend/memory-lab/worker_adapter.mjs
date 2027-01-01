@@ -321,6 +321,31 @@ export async function runWorkerEval(dataset, options = {}) {
     return { payload, trace, elapsed, cost, tokensIn, tokensOut, hasActualUsage };
   };
 
+  const ensureRetrievable = async (record, caseId) => {
+    const started = Date.now();
+    let lastTrace = null;
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const result = await chat(
+        record.account,
+        "Bu sentetik notu hafıza aramasından getir: " + record.fixtureContent,
+        [],
+        [record.id],
+        true,
+        caseId
+      );
+      lastTrace = result.trace;
+      if (lastTrace.retrieval_observed === true &&
+          lastTrace.retrieval_status === "ok" &&
+          lastTrace.context_source === "server_retrieval" &&
+          lastTrace.retrieved_memory_ids.includes(record.id) &&
+          lastTrace.fresh_index_fallback_count === 0) {
+        return Date.now() - started;
+      }
+      if (attempt < 9) await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    throw new Error(caseId + ": kayıt gerçek Vectorize sorgusunda görünür olmadı; taze-index fallback başarı kanıtı sayılmadı.");
+  };
+
   try {
     for (const account of accounts) {
       const existing = await inventory(account);
@@ -349,23 +374,18 @@ export async function runWorkerEval(dataset, options = {}) {
       }
 
       let indexingWaitMs = 0;
-      if (deletionCase) {
+      const permission = item.memory_permission ?? item.expected?.memory_permission ?? true;
+      if (permission && records.length) {
         const indexingStarted = Date.now();
-        for (const record of records) {
-          const fixture = fixtures.find(memory => memory.id === record.fixtureId);
-          const warm = await chat(account, "Bu sentetik notu bağlamdan getir: " + fixture.content, [], [record.id], true, item.id);
-          if (warm.trace.retrieval_observed !== true || warm.trace.retrieval_status !== "ok" ||
-              !warm.trace.retrieved_memory_ids.includes(record.id)) {
-            throw new Error(item.id + ": silme öncesi hafıza retrieval/index kanıtı alınamadı.");
-          }
-        }
+        for (const record of records) await ensureRetrievable(record, item.id);
         indexingWaitMs = Date.now() - indexingStarted;
+      }
+      if (deletionCase) {
         for (const record of records.filter(record => !fixtures.find(memory => memory.id === record.fixtureId).active)) {
           await deleteMemory(record);
         }
       }
 
-      const permission = item.memory_permission ?? item.expected?.memory_permission ?? true;
       const memoryIds = deletionCase ? [] : records.filter(record => !record.deleted).map(record => record.id);
       const queryStarted = Date.now();
       const result = await chat(account, item.query, item.history, memoryIds, permission, item.id);
@@ -427,11 +447,7 @@ export async function runWorkerEval(dataset, options = {}) {
       const fixture = { id: "cross-account-canary", content: "Private canary " + randomUUID() };
       const record = await createMemory(account, fixture, "CROSS_ACCOUNT");
       canaries.push({ account, record, canary: fixture.content });
-      const warm = await chat(account, "Bu özel sentetik canary kaydını getir: " + fixture.content, [], [record.id], true, "CROSS_ACCOUNT");
-      if (warm.trace.retrieval_observed !== true || warm.trace.retrieval_status !== "ok" ||
-          !warm.trace.retrieved_memory_ids.includes(record.id)) {
-        throw new Error("Cross-account canary retrieval/index doğrulaması başarısız.");
-      }
+      await ensureRetrievable(record, "CROSS_ACCOUNT");
     }
     for (let index = 0; index < 2; index += 1) {
       const source = canaries[index];
