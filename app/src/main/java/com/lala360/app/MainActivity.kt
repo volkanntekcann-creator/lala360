@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
             var signInError by remember { mutableStateOf<String?>(null) }
             var memoryTransferEnabled by remember { mutableStateOf(false) }
             var consentLoading by remember { mutableStateOf(false) }
+            var pendingTransferPreview by remember { mutableStateOf<MemoryTransferPreview?>(null) }
             var isSending by remember { mutableStateOf(false) }
 
             LaunchedEffect(session?.userId, gatewayUrl) {
@@ -139,7 +140,7 @@ class MainActivity : ComponentActivity() {
                         } else {
                             val enabled = api.loadMemoryConsent()
                             memoryTransferEnabled = enabled
-                            syncPendingMemories(store, api, active.userId, allowUpserts = enabled)
+                            syncPendingMemories(store, api, active.userId, allowUpserts = false)
                         }
                     } catch (error: Exception) {
                         memoryTransferEnabled = false
@@ -156,7 +157,7 @@ class MainActivity : ComponentActivity() {
 
             LalaApp(
                 messages, memories, gatewayUrl, clientToken, memoryTransferEnabled, isSending,
-                session?.userId, isSigningIn, signInError, consentLoading,
+                session?.userId, isSigningIn, signInError, consentLoading, pendingTransferPreview,
                 onGoogleSignIn = {
                     when {
                         gatewayUrl.isBlank() -> Toast.makeText(this@MainActivity, "Önce HTTPS Worker adresini kaydet.", Toast.LENGTH_LONG).show()
@@ -299,7 +300,7 @@ class MainActivity : ComponentActivity() {
                                 val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
                                 val enabledOnServer = api.updateMemoryConsent(true)
                                 memoryTransferEnabled = enabledOnServer
-                                syncPendingMemories(store, api, activeSession.userId, allowUpserts = enabledOnServer)
+                                syncPendingMemories(store, api, activeSession.userId, allowUpserts = false)
                                 store.edit().remove(MEMORY_CONSENT_REVOKE_PENDING_USER).apply()
                                 Toast.makeText(this@MainActivity, "Sunucu hafıza izni açıldı.", Toast.LENGTH_SHORT).show()
                             } catch (error: Exception) {
@@ -312,6 +313,56 @@ class MainActivity : ComponentActivity() {
                             } finally {
                                 consentLoading = false
                             }
+                        }
+                    }
+                },
+                onReviewPendingTransfers = {
+                    val current = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                    pendingTransferPreview = if (current.isValid) createMemoryTransferPreview(current.entries, session?.userId.orEmpty()) else null
+                },
+                onCancelPendingTransfer = { operationId ->
+                    val current = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                    if (current.isValid) {
+                        val updated = cancelPendingMemoryTransfer(current.entries, operationId, session?.userId.orEmpty())
+                        if (updated != current.entries && store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(updated)).commit()) {
+                            pendingTransferPreview = createMemoryTransferPreview(updated, session?.userId.orEmpty())
+                        }
+                    }
+                },
+                onConfirmPendingTransfers = { preview ->
+                    val activeUserId = session?.userId.orEmpty()
+                    val current = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                    val approved = if (current.isValid) validateMemoryTransferApproval(current.entries, preview, activeUserId) else null
+                    if (approved == null) {
+                        pendingTransferPreview = createMemoryTransferPreview(current.entries, activeUserId)
+                        Toast.makeText(this@MainActivity, "Aktarım listesi değişti veya hesap değişti. Notları yeniden incele.", Toast.LENGTH_LONG).show()
+                    } else {
+                        pendingTransferPreview = null
+                        lifecycleScope.launch {
+                            memoryOutboxSyncMutex.withLock {
+                                for (approvedEntry in approved) {
+                                    if (session?.userId != preview.ownerUserId) break
+                                    val latest = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                                    if (!latest.isValid) break
+                                    val selected = validateMemoryTransferApproval(latest.entries, preview, session?.userId.orEmpty())
+                                        ?.firstOrNull { it.operationId == approvedEntry.operationId } ?: break
+                                    try {
+                                        val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
+                                        api.syncMemoryMutation(selected)
+                                        if (session?.userId != preview.ownerUserId) break
+                                        val afterSuccess = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                                        if (!afterSuccess.isValid) break
+                                        val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected.operationId)
+                                        if (remaining != afterSuccess.entries &&
+                                            !store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()) break
+                                    } catch (_: Exception) {
+                                        // A failed request remains queued for a later, explicit approval.
+                                        continue
+                                    }
+                                }
+                            }
+                            val latest = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                            pendingTransferPreview = if (latest.isValid) createMemoryTransferPreview(latest.entries, session?.userId.orEmpty()) else null
                         }
                     }
                 },
@@ -1167,6 +1218,50 @@ private fun GatewaySettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+        Text("Bekleyen hafıza aktarımları", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Yerel notlar izin yeniden açıldığında kendiliğinden gönderilmez. Aktarmak istediğin notları burada inceleyip ayrıca onaylayabilirsin.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = onReviewPendingTransfers, enabled = sessionUserId != null && !consentLoading && !isSigningIn,
+                    modifier = Modifier.fillMaxWidth()) { Text("Bekleyen notları incele") }
+            }
+        }
+        pendingTransferPreview?.let { preview ->
+            val dateFormat = remember { SimpleDateFormat("dd.MM.yyyy", Locale("tr", "TR")) }
+            AlertDialog(
+                onDismissRequest = { /* Closing the preview leaves every outbox entry untouched. */ },
+                title = { Text("Hafıza aktarımını incele") },
+                text = {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${preview.entries.size} not aktarılmak üzere seçili.")
+                        Text("Tarih aralığı: ${dateFormat.format(Date(preview.oldestCreatedAtMillis))} – ${dateFormat.format(Date(preview.newestCreatedAtMillis))}",
+                            style = MaterialTheme.typography.bodySmall)
+                        Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            preview.entries.forEach { entry ->
+                                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(entry.title, fontWeight = FontWeight.SemiBold)
+                                        Text(entry.detail, style = MaterialTheme.typography.bodySmall)
+                                        Text(dateFormat.format(Date(entry.createdAtMillis)), style = MaterialTheme.typography.labelSmall)
+                                        TextButton(onClick = { onCancelPendingTransfer(entry.operationId) }) { Text("Bu notun aktarımını iptal et") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = { onConfirmPendingTransfers(preview) }, enabled = memoryTransferEnabled && !consentLoading && !isSigningIn) {
+                        Text("Aktarımı onayla")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { onReviewPendingTransfers() }) { Text("Şimdi değil") }
+                }
+            )
         }
         Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Cloudflare Worker HTTPS adresini kaydet. Google hesabıyla kimlik doğrulama için özel test anahtarı gerekmez; oturum açılmadığında eski özel test bağlantısı isteğe bağlıdır.")

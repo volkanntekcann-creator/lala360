@@ -263,8 +263,9 @@ class MemoryTransferApprovalTest {
 
     @Test fun decliningPreviewLeavesEveryOutboxEntryUntouched() {
         val current = listOf(entry("one"), entry("two"))
+        val before = encodeMemoryOutbox(current)
         createMemoryTransferPreview(current, "account-a")
-        assertEquals(current, current)
+        assertEquals(before, encodeMemoryOutbox(current))
     }
 
     @Test fun localCancelRemovesOnlySelectedAccountOwnedPendingUpsert() {
