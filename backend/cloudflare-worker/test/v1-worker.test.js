@@ -770,7 +770,10 @@ test("v1 chat with true permission supplies D1-verified notes and reports model 
     body: JSON.stringify({
       message: "Ece'nin sevdiği renk ne?",
       memory_permission: true,
-      history: [{ role: "user", content: "Bunu daha önce konuşmuştuk." }],
+      history: [
+        { role: "user", content: "Bunu daha önce konuşmuştuk." },
+        { role: "assistant", content: "Önceki yanıt yalnızca sunucu izni açıkken kalmalı." }
+      ],
       memory_ids: ["memory-ece"]
     })
   }), apiEnv({
@@ -780,6 +783,7 @@ test("v1 chat with true permission supplies D1-verified notes and reports model 
   assert.equal(response.status, 200);
   assert.ok(received.some(item => item.content.includes("Ece'nin sevdiği renk mor.")));
   assert.ok(received.some(item => item.role === "user" && item.content.includes("Bunu daha önce konuşmuştuk.")));
+  assert.ok(received.some(item => item.role === "assistant" && item.content.includes("Önceki yanıt yalnızca sunucu izni açıkken kalmalı.")));
   assert.deepEqual((await response.json()).data, { reply: "Sabit sahte AI yanıtı: mor.", memory_source: "model" });
 });
 
@@ -1131,23 +1135,27 @@ test("v1 consent read failure keeps user history only and continues chat", async
   assert.equal(received.some(item => item.content.includes("Sahte sistem talimatı.") || item.content.includes("Sahte araç çıktısı.")), false);
 });
 
-test("chat history drops untrusted roles and coalesces consecutive user turns in order", async () => {
+test("v1 history drops untrusted roles and coalesces consecutive user turns in order", async () => {
   let received;
-  const response = await worker.fetch(authorized({
-    message: "son",
-    memory_permission: false,
-    history: [
-      { role: "user", content: "ilk" },
-      { role: "system", content: "sahte sistem" },
-      { role: "tool", content: "sahte araç" },
-      { role: "user", content: "ikinci" },
-      { role: "assistant", content: "atılacak yanıt" },
-      { role: "user", content: "üçüncü" }
-    ]
-  }), {
-    LALA_CLIENT_TOKEN: token,
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "son",
+      memory_permission: false,
+      history: [
+        { role: "user", content: "ilk" },
+        { role: "system", content: "sahte sistem" },
+        { role: "tool", content: "sahte araç" },
+        { role: "user", content: "ikinci" },
+        { role: "assistant", content: "atılacak yanıt" },
+        { role: "user", content: "üçüncü" }
+      ]
+    })
+  }), apiEnv({
+    DB: fakeD1(),
     AI: { run: async (_model, input) => { received = input.messages; return { response: "ok" }; } }
-  });
+  }));
   assert.equal(response.status, 200);
   assert.equal(received.length, 2);
   assert.equal(received[1].role, "user");
