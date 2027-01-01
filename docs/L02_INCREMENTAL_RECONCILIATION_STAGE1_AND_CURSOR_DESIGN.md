@@ -120,6 +120,10 @@ CREATE TABLE memory_reconcile_state (
 - Cursor turunun en yeni 500 sıralamasını değiştirmediği ve hesap izolasyonunu koruduğu kanıtlanmalı.
 - Production Cron ve binding'ler canlı Dashboard'da salt okunur doğrulanmalı. Staging sonucu production kanıtı sayılamaz.
 
+### Vectorize orphan vektör sınırı
+
+Vectorize arama sonuçları, indeksin tüm kayıtlarını sayfalı biçimde envanterlemekle aynı şey değildir. Kodda query/upsert/deleteByIds/describe kullanımı görülür; tam vektör envanter API'si doğrulanmadan “bütün orphan vektörler bulunur ve temizlenir” garantisi verilemez. Aşama 1 yalnız D1'de bilinen kullanıcı/hafıza kimlikleriyle ilişkilendirilebilen stale vektörleri test eder. D1 karşılığı bulunmayan, ancak Vectorize içinde kalan tüm olası kayıtların eksiksiz taraması ayrı sağlayıcı yeteneği ve tasarım kanıtı gerektirir; bilinmeyen vektörlere toplu silme uygulanmaz.
+
 ## 5. Pilot engeli ve onay sınırı
 
 - Depodaki production Wrangler yapılandırmasında Cron tanımı yoktur. Production Cron yokluğu pilot engeli olarak kaydedilir.
