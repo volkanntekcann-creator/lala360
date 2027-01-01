@@ -772,3 +772,12 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Ayarlar ekranında pasif bekleyen aktarım sayacı yoktur; kullanıcı önizlemeyi açmadan bekleyen kayıt sayısını göremez. Pasif sayaç pilot öncesi görünürlük işi olarak açık kalır; merge kapsamına dahil değildir.
 - Fiziksel emülatör/cihaz testi yapılmadı; CI APK kanıtı cihaz kullanım testi yerine geçmez. Cihaz testi merge engeli değildir; pilot/yayın öncesi sentetik hesapla emülatör veya cihaz smoke testi zorunlu kapıdır.
 
+## L-04 — Android outbox yinelenen mutation veri tutarlılığı
+
+- Outbox tekilleştirme kapsamı birlikte `ownerUserId + memoryId` alanlarıdır. Aynı `memoryId` farklı hesaplarda bulunuyorsa bir hesabın enqueue, ACK veya yerel iptal işlemi diğer hesabın kaydını değiştirmez; farklı memoryId kayıtları da korunur.
+- En yeni UPSERT sunucu ACK'i aldığında aynı hesap/not kapsamındaki kendisinden eski veya eşit sıralı UPSERT kopyaları temizlenir. ACK anında daha yeni bir mutation oluşmuşsa bu kayıt korunur.
+- Yerel aktarım iptali seçilen UPSERT'i ve aynı hesap/not kapsamındaki daha eski UPSERT kopyalarını kaldırır; yerel MemoryItem kaydını silmez ve sunucu DELETE üretmez.
+- DELETE ACK'i, aynı hesap/not kapsamındaki daha eski UPSERT kopyalarını da temizler. Bekleyen DELETE tombstone'u terminaldir; gecikmiş UPSERT onu yeniden oluşturamaz.
+- Yeni mutation enqueue edilirken aynı hesap/not kapsamındaki eski mutation kayıtları tekilleştirilir. Başka hesaba ait veya başka memoryId'ye ait kayıtlar korunur. Owner bilgisi belirsizse başka hesap kaydı sahiplenilmez.
+- Eşit `createdAtMillis` değerlerinde en yeni operasyon `operationId` alfabetik sıralamasıyla deterministik seçilir. Bu sıralama önizleme, onay doğrulama ve temizlik kararlarında aynıdır.
+- Bu kurallar yalnız Android yerel outbox davranışıdır; API sözleşmesi, Worker, D1/Vectorize şeması veya migration gerektirmez. Pilot öncesi regresyon kapsamı ACK sonrası temizlik, iptal sonrası temizlik, DELETE ACK temizliği, hesap/not izolasyonu, enqueue tekilleştirmesi, eşit zaman damgası ve işlem sonrası boş önizlemeyi içerir.
