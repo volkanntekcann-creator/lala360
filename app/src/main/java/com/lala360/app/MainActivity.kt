@@ -355,32 +355,29 @@ class MainActivity : ComponentActivity() {
                         pendingTransferPreview = null
                         lifecycleScope.launch {
                             memoryOutboxSyncMutex.withLock {
-                                for (approvedEntry in approved) {
-                                    if (session?.userId != preview.ownerUserId) break
-                                    val latest = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
-                                    if (!latest.isValid) break
-                                    val selected = validateMemoryTransferApproval(
-                                        latest.entries,
-                                        preview.copy(operationIds = listOf(approvedEntry.operationId), entries = listOf(approvedEntry)),
-                                        session?.userId.orEmpty()
-                                    )?.singleOrNull() ?: break
-                                    try {
-                                        val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
-                                        api.syncMemoryMutation(selected)
-                                        // The request was owner-checked by the API client. A successful
-                                        // old-account response may ACK only its exact operationId even if
-                                        // the UI switched accounts while the request was in flight.
+                                val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
+                                transferApprovedMemoryMutations(
+                                    approved = approved,
+                                    ownerUserId = preview.ownerUserId,
+                                    activeUserId = { session?.userId },
+                                    revalidate = { approvedEntry ->
+                                        val latest = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                                        if (!latest.isValid) null else validateMemoryTransferApproval(
+                                            latest.entries,
+                                            preview.copy(operationIds = listOf(approvedEntry.operationId), entries = listOf(approvedEntry)),
+                                            session?.userId.orEmpty()
+                                        )?.singleOrNull()
+                                    },
+                                    send = { selected -> api.syncMemoryMutation(selected) },
+                                    acknowledge = { selected ->
                                         val afterSuccess = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
-                                        if (!afterSuccess.isValid) break
-                                        val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected.operationId)
-                                        if (remaining != afterSuccess.entries &&
-                                            !store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()) break
-                                        if (session?.userId != preview.ownerUserId) break
-                                    } catch (_: Exception) {
-                                        // A failed request remains queued for a later, explicit approval.
-                                        continue
+                                        if (!afterSuccess.isValid) false else {
+                                            val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected.operationId)
+                                            remaining != afterSuccess.entries &&
+                                                store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()
+                                        }
                                     }
-                                }
+                                )
                             }
                             val latest = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
                             pendingTransferPreview = if (latest.isValid) createMemoryTransferPreview(latest.entries, session?.userId.orEmpty()) else null
@@ -1295,10 +1292,11 @@ private fun GatewaySettingsScreen(
                 title = { Text("Hafıza aktarımını incele") },
                 text = {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("${preview.entries.size} not aktarılmak üzere seçili.")
-                        Text("Tarih aralığı: ${dateFormat.format(Date(preview.oldestCreatedAtMillis))} – ${dateFormat.format(Date(preview.newestCreatedAtMillis))}",
+                        Text("${preview.entries.size} farklı not için bekleyen aktarım kaydı seçili.")
+                        Text("Kuyruğa alınma aralığı: ${dateFormat.format(Date(preview.oldestCreatedAtMillis))} – ${dateFormat.format(Date(preview.newestCreatedAtMillis))}",
                             style = MaterialTheme.typography.bodySmall)
-                        Text("Aktarımı iptal etmek bu notu telefondan silmez. Daha önce buluta gönderilmiş eski bir sürüm varsa sunucuda kalır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("İptal, notu telefonda bırakır; varsa sunucudaki eski sürümü silmez. Bu ekrandan yeniden kuyruğa alamazsın.",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             preview.entries.forEach { entry ->
@@ -1306,8 +1304,8 @@ private fun GatewaySettingsScreen(
                                     Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text(entry.title, fontWeight = FontWeight.SemiBold)
                                         Text(entry.detail, style = MaterialTheme.typography.bodySmall)
-                                        Text(dateFormat.format(Date(entry.createdAtMillis)), style = MaterialTheme.typography.labelSmall)
-                                        TextButton(onClick = { onCancelPendingTransfer(entry.operationId) }) { Text("Bu notun aktarımını iptal et") }
+                                        Text("Kuyruğa alınma: ${dateFormat.format(Date(entry.createdAtMillis))}", style = MaterialTheme.typography.labelSmall)
+                                        TextButton(onClick = { onCancelPendingTransfer(entry.operationId) }) { Text("Bekleyen aktarımı iptal et") }
                                     }
                                 }
                             }

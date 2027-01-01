@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class MemoryOutboxTest {
     @Test fun pendingUpsertSurvivesSerializationAndReload() {
@@ -314,5 +315,64 @@ class MemoryTransferApprovalTest {
         val stalePreview = MemoryTransferPreview("account-a", listOf("upsert"), listOf(upsert))
         assertTrue(validateMemoryTransferApproval(queue, stalePreview, "account-a") == null)
         assertTrue(findPendingMemoryMutation(queue, "upsert", "account-a", MemoryMutationType.UPSERT) == null)
+    }
+
+    @Test fun duplicateUpsertsPreviewOnlyNewestAndRejectStaleSnapshot() {
+        val older = entry("older", createdAt = 10L).copy(memoryId = "same-memory")
+        val newer = entry("newer", createdAt = 20L).copy(memoryId = "same-memory")
+        val preview = createMemoryTransferPreview(listOf(older, newer), "account-a")!!
+        assertEquals(listOf("newer"), preview.operationIds)
+        assertEquals(listOf("newer"), validateMemoryTransferApproval(listOf(older, newer), preview, "account-a")?.map { it.operationId })
+        val oldSnapshot = createMemoryTransferPreview(listOf(older), "account-a")!!
+        assertTrue(validateMemoryTransferApproval(listOf(older, newer), oldSnapshot, "account-a") == null)
+    }
+
+    @Test fun transferLoopAcknowledgesFirstAndLeavesFailedAndLaterOperationsQueued() = runBlocking {
+        val approved = listOf(entry("one"), entry("two", createdAt = 200L), entry("three", createdAt = 300L))
+        val queued = approved.toMutableList()
+        val sent = mutableListOf<String>()
+        val result = transferApprovedMemoryMutations(
+            approved, "account-a", { "account-a" },
+            revalidate = { candidate -> queued.singleOrNull { it.operationId == candidate.operationId } },
+            send = { candidate -> sent += candidate.operationId; if (candidate.operationId == "two") error("network failure") },
+            acknowledge = { candidate -> queued.removeAll { it.operationId == candidate.operationId } }
+        )
+        assertEquals(listOf("one", "two"), sent)
+        assertEquals(listOf("one"), result.acknowledgedOperationIds)
+        assertEquals("two", result.failedOperationId)
+        assertEquals(listOf("two", "three"), queued.map { it.operationId })
+    }
+
+    @Test fun transferLoopStopsAfterAccountChangesAndDoesNotSendNextOperation() = runBlocking {
+        val approved = listOf(entry("one"), entry("two", createdAt = 200L))
+        val queued = approved.toMutableList()
+        var activeUser = "account-a"
+        val sent = mutableListOf<String>()
+        val result = transferApprovedMemoryMutations(
+            approved, "account-a", { activeUser },
+            revalidate = { candidate -> queued.singleOrNull { it.operationId == candidate.operationId } },
+            send = { candidate -> sent += candidate.operationId; activeUser = "account-b" },
+            acknowledge = { candidate -> queued.removeAll { it.operationId == candidate.operationId } }
+        )
+        assertEquals(listOf("one"), sent)
+        assertEquals(listOf("one"), result.acknowledgedOperationIds)
+        assertTrue(result.stoppedForAccountChange)
+        assertEquals(listOf("two"), queued.map { it.operationId })
+    }
+
+    @Test fun transferLoopDoesNotAcknowledgeServerErrorResponse() = runBlocking {
+        val approved = listOf(entry("one"), entry("two", createdAt = 200L))
+        val queued = approved.toMutableList()
+        val sent = mutableListOf<String>()
+        val result = transferApprovedMemoryMutations(
+            approved, "account-a", { "account-a" },
+            revalidate = { candidate -> queued.singleOrNull { it.operationId == candidate.operationId } },
+            send = { candidate -> sent += candidate.operationId; error("HTTP 500") },
+            acknowledge = { candidate -> queued.removeAll { it.operationId == candidate.operationId } }
+        )
+        assertEquals(listOf("one"), sent)
+        assertTrue(result.acknowledgedOperationIds.isEmpty())
+        assertEquals("one", result.failedOperationId)
+        assertEquals(listOf("one", "two"), queued.map { it.operationId })
     }
 }

@@ -765,6 +765,8 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Uygulama kapsamı Android outbox ve UI ile sınırlıdır; Worker, API ve D1 şeması değiştirilmez. Merge ve kullanıcıya yayın ayrı onay kapılarıdır.
 
 - Yeni not gönderimi tam operationId ile seçilir; aynı nota ait bekleyen DELETE varsa UPSERT önizlemesi ve gönderimi reddedilir. DELETE, consent'ten bağımsız owner-scoped silme talebi olarak ayrı akar.
-- Açık inceleme notları: aktarım önizlemesindeki tarih şu anda outbox operasyon zamanı; MemoryItem'da kalıcı oluşturulma zamanı yok. Yerel iptal edilen notu yeniden kuyruğa alma için ayrı UI eylemi de henüz yok. Bu iki konu merge öncesi ürün/yerel veri modeli kararı bekler.
-- Fiziksel emülatör/cihaz testi yapılmadı; CI APK kanıtı cihaz kullanım testi yerine geçmez. Pilot/yayın öncesi sentetik hesapla emülatör veya cihaz testi zorunlu kapıdır.
+- Önizleme sayısı farklı memoryId başına tek, en yeni bekleyen UPSERT kaydını gösterir; aynı memoryId için bekleyen DELETE varsa UPSERT gizlenir ve eski snapshot reddedilir. Tarih etiketi gerçek not oluşturulma tarihi değil, outbox kuyruğa alınma zamanıdır; kalıcı MemoryItem oluşturulma tarihi eklenmemiştir.
+- Yerel aktarım iptali uyarısı notun telefonda kalacağını, sunucudaki eski sürümün silinmeyeceğini ve aynı ekrandan yeniden kuyruğa alınamayacağını açıkça belirtir. Yeniden kuyruğa alma arayüzü pilot öncesi ürün engelidir.
+- Aktarım döngüsü ilk gönderim/ACK hatasında durur. Sahte gönderici testleri ilk başarılı + ikinci ağ hatası, aktarım sırasında hesap değişimi ve sunucu hata yanıtında ACK olmaması durumlarını kapsar.
+- Fiziksel emülatör/cihaz testi yapılmadı; CI APK kanıtı cihaz kullanım testi yerine geçmez. Cihaz testi merge engeli değildir; pilot/yayın öncesi sentetik hesapla emülatör veya cihaz smoke testi zorunlu kapıdır.
 
