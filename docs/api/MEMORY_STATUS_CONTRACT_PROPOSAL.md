@@ -1,13 +1,13 @@
 # memoryStatus API sözleşmesi önerisi
 
-- **Durum:** İncelemeye sunulan öneri; onaylanmış sözleşme veya uygulanmış özellik değildir.
+- **Durum:** İncelemeye sunulan öneri; uygulanmış özellik veya onaylanmış sözleşme değildir.
 - **Hazırlık tabanı:** main / b29cab67bea6dc2f7733fc1e8a0036aaf600378e.
-- **Kapsam:** Yalnızca JWT doğrulamalı POST /v1/chat başarılı yanıtı. Legacy POST /chat, hafıza CRUD uçları, Android UI, Worker kodu, veritabanı ve canlı ortam kapsam dışıdır.
-- **Onay kapısı:** Bu belgeyi incelemek veya merge etmek uygulama onayı değildir. Kod/API/Android değişikliği için ayrıca açık onay gerekir.
+- **Kapsam:** Yalnızca JWT doğrulamalı POST /v1/chat başarılı yanıtı. Legacy /chat, Android UI, Worker kodu, şema, migration ve canlı ortam kapsam dışıdır.
+- **Onay kapısı:** Bu öneriyi incelemek veya dokümantasyon PR'ını merge etmek uygulama onayı değildir. Uygulama için ayrıca açık onay gerekir.
 
-## 1. Önerilen en küçük yanıt sözleşmesi
+## 1. Önerilen en küçük sözleşme
 
-Mevcut başarılı yanıt { data: { reply, memory_source }, request_id } biçimindedir. Yalnızca bir yeni alan eklenmesi önerilir: memory_status. Mevcut memory_source alanı, notun gerçekten modele verilip verilmediğini belirtmeye devam eder.
+Mevcut başarılı yanıt { data: { reply, memory_source }, request_id } biçimindedir. Yalnızca bir yeni alan eklenmesi önerilir: memory_status.
 
 ~~~json
 {
@@ -20,75 +20,73 @@ Mevcut başarılı yanıt { data: { reply, memory_source }, request_id } biçimi
 }
 ~~~
 
-- memory_status: active | disabled | unavailable.
-- API alanı mevcut snake_case biçimini izler; Android modelinde memoryStatus adı kullanılabilir.
-- Yeni bir memory_used boolean'ı eklenmez. Mevcut memory_source alanının /v1 anlamı açıkça sabitlenir: model, en az bir doğrulanmış notun model girdisine eklendiğini; none, hiçbir notun eklenmediğini belirtir.
-- memory_source=model yalnızca memory_status=active ile birlikte dönebilir. disabled ve unavailable durumlarında memory_source=none olmalıdır.
-- Hafıza sayısı, kayıt kimliği, başlık, içerik, arama skoru, eşleşme metni veya kullanıcı kimliği dönülmez.
+Yeni alanın değerleri: active | disabled | unavailable.
 
-**Neden yeni boolean yok?** active izin kapılarının açık ve hafıza okuma yolunun kullanılabilir olduğunu anlatır; ilgili notun gerçekten modele eklenip eklenmediğini mevcut memory_source zaten ayırt eder. Bu alanın model/none anlamı /v1 sözleşmesinde korunursa ek bir boolean gereksizdir.
+**Yeni memory_used boolean'ı eklenmemelidir.** Mevcut memory_source alanı /v1 için şu anlamı korur:
+- model: En az bir doğrulanmış hafıza notu gerçekten model girdisine eklendi.
+- none: Hiçbir hafıza notu modele eklenmedi.
 
-## 2. Durumların kesin anlamı ve öncelik sırası
+Böylece active + memory_source=model “izin açık ve not kullanıldı”; active + memory_source=none “izin açık ama bu yanıtta kullanılabilir/ilgili not bulunmadı” anlamına gelir. disabled ve unavailable durumlarında memory_source daima none olur. İkinci bir boolean veya ayrıntılı hata/kaynak alanları gereksizdir.
 
-| memory_status | Kesin anlam | Mevcut memory_source |
+## 2. Durumların kesin anlamı
+
+| Durum | Kesin anlam | memory_source |
 |---|---|---|
-| active | İstemci izni açık, sunucu izin kaydı geçerli biçimde açık ve hafıza okuma yolu bu yanıt için kullanılabilir. İlgili bir not bulunmuş olması şart değildir. | En az bir doğrulanmış not modele eklendiyse model; aksi hâlde none. |
-| disabled | İstemci izni false/eksik/geçersizdir veya sunucu izin kaydı yoktur ya da enabled=0'dır. Güvenli varsayılan kapalıdır. | Daima none. |
-| unavailable | İzin/okuma durumu güvenilir biçimde belirlenememiştir: D1 yok/erişilemiyor, izin okuması hata veriyor veya enabled beklenen 0/1 dışında bozuk bir değerdir. Hafıza güvenle kullanılamaz. | Daima none. |
+| active | İstemci izni açık, sunucu izin kaydı geçerli biçimde açık ve hafıza okuma/arama yolu bu yanıt için kullanılabilir. İlgili not bulunması şart değildir. | Not gerçekten modele eklendiyse model; aksi hâlde none. |
+| disabled | İstemci izni false/eksik/geçersizdir veya sunucu izin kaydı yoktur ya da enabled=0'dır. Güvenli varsayılan kapalıdır. | none |
+| unavailable | İzin/okuma durumu güvenilir biçimde belirlenememiştir: D1 yok/erişilemiyor, izin okuması hata veriyor veya enabled değeri bozuk/geçersizdir. Hafıza güvenle kullanılamaz. | none |
 
-Değerlendirme sırası:
+Önerilen öncelik:
 
-1. İstek memory_permission alanı tam olarak boolean true değilse disabled döndürülür. İstemci kapalıyken sunucu tarafındaki ayrıntılı izin durumu kullanıcıya açıklanmaz.
+1. İstek memory_permission alanı tam olarak boolean true değilse disabled. İstemci kapalıyken sunucu tarafındaki ayrıntı kullanıcıya açıklanmaz.
 2. İstemci izni true ise sunucu izni okunur. Kayıt yok veya enabled=0 ise disabled; enabled=1 ise devam edilir.
-3. Sunucu izni okunamıyorsa, D1 yapılandırılmamışsa veya değer bozuksa unavailable döndürülür.
-4. İki izin açık olsa bile hafıza arama/okuma yolu güvenilir biçimde tamamlanamazsa ve güvenle kullanılabilecek doğrulanmış bir not yoksa unavailable döndürülür.
-5. İzin ve okuma yolu sağlıklıysa active döndürülür. İlgili not bulunmaması disabled değildir; active + memory_source=none olarak temsil edilir.
-6. En az bir doğrulanmış not gerçekten model girdisine eklendiyse active + memory_source=model döndürülür. Örneğin vektör araması hata verse de D1'den doğrulanmış ve güvenle kullanılabilir istemci-seçimli notlar modele eklenmişse bu yanıt için active/model doğrudur.
+3. D1 yoksa, izin okuması hata verirse veya enabled 0/1 dışında bir değerse unavailable.
+4. İki izin açık ve hafıza okuma yolu sağlıklıysa active.
+5. Active iken ilgili not bulunmaması disabled değildir; memory_source=none ile ifade edilir.
+6. En az bir doğrulanmış not model girdisine eklenmişse active + memory_source=model döner. Vektör araması hata verse bile D1'den doğrulanmış fallback not gerçekten kullanılmışsa bu durum active/model olabilir.
 
-**Mevcut kod farkı:** handleChat şu anda D1 izin okuma hatasını serverConsentEnabled=false yaparak disabled gibi ele alıyor; bozuk enabled değeri de === 1 kontrolünden geçmediği için aynı şekilde kapalıya düşüyor. Önerilen sözleşmede istemci izni açıkken bu iki durum unavailable olarak ayrıştırılmalıdır. Bu, mevcut davranışın kanıtı değil, uygulama aşamasında gereken değişikliktir.
+**Mevcut kod farkı:** v1.js içindeki handleChat D1 izin okuma hatasını serverConsentEnabled=false yapıyor; bozuk enabled değeri de === 1 kontrolünden geçmediği için disabled gibi ele alınıyor. Öneri, istemci izni açıkken bu iki durumu unavailable olarak ayırır. Bu mevcut davranış değil, uygulama sırasında gereken değişikliktir.
 
-## 3. disabled kaynağının kullanıcıya gösterimi
+## 3. disabled kaynağı: tek ve tarafsız eşleme
 
-Aşağıdaki üç durum aynı API değerine eşlenir:
+Aşağıdakilerin hepsi disabled olarak gösterilmelidir:
+- Kullanıcı uygulamada hafıza aktarımını kapattı.
+- İstek memory_permission alanı false, eksik veya geçersiz.
+- Sunucu izin kaydı yok veya enabled=0.
 
-- Kullanıcı uygulamada hafıza aktarımını kapatmıştır.
-- İstek memory_permission alanı kapalı, eksik veya geçersizdir.
-- Sunucu izin kaydı yoktur veya enabled=0'dır.
+Ayrı disabled_reason veya kaynak enum'u önerilmez. Sunucu izin kaydının bulunmaması, kullanıcının uygulamada özellikle kapattığını kanıtlamaz; kullanıcıya “sen kapattın” demek yanlış yönlendirebilir. Tek ve tarafsız mesaj daha güvenlidir.
 
-Hepsi disabled olur. Ayrı disabled_reason, kaynak enum'u veya kullanıcıya “sen kapattın” diyen bir alan önerilmez. İstemci ve sunucu izinleri iki ayrı kapı olduğundan, yalnızca sunucuda izin kaydının bulunmaması kullanıcının uygulamada özellikle kapattığını kanıtlamaz. Tek ve tarafsız eşleme yanlış yönlendirme riskini azaltır.
+İstemci izni kapalıysa disabled önceliklidir; arka plandaki sunucu hatası kullanıcıya gösterilmez. İstemci açıkken sunucu izni okunamıyorsa unavailable gösterilir.
 
-İstemci izni kapalıysa durum önceliği disabled'dır; altyapı hatası kullanıcıya gösterilmez. İstemci açıkken sunucu izni okunamıyorsa unavailable'dır.
+## 4. D1 hatası ve 503 yazma hatası
 
-## 4. D1 hatası, bozuk izin ve 503 yazma hatası
+- **Sohbet okuma yolu:** İstemci izni açıkken D1 izin okuması hata verirse veya izin değeri bozuksa önerilen yanıt HTTP 200 + memory_status=unavailable + memory_source=none olur. Hafıza modele eklenmez; izin verilen user geçmişiyle sohbet sürer.
+- **Hafıza POST/PUT:** L-05 kararı aynen kalır. Açıkça kapalı/eksik izin 403 MEMORY_CONSENT_REQUIRED; bozuk izin veya D1 izin okuma/yazma hatası 503 MEMORY_CONSENT_UNAVAILABLE ile reddedilir.
+- **İki yol karıştırılmamalı:** Bir hafıza yazma isteğinin 503 dönmesi, tek başına sonraki sohbet yanıtının unavailable olmasını gerektirmez. Sohbet sırasında izin/okuma yolu sağlıklıysa active olabilir. D1 arızası sürüyorsa sohbet 200 ile hafızasız devam eder ve unavailable döner.
+- **Mevcut hata boşluğu:** İstemci memory_ids gönderdiğinde D1 kayıt sorgusu handleChat içinde yakalanmadan hata verebilir. Uygulama aşamasında bu hata yakalanmalı, hafıza bağlamı atılmalı ve sohbetin 200 ile sürmesi sağlanmalıdır. Henüz uygulanmış/test edilmiş değildir.
 
-- **Sohbet okuma yolu:** İstemci izni açıkken D1 izin okuması hata verirse veya izin değeri bozuksa önerilen sonuç HTTP 200 sohbet yanıtı + memory_status=unavailable + memory_source=none'dır. Model girdisine hafıza notu eklenmez; izin verilen kullanıcı geçmişiyle sohbet devam eder.
-- **Hafıza POST/PUT yazma yolu:** Mevcut L-05 kararı değişmez. Açıkça kapalı/eksik izin 403 MEMORY_CONSENT_REQUIRED; bozuk izin veya D1 izin okuma/yazma hatası 503 MEMORY_CONSENT_UNAVAILABLE ile reddedilir. Bunlar hafıza yazma isteğinin hata yanıtlarıdır; sohbet yanıtı değildir.
-- **İki yol birbirine karıştırılmamalı:** Bir hafıza POST/PUT isteğinin 503 dönmesi tek başına sonraki sohbet yanıtının unavailable olmasını gerektirmez. Sohbet isteği sırasında izin/okuma yolu sağlıklıysa durum active olabilir. D1 arızası sohbet sırasında da sürüyorsa sohbet 200 ile hafızasız devam eder ve unavailable döndürür.
-- **Kodda kapatılması gereken hata boşluğu:** İstemci tarafından gönderilmiş memory_ids için D1 kayıt sorgusu şu anda handleChat içinde yakalanmadan hata verebilir. Uygulama aşamasında bu hata yakalanmalı, hafıza bağlamı atılmalı ve sohbetin 200 ile devam etmesi sağlanmalıdır. Bu davranış henüz test edilmiş/uygulanmış değildir.
+## 5. /v1/chat ve legacy /chat kapsamı
 
-## 5. Kapsam: /v1/chat ve legacy /chat
-
-- Yeni alan yalnızca JWT doğrulamalı POST /v1/chat başarılı yanıtının data nesnesine eklenir.
-- Legacy POST /chat hafıza kullanmaz; mevcut yanıt biçimi ve memory_source=none davranışı korunur. Legacy yanıta memory_status eklenmez; çünkü bu endpoint hafıza özelliği sunmaz.
-- Legacy yanıtta alan bulunmaması hata değildir ve yeni bir durum gibi yorumlanmamalıdır. Eski Android istemci /chat kullanmaya devam eder; mevcut sohbet davranışı değişmez.
-- Gelecekteki Android sürümü /v1/chat kullanırken alanı yalnızca bu endpoint'in başarılı yanıtında okur. Alan yoksa veya bilinmeyen değer gelirse güvenli geriye uyum davranışı unknown / “durum bildirilemedi” olmalı; bunu active veya disabled varsaymamalıdır.
+- memory_status yalnızca JWT doğrulamalı POST /v1/chat başarılı yanıtının data nesnesine eklenir.
+- Legacy POST /chat hafıza kullanmaz; mevcut yanıt biçimi ve memory_source=none davranışı korunur. Legacy yanıta memory_status eklenmez.
+- Legacy yanıtta alan bulunmaması hata değildir. Eski Android istemci /chat kullanmaya devam eder; mevcut davranış değişmez.
+- /v1 kullanan yeni Android sürümünde alan eksik veya bilinmeyen değerdeyse unknown / “durum bildirilemedi” kabul edilir; active veya disabled varsayılmaz.
 
 ## 6. Geriye uyumluluk kanıtı
 
-Mevcut Android AuthenticatedGatewayClient.chat, data.reply ve data.memory_source alanlarını okuyor. unwrapGatewayResponse yalnızca data nesnesini alıyor; nesnedeki ek alanları reddeden tam-şema kontrolü görünmüyor. Bu kod incelemesi, ilave alanın tek başına mevcut parser'ı kırmayacağına dair olumlu işarettir; eski APK davranışının kanıtı değildir.
+Mevcut AuthenticatedGatewayClient.chat data.reply ve data.memory_source alanlarını okuyor. GoogleSessionClient.kt içindeki unwrapGatewayResponse data nesnesini alıyor; ek alanları reddeden tam-şema kontrolü görünmüyor. Bu olumlu bir kod incelemesi bulgusudur, eski APK davranışının tek başına kanıtı değildir.
 
-Uygulama PR'ından önce iki kanıt birlikte istenmelidir:
+Uygulama PR'ından önce ikisi de gerekir:
+1. Kod incelemesi: unwrapGatewayResponse ve legacy parser'ların bilinmeyen alanları reddetmediği doğrulanır.
+2. Otomatik regresyon testi: Yanıta memory_status eklendiğinde eski parser aynı reply ve memory_source değerlerini üretir. Yeni parser alan eksik/bilinmeyen enum değerinde unknown durumuna düşer.
 
-1. **Kod incelemesi:** unwrapGatewayResponse ve legacy parser'ların bilinmeyen alanları reddetmediği, zorunlu alanları aynı şekilde okuduğu doğrulanır.
-2. **Otomatik regresyon testi:** reply ve memory_source alanlarına memory_status eklendiğinde mevcut parser'ın aynı yanıt metnini ve kaynak bilgisini ürettiği test edilir. Alan yokken ve bilinmeyen enum değeri varken yeni parser'ın güvenli unknown durumuna düştüğü de test edilir.
-
-Bunlara ek olarak Android unit testleri ve tam CI/APK derlemesi gerekir. Fiziksel cihaz testi, eski kurulu uygulamayı silmeden/yeniden kurmadan ayrı bir güncelleme-uyumluluk kontrolü olarak yapılabilir; bu sözleşme önerisi cihaz testi yapılmış sayılmaz.
+Ardından Android unit testleri ve tam CI/APK derlemesi gerekir. Fiziksel cihaz uyumluluk testi mevcut kurulu uygulamayı silmeden/yeniden kurmadan yapılabilir; bu öneri cihaz testi yapılmış anlamına gelmez.
 
 ## 7. Kullanıcıya gösterilecek tek cümleler
 
-Teknik HTTP kodu, D1, SQL, JWT, MEMORY_CONSENT_UNAVAILABLE veya sağlayıcı hata ayrıntıları kullanıcıya gösterilmez.
+Teknik HTTP kodu, D1, SQL, JWT veya MEMORY_CONSENT_UNAVAILABLE kullanıcıya gösterilmez.
 
-| Durum | Kullanıcıya gösterilecek tek cümle |
+| Durum | Kullanıcı mesajı |
 |---|---|
 | active + memory_source=model | “Bu yanıtta kayıtlı hafıza notların kullanıldı.” |
 | active + memory_source=none | “Hafıza iznin açık; bu soruyla ilgili kullanılabilir bir kayıtlı not bulunmadı.” |
@@ -96,50 +94,41 @@ Teknik HTTP kodu, D1, SQL, JWT, MEMORY_CONSENT_UNAVAILABLE veya sağlayıcı hat
 | unavailable | “Hafıza şu anda doğrulanamadığı için bu yanıtta kayıtlı notların kullanılmadı.” |
 | Alan eksik/bilinmeyen değer | “Bu yanıt için hafıza durumu bildirilemedi.” |
 
-Mesajlar yanıt balonuna bağlı küçük bir durum satırı/badge olarak gösterilebilir. memory_source ile karıştırılmamalıdır: mevcut memory_source yanıt metninin hafıza provenansını, yeni memory_status ise izin ve hafıza kullanılabilirliğini belirtir.
+Mesaj, yanıt balonuna bağlı tek satırlık durum göstergesi olabilir. memory_source mevcut yanıtın hafıza provenansını, memory_status ise izin ve hafıza kullanılabilirliğini belirtir.
 
-## 8. Gizlilik ve bilgi minimizasyonu
+## 8. Gizlilik
 
-- Alan kullanıcıya yalnızca hafızanın izin/kullanım durumunu açıklar.
-- Hafıza sayısı, içerik, başlık, ID, arama skoru, Vectorize sonucu, başka kullanıcıya ait bilgi veya D1 hata ayrıntısı dönülmez.
-- request_id mevcut sözleşmedeki gibi kalır; kullanıcıya gösterilmesi gerekmez.
-- Cache-Control: no-store mevcut davranışını değiştirmez.
-- include_trace=true içindeki mevcut izleme verileri kullanıcıya dönük durum alanı yerine kullanılamaz; yeni alan trace'e hafıza içeriği/kimliği eklememelidir.
-- Alan yalnızca oturum sahibi kullanıcının kendi sohbet yanıtında üretilir; başka kullanıcı veya hesap durumunu sorgulayan bir endpoint oluşturulmaz.
+- Hafıza sayısı, içerik, başlık, ID, arama skoru, Vectorize sonucu, başka kullanıcı bilgisi veya D1 hata ayrıntısı dönülmez.
+- request_id ve Cache-Control: no-store mevcut davranışını korur.
+- include_trace verisi kullanıcıya dönük durum alanının yerine kullanılmaz; yeni alan trace'e hafıza içeriği/kimliği eklemez.
+- Alan yalnızca oturum sahibi kullanıcının kendi sohbet yanıtında üretilir.
 
-## 9. Sentetik test matrisi ve kabul ölçütleri
+## 9. Uygulama PR'ı için sentetik testler ve kabul ölçütleri
 
-Uygulama PR'ında en az şu testler istenir:
+1. İstemci izni false, eksik veya boolean dışı: disabled/none; hafıza modele eklenmez.
+2. Sunucu izin kaydı yok veya enabled=0: disabled/none.
+3. İstemci true + sunucu enabled=1 + not gerçekten modele eklendi: active/model.
+4. İki izin açık, retrieval başarılı ama eşleşme yok: active/none.
+5. İstemci true iken D1 izin okuması hatası: sohbet 200, unavailable/none, user-only geçmiş.
+6. İstemci true iken bozuk enabled: sohbet 200, unavailable/none.
+7. Seçilmiş memory_ids D1 sorgusu hata veriyor: hata yakalanır, sohbet 200, unavailable/none, user-only geçmiş.
+8. Vector retrieval hatası ve doğrulanmış fallback yok: unavailable/none; sohbet sürer.
+9. Vector retrieval hatası ama doğrulanmış D1 fallback modele eklendi: active/model.
+10. Yazma uçları mevcut 403/503 sözleşmesini korur.
+11. Legacy /chat yanıt biçimi değişmez, memory_status eklenmez ve hafıza kullanılmaz.
+12. Yanıt hafıza içeriği/ID/sayı/kullanıcı kimliği sızdırmaz.
+13. Eski parser yeni alanı yok sayar; yeni parser eksik/bilinmeyen değeri unknown kabul eder.
 
-1. İstemci izni false: disabled/none; model girdisinde hafıza yok.
-2. İstemci izni eksik veya boolean dışı: disabled/none; fail-closed.
-3. Sunucu izin satırı yok: disabled/none; varsayılan kapalı.
-4. Sunucu enabled=0: disabled/none.
-5. İstemci izni açık, sunucu enabled=1, ilgili kayıt başarıyla bulunup modele eklenmiş: active/model.
-6. İki izin açık, retrieval başarıyla tamamlanmış ama ilgili not bulunamamış: active/none.
-7. İstemci izni açıkken D1 izin okuması hata veriyor: sohbet 200, unavailable/none, user-only geçmiş; model girdisinde hafıza yok.
-8. İstemci izni açıkken sunucu enabled değeri bozuk: sohbet 200, unavailable/none, hafıza yok.
-9. D1 seçili hafıza sorgusu hata veriyor: uygulama PR'ında hata yakalanır; sohbet 200, unavailable/none, user-only geçmiş.
-10. Vector retrieval hata veriyor ve doğrulanmış fallback not yok: unavailable/none; sohbet devam eder.
-11. Vector retrieval hata veriyor ancak D1'den doğrulanmış fallback not modele ekleniyor: active/model.
-12. Hafıza POST/PUT izni kapalı/eksik: mevcut 403 MEMORY_CONSENT_REQUIRED sözleşmesi değişmez.
-13. Hafıza POST/PUT bozuk izin/D1 hatası: mevcut 503 MEMORY_CONSENT_UNAVAILABLE sözleşmesi değişmez.
-14. Legacy /chat: mevcut yanıt biçimi korunur; yeni alan eklenmez; hafıza kullanılmaz.
-15. Yanıt JSON'unda hafıza içeriği, ID, sayı veya kullanıcı kimliği bulunmadığı doğrulanır.
-16. Eski parser yeni alanı yok sayar; yeni parser alan eksik/bilinmeyen enum'u unknown kabul eder.
+Kabul ölçütleri:
+- Her başarılı /v1/chat yanıtında memory_status bulunur.
+- memory_source=model yalnızca doğrulanmış not gerçekten modele eklendiyse döner.
+- disabled/unavailable durumlarında hafıza modele eklenmez ve sohbet izin verilen kullanıcı geçmişiyle sürer.
+- Hafıza okuma/izin arızası geçerli sohbeti 500/503'e düşürmez; sohbet 200 ile devam eder.
+- Yazma 403/503 davranışı ve legacy sözleşmesi değişmez.
+- Sentetik testler, Android unit testleri, CI ve Debug APK imza doğrulaması geçer. Gerçek D1 hata enjeksiyonu ayrıca staging onayı gerektirir.
 
-**Kabul ölçütleri:**
+## 10. Onay sınırı
 
-- Her başarılı /v1/chat yanıtında memory_status bulunur ve yukarıdaki invariant'lara uyar.
-- memory_source=model yalnızca modele gerçekten eklenmiş doğrulanmış not varsa döner.
-- disabled ve unavailable durumlarında modele hafıza notu eklenmez; izin verilen kullanıcı geçmişiyle sohbet sürer.
-- Hafıza okuma/izin altyapısı arızası, geçerli sohbet isteğini gereksiz yere 500/503'e düşürmez; sohbet 200 ile devam eder.
-- Yazma endpoint'inin mevcut 403/503 sözleşmesi değişmez.
-- Legacy sözleşmesi ve eski Android davranışı kırılmaz.
-- Sentetik testler, Android unit testleri, CI ve Debug APK imza doğrulaması geçer. Gerçek D1 hata enjeksiyonu ayrıca staging onayı ve gerçek ortam testi gerektirir.
+Tercih: yalnızca yeni memory_status alanını /v1/chat başarılı yanıtına eklemek; mevcut memory_source model/none anlamını korumak. disabled_reason, hafıza sayısı veya arıza kodu alanları önerilmez.
 
-## 10. Açık kararlar ve uygulama sınırı
-
-Bu önerideki tercih: **yalnızca yeni memory_status alanını /v1/chat başarılı yanıtına eklemek; mevcut memory_source alanının model/none anlamını açıkça korumak.** Daha ayrıntılı disabled_reason, hafıza sayısı veya arıza kodu alanları önerilmez.
-
-İnceleme sırasında bu eşleme veya mesajlar değiştirilirse karar kaydına işlenmelidir. Onay verilse bile bu belge tek başına kod değişikliği yetkisi vermez. Uygulama için ayrıca açık onay alınır; onay öncesinde Worker, Android, API, şema, migration, D1/Vectorize veya canlı ortam değiştirilmez.
+Bu öneri kod değişikliği yetkisi vermez. Uygulama için ayrıca açık onay alınır; onay öncesinde Worker, Android, API, şema, migration, D1/Vectorize veya canlı ortam değiştirilmez.
