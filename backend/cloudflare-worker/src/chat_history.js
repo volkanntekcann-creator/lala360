@@ -1,6 +1,7 @@
 // Server-side structural filtering for untrusted conversation history.
 const MAX_HISTORY_ITEMS = 12;
 const MAX_HISTORY_CONTENT_CHARS = 4000;
+const MAX_MODEL_USER_TURN_CHARS = 8000;
 
 export function buildChatHistory(history, { allowAssistant = false, currentMessage = "" } = {}) {
   const accepted = (Array.isArray(history) ? history : [])
@@ -16,7 +17,9 @@ export function buildChatHistory(history, { allowAssistant = false, currentMessa
   for (const item of accepted) {
     const previous = historyMessages.at(-1);
     if (previous?.role === item.role) {
-      previous.content += "\n\n" + item.content;
+      const separator = "\n\n";
+      const remaining = Math.max(0, MAX_HISTORY_CONTENT_CHARS - previous.content.length - separator.length);
+      previous.content += separator + item.content.slice(-remaining);
     } else {
       historyMessages.push(item);
     }
@@ -24,10 +27,14 @@ export function buildChatHistory(history, { allowAssistant = false, currentMessa
 
   const conversationMessages = historyMessages.map(item => ({ ...item }));
   const latest = conversationMessages.at(-1);
+  const current = String(currentMessage).slice(0, MAX_MODEL_USER_TURN_CHARS);
   if (latest?.role === "user") {
-    latest.content += "\n\n" + currentMessage;
+    const separator = "\n\n";
+    const historicalBudget = Math.max(0, MAX_MODEL_USER_TURN_CHARS - current.length - separator.length);
+    const historicalTail = latest.content.slice(-historicalBudget);
+    latest.content = historicalTail ? historicalTail + separator + current : current;
   } else {
-    conversationMessages.push({ role: "user", content: currentMessage });
+    conversationMessages.push({ role: "user", content: current });
   }
 
   return { historyMessages, conversationMessages };
