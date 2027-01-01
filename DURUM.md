@@ -649,6 +649,10 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Sentetik Worker testleri: POST ve PUT için eşzamanlı izin iptali, eksik izin satırı, açıkça kapalı izin, bozuk izin değeri, D1 okuma hatası, izin kapalıyken DELETE ve mevcut kaydın değişmeden kalması kapsanır. Android outbox testleri izin kapalıyken UPSERT'in dışlanmasını ve sahipsiz DELETE'in başka hesaba bağlanmamasını kapsar.
 - K2 hesap izolasyonu kırmızı-yeşil kanıtı ayrı deney zinciriyle tamamlandı: baseline CI `53075577951` başarılı, kasıtlı izolasyon bozma CI `53075816906` beklenen şekilde başarısız, düzeltme sonrası CI `53075913383` başarılı. Bu kanıt sentetik CI kapsamıdır; canlı Cloudflare veya fiziksel cihaz testi değildir.
 - Üç commit'in deney dalındaki son head'i `5ea2ed1fd983a3f0e4ea4a60d1483469355f0f3e` için CI run `53076544996` oluşturuldu; APK artifact `18376177581` üretildi (SHA-256 `f24fe9ce4adaaff5760bcff183c16d3ebdeef5486c70e2c24a5df1d3a3fcb2ea`). PR dalına aktarılan yeni head için ayrıca CI gerekir; deney dalı sonucu PR head CI'si yerine geçmez.
+
+- PR #199 head `8da6d8b00c94de7f071e477e738017f9e97bcc13` için Android CI run `53077308311` başarılı tamamlandı: Worker testleri, statik Worker yapılandırma kontrolü, SQLite migration uyumluluğu, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti. APK artifact ID `18376451231`, SHA-256 `3ffc2361c9e8939045a23db3c9be8c7e763ec4248d1c1545dc51a27a8678780c`.
+- Aynı head için Maintenance Watchdog run `53077308338` başarılı: Worker testleri, Memory Lab Python/JavaScript kontrolleri, benchmark dataset doğrulaması, evaluator regresyonları, Android unit testleri, Debug APK derlemesi ve imza doğrulaması geçti. Bu sentetik/staging kaynaklı testtir; canlı Cloudflare ve fiziksel cihaz doğrulaması değildir.
+
 - PR #199 hâlâ taslak olarak tutulur. Birleştirme, migration, canlı D1/Vectorize işlemi, staging/production dağıtımı ve kullanıcıya yayın yapılmadı. Mevcut telefondaki kurulum ve yerel veriler değiştirilmedi.
 
 ### PR #197 — Vectorize retry açık noktaları
