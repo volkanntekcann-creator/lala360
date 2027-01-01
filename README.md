@@ -1,5 +1,22 @@
 # Lala360
 
+## Güncel mimari ve çalışma durumu (2027-01-01)
+
+Lala360 şu anda geçiş mimarisindedir: depoda Google JWT kullanan `/v1` API akışı ile geriye dönük uyumluluk için korunan `/chat` legacy akışı birlikte bulunur. Hedef mimari, kullanıcı bazlı Google oturumu ve sunucu tarafında doğrulanan açık hafıza izniyle çalışan `/v1` akışıdır. Legacy uç nokta bu dokümantasyon değişikliğinde kaldırılmamıştır.
+
+| Alan | Depodaki kanıtlanmış durum | Canlı ortam notu |
+| --- | --- | --- |
+| Android / legacy `/chat` | Legacy istek oluşturucusu hafıza notları için boş liste ve kapalı izin değeri gönderir. Worker tarafında legacy model bağlamı `const memories = []` ile başlatılır; yerel hafıza notları bu yoldan doğrudan modele aktarılmaz. Sohbet geçmişi yine gönderilir ve geçmişte daha önce hafızadan türetilmiş yanıtlar bulunabilir. | Legacy geçmiş filtresinin hafıza izni kapatıldığında her durumda uygulandığı henüz doğrulanmadı; L-05 kapsamında incelenecek. |
+| `/v1` kimlik doğrulama ve hafıza | Google JWT kimliği ve kullanıcı bazlı sunucu hafıza izni denetlenir. Hafıza yazma işlemleri açık izin gerektirir; izin okunamaması güvenli biçimde hata/kapalı davranışına yönelir. | Gerçek üretim binding ve secret durumu ayrıca doğrulanmalıdır. |
+| Staging | Depodaki staging yapılandırması Google JWT, kullanıcı bazlı hafıza izni, D1, Vectorize, Workers AI ve rate-limit binding tanımlarını içerir. | Canlı kaynakların bu yapılandırmayla birebir aynı olduğu ayrıca doğrulanmalıdır; repo yapılandırması canlı kurulum kanıtı değildir. |
+| Production | Depodaki production `wrangler.toml` içinde D1 ve Vectorize binding tanımları yoktur. | Cloudflare Dashboard'da ayrıca tanımlanmış binding bulunup bulunmadığı doğrulanmadı. D1 yoksa `/v1/chat` hafıza bağlamı olmadan sohbeti sürdürebilir; hafıza uç noktaları veritabanı kullanılamaz hatası verebilir. |
+
+**Legacy kapatma kriteri:** Google oturumlu sürüm pilot kullanıcılara ulaştırılıp Google giriş, oturumun korunması/yenilenmesi ve sohbet akışı pilot ortamında doğrulandığında legacy `/chat` uç noktasını kapatma ayrı bir kod ve geçiş PR'ı olarak planla. Bu doküman PR'ı legacy uç noktayı kapatmaz.
+
+**Açık ürün şeffaflığı riski:** Sunucu D1 erişimi olmadığı için sohbeti hafızasız sürdürdüğünde kullanıcının hafıza durumunu yanlış anlamasını önleyecek görünür durum bildirimi henüz kanıtlanmış değildir. `memoryStatus: active | disabled | unavailable` benzeri API alanı ve Android göstergesi P1 önerisidir; API/uygulama değişikliği ayrı onay gerektirir.
+
+**Hata davranışı notu:** Hafıza yazma isteği izin/D1 kontrolü başarısız olduğunda 503 ile durabilirken sohbet okuma yolu hafızayı devre dışı bırakıp yanıt üretebilir. Bu asimetri mevcut fail-closed tasarımın parçası olarak kodda görülmüştür; ürün gerekçesi ve tutarlılığı L-05 kapsamında belgelenip değerlendirilecektir.
+
 Lala360, Android üzerinde çalışan Türkçe kişisel sohbet ve hafıza asistanının ilk AI destekli MVP sürümüdür.
 
 ## Bu sürümde bulunanlar
