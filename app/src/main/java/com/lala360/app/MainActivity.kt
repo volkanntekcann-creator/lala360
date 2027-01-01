@@ -367,12 +367,15 @@ class MainActivity : ComponentActivity() {
                                     try {
                                         val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
                                         api.syncMemoryMutation(selected)
-                                        if (session?.userId != preview.ownerUserId) break
+                                        // The request was owner-checked by the API client. A successful
+                                        // old-account response may ACK only its exact operationId even if
+                                        // the UI switched accounts while the request was in flight.
                                         val afterSuccess = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
                                         if (!afterSuccess.isValid) break
                                         val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected.operationId)
                                         if (remaining != afterSuccess.entries &&
                                             !store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()) break
+                                        if (session?.userId != preview.ownerUserId) break
                                     } catch (_: Exception) {
                                         // A failed request remains queued for a later, explicit approval.
                                         continue
