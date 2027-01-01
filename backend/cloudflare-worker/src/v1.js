@@ -227,7 +227,7 @@ async function handleMemories(request, env, url, userId, requestId) {
   if (url.pathname === "/v1/memories" && request.method === "GET") {
     const result = await env.DB.prepare(
       "SELECT m.id, m.content, m.type, m.created_at, m.updated_at FROM memories m WHERE m.user_id = ? AND NOT EXISTS (SELECT 1 FROM memory_deletions d WHERE d.user_id = m.user_id AND d.memory_id = m.id) ORDER BY m.created_at DESC LIMIT 100"
-    ).bind(userId).all();
+    ).bind("owner").all();
     return json(result.results || [], 200, requestId);
   }
 
