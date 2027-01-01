@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class MemoryOutboxTest {
     @Test fun pendingUpsertSurvivesSerializationAndReload() {
@@ -200,4 +201,178 @@ class MemoryOutboxTest {
     }
 
 
+}
+
+
+class MemoryTransferApprovalTest {
+    private fun entry(
+        operationId: String,
+        user: String = "account-a",
+        type: MemoryMutationType = MemoryMutationType.UPSERT,
+        createdAt: Long = 100L,
+        title: String = operationId
+    ) = MemoryOutboxEntry(operationId, "memory-$operationId", type, title, "detail-$operationId", createdAt, user)
+
+    @Test fun previewCountsOnlyActiveAccountUpserts() {
+        val preview = createMemoryTransferPreview(
+            listOf(entry("a"), entry("b", "account-b"), entry("c", type = MemoryMutationType.DELETE), entry("legacy", "")),
+            "account-a"
+        )
+        assertEquals(listOf("a"), preview?.operationIds)
+    }
+
+    @Test fun previewDoesNotRevealOtherAccountsOrOwnerlessNotes() {
+        val preview = createMemoryTransferPreview(listOf(entry("secret", "account-b"), entry("legacy", "")), "account-a")
+        assertTrue(preview == null)
+    }
+
+    @Test fun previewDateRangeUsesEarliestAndLatestPendingNoteDates() {
+        val preview = createMemoryTransferPreview(listOf(entry("new", createdAt = 900L), entry("old", createdAt = 100L)), "account-a")!!
+        assertEquals(100L, preview.oldestCreatedAtMillis)
+        assertEquals(900L, preview.newestCreatedAtMillis)
+    }
+
+    @Test fun approvalIsBoundToExactOperationIds() {
+        val current = listOf(entry("one"), entry("two"))
+        val preview = createMemoryTransferPreview(current, "account-a")!!
+        assertEquals(listOf("one", "two"), validateMemoryTransferApproval(current, preview, "account-a")?.map { it.operationId })
+    }
+
+    @Test fun approvalIsRejectedAfterAccountSwitch() {
+        val current = listOf(entry("one"))
+        val preview = createMemoryTransferPreview(current, "account-a")!!
+        assertTrue(validateMemoryTransferApproval(current, preview, "account-b") == null)
+    }
+
+    @Test fun approvalIsRejectedIfAnApprovedOperationDisappears() {
+        val preview = createMemoryTransferPreview(listOf(entry("one"), entry("two")), "account-a")!!
+        assertTrue(validateMemoryTransferApproval(listOf(entry("one")), preview, "account-a") == null)
+    }
+
+    @Test fun noteAddedAfterPreviewIsNotIncludedInApprovedOperationSet() {
+        val preview = createMemoryTransferPreview(listOf(entry("one")), "account-a")!!
+        val current = listOf(entry("one"), entry("added-later", createdAt = 200L))
+        val approved = validateMemoryTransferApproval(current, preview, "account-a")!!
+        assertEquals(listOf("one"), approved.map { it.operationId })
+    }
+
+    @Test fun changedApprovedNoteCannotBeTransferredUnderOldPreview() {
+        val preview = createMemoryTransferPreview(listOf(entry("one")), "account-a")!!
+        val changed = entry("one", title = "changed")
+        assertTrue(validateMemoryTransferApproval(listOf(changed), preview, "account-a") == null)
+    }
+
+    @Test fun decliningPreviewLeavesEveryOutboxEntryUntouched() {
+        val current = listOf(entry("one"), entry("two"))
+        val before = encodeMemoryOutbox(current)
+        createMemoryTransferPreview(current, "account-a")
+        assertEquals(before, encodeMemoryOutbox(current))
+    }
+
+    @Test fun localCancelRemovesOnlySelectedAccountOwnedPendingUpsert() {
+        val current = listOf(entry("one"), entry("two"), entry("other", "account-b"))
+        val result = cancelPendingMemoryTransfer(current, "one", "account-a")
+        assertEquals(listOf("two", "other"), result.map { it.operationId })
+    }
+
+    @Test fun localCancelNeverCreatesServerDeleteOrRemovesAnotherAccountEntry() {
+        val current = listOf(entry("one"), entry("other", "account-b"))
+        val result = cancelPendingMemoryTransfer(current, "one", "account-a")
+        assertTrue(result.none { it.operation == MemoryMutationType.DELETE })
+        assertEquals("other", result.single().operationId)
+    }
+
+    @Test fun failedTransferRetainsOutboxUntilExactServerAcknowledgement() {
+        val current = listOf(entry("one"), entry("two"))
+        assertEquals(current, acknowledgeMemoryMutation(current, "failed-operation"))
+        assertEquals(listOf("two"), acknowledgeMemoryMutation(current, "one").map { it.operationId })
+    }
+
+    @Test fun sequentialApprovalKeepsRemainingSnapshotItemsValidAfterExactAcknowledgement() {
+        val original = listOf(entry("one"), entry("two"))
+        val preview = createMemoryTransferPreview(original, "account-a")!!
+        val afterFirstAck = acknowledgeMemoryMutation(original, "one")
+        val secondOnly = preview.copy(operationIds = listOf("two"), entries = listOf(preview.entries[1]))
+        val selected = validateMemoryTransferApproval(afterFirstAck, secondOnly, "account-a")
+        assertEquals(listOf("two"), selected?.map { it.operationId })
+    }
+
+    @Test fun newNoteAutoSendSelectsOnlyItsOperationAndLeavesOlderBacklogQueued() {
+        val olderBacklog = entry("older-backlog", createdAt = 10L)
+        val newNote = entry("new-note", createdAt = 20L)
+        val queue = listOf(olderBacklog, newNote)
+        val selected = findPendingMemoryMutation(queue, "new-note", "account-a", MemoryMutationType.UPSERT)
+        assertEquals("new-note", selected?.operationId)
+        val afterSuccess = acknowledgeMemoryMutation(queue, selected!!.operationId)
+        assertEquals(listOf("older-backlog"), afterSuccess.map { it.operationId })
+    }
+
+    @Test fun pendingDeletePreventsPreviewOrApprovalOfSameMemoryUpsert() {
+        val upsert = entry("upsert", createdAt = 10L).copy(memoryId = "same-memory")
+        val delete = entry("delete", type = MemoryMutationType.DELETE, createdAt = 20L).copy(memoryId = "same-memory")
+        val queue = listOf(upsert, delete)
+        assertTrue(createMemoryTransferPreview(queue, "account-a") == null)
+        val stalePreview = MemoryTransferPreview("account-a", listOf("upsert"), listOf(upsert))
+        assertTrue(validateMemoryTransferApproval(queue, stalePreview, "account-a") == null)
+        assertTrue(findPendingMemoryMutation(queue, "upsert", "account-a", MemoryMutationType.UPSERT) == null)
+    }
+
+    @Test fun duplicateUpsertsPreviewOnlyNewestAndRejectStaleSnapshot() {
+        val older = entry("older", createdAt = 10L).copy(memoryId = "same-memory")
+        val newer = entry("newer", createdAt = 20L).copy(memoryId = "same-memory")
+        val preview = createMemoryTransferPreview(listOf(older, newer), "account-a")!!
+        assertEquals(listOf("newer"), preview.operationIds)
+        assertEquals(listOf("newer"), validateMemoryTransferApproval(listOf(older, newer), preview, "account-a")?.map { it.operationId })
+        val oldSnapshot = createMemoryTransferPreview(listOf(older), "account-a")!!
+        assertTrue(validateMemoryTransferApproval(listOf(older, newer), oldSnapshot, "account-a") == null)
+    }
+
+    @Test fun transferLoopAcknowledgesFirstAndLeavesFailedAndLaterOperationsQueued() = runBlocking {
+        val approved = listOf(entry("one"), entry("two", createdAt = 200L), entry("three", createdAt = 300L))
+        val queued = approved.toMutableList()
+        val sent = mutableListOf<String>()
+        val result = transferApprovedMemoryMutations(
+            approved, "account-a", { "account-a" },
+            revalidate = { candidate -> queued.singleOrNull { it.operationId == candidate.operationId } },
+            send = { candidate -> sent += candidate.operationId; if (candidate.operationId == "two") error("network failure") },
+            acknowledge = { candidate -> queued.removeAll { it.operationId == candidate.operationId } }
+        )
+        assertEquals(listOf("one", "two"), sent)
+        assertEquals(listOf("one"), result.acknowledgedOperationIds)
+        assertEquals("two", result.failedOperationId)
+        assertEquals(listOf("two", "three"), queued.map { it.operationId })
+    }
+
+    @Test fun transferLoopStopsAfterAccountChangesAndDoesNotSendNextOperation() = runBlocking {
+        val approved = listOf(entry("one"), entry("two", createdAt = 200L))
+        val queued = approved.toMutableList()
+        var activeUser = "account-a"
+        val sent = mutableListOf<String>()
+        val result = transferApprovedMemoryMutations(
+            approved, "account-a", { activeUser },
+            revalidate = { candidate -> queued.singleOrNull { it.operationId == candidate.operationId } },
+            send = { candidate -> sent += candidate.operationId; activeUser = "account-b" },
+            acknowledge = { candidate -> queued.removeAll { it.operationId == candidate.operationId } }
+        )
+        assertEquals(listOf("one"), sent)
+        assertEquals(listOf("one"), result.acknowledgedOperationIds)
+        assertTrue(result.stoppedForAccountChange)
+        assertEquals(listOf("two"), queued.map { it.operationId })
+    }
+
+    @Test fun transferLoopDoesNotAcknowledgeServerErrorResponse() = runBlocking {
+        val approved = listOf(entry("one"), entry("two", createdAt = 200L))
+        val queued = approved.toMutableList()
+        val sent = mutableListOf<String>()
+        val result = transferApprovedMemoryMutations(
+            approved, "account-a", { "account-a" },
+            revalidate = { candidate -> queued.singleOrNull { it.operationId == candidate.operationId } },
+            send = { candidate -> sent += candidate.operationId; error("HTTP 500") },
+            acknowledge = { candidate -> queued.removeAll { it.operationId == candidate.operationId } }
+        )
+        assertEquals(listOf("one"), sent)
+        assertTrue(result.acknowledgedOperationIds.isEmpty())
+        assertEquals("one", result.failedOperationId)
+        assertEquals(listOf("one", "two"), queued.map { it.operationId })
+    }
 }
