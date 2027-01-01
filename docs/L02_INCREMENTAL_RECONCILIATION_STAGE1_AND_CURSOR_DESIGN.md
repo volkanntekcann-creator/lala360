@@ -75,7 +75,7 @@ Aşağıdaki test tablosundaki E/U/D/Skip sayaçları **hafıza kaydı adedidir*
 - **Err (hata):** Başarısız API/işlem adedi. `getByIds` hatası bir çağrı, embedding batch hatası bir batch, upsert/delete hatası ilgili başarısız çağrı olarak sayılır.
 - **Skip (atlanan):** O denemede bilerek indekslenmeyen veya güvenli biçimde ertelenen aday kayıt adedi. Sebep sayaçları ayrı tutulur.
 - Ek sayaçlar: `candidate_count`, `vector_present_count`, `vector_missing_count`, `vector_metadata_mismatch_count`, `vector_lookup_error_count`, `vector_visibility_pending_count`, `embedding_batch_count`, `upsert_success_count`, `delete_success_count`, `delete_failure_count`, `stale_after_upsert_count`, `consent_skipped_count`.
-- `getByIds` hatasında çağrı hata sayılır, fakat o çağrının adayları için `vector_missing_count=0) kalır; adaylar `lookup_error_deferred_count` ile ayrı gösterilir. 60 saniyelik görünürlük penceresindeki kayıtlar `vector_visibility_pending_count) ile sayılır.
+- `getByIds` hatasında çağrı hata sayılır, fakat o çağrının adayları için `vector_missing_count=0` kalır; adaylar `lookup_error_deferred_count` ile ayrı gösterilir. 60 saniyelik görünürlük penceresindeki kayıtlar `vector_visibility_pending_count` ile sayılır.
 - `user_id`, memory ID, başlık, içerik, tenant anahtarı veya bunlardan türetilen kişisel tanımlayıcılar aggregate log/telemetriye eklenmez. Cursor tablosundaki `last_user_id` ve `cycle_max_user_id` yalnız tarama konumudur; içerik veya kullanıcı bazlı metrik geçmişi değildir.
 
 ### 13 senaryolu test matrisi
@@ -205,10 +205,32 @@ LIMIT ?;
 
 Parametreler sırasıyla `last_user_id` (ilk sayfada NULL), `last_user_id`, sabit `cycle_max_user_id`, `PAGE_SIZE` şeklindedir. Sorgu yalnız user ID döndürür; kullanıcı hafızaları mevcut `syncUserMemories` fonksiyonuna tek tek verilir.
 
-1. Lease alındıktan sonra `cycle_completed_at` doluysa yeni `cycle_id`, yeni `cycle_max_user_id`, NULL `last_user_id), sıfırlanmış sayaçlar ve yeni `cycle_started_at` ile tur başlatılır. Bu state update'i de lease token ve süresiyle fenced olmalıdır.
+1. Lease alındıktan sonra `cycle_completed_at` doluysa yeni `cycle_id`, yeni `cycle_max_user_id`, NULL değerli `last_user_id`, sıfırlanmış sayaçlar ve yeni `cycle_started_at` ile tur başlatılır. Bu state update'i de lease token ve süresiyle fenced olmalıdır.
+
+Yeni tur state'i için koşullu update örneği:
+
+```sql
+UPDATE memory_reconcile_state
+SET cycle_id = ?,
+    cycle_max_user_id = ?,
+    last_user_id = NULL,
+    cycle_started_at = ?,
+    cycle_completed_at = NULL,
+    users_scanned = 0,
+    users_succeeded = 0,
+    users_failed = 0,
+    users_skipped = 0,
+    updated_at = ?
+WHERE state_key = 'global'
+  AND lease_token = ?
+  AND lease_until > ?
+  AND (cycle_id IS NULL OR cycle_completed_at IS NOT NULL);
+```
+
+Bu update `meta.changes = 1` değilse worker yeni tur başlatamaz; cycle max sorgusu ile state yazımı arasındaki lease kaybı eski worker'ı durdurur.
 2. `cycle_max_user_id` NULL ise o anda uygun kullanıcı yoktur; tur boş olarak tamamlanır.
 3. Tur boyunca sayfa sorgusu yalnız `last_user_id < user_id <= cycle_max_user_id` aralığını tarar. Kullanıcı kimliği sıralaması BINARY collation ile tutarlı olmalıdır.
-4. `cycle_max_user_id) sonradan gelen kullanıcılarla büyütülmez. Üst sınırdan büyük yeni kullanıcılar bir sonraki tura kalır.
+4. `cycle_max_user_id` sonradan gelen kullanıcılarla büyütülmez. Üst sınırdan büyük yeni kullanıcılar bir sonraki tura kalır.
 5. Tur başladıktan sonra eklenen ve ID'si mevcut cursor ile üst sınır arasında kalan kullanıcı, cursor henüz o ID'yi geçmediyse bu tura dahil olabilir. Cursor gerisinde kalan yeni kullanıcı bir sonraki tura kalır.
 6. Sayfa sorgusu boş döndüğünde tur tamamlanır; `cycle_completed_at` ve `last_cycle_completed_at` yazılır. Yeni tur bir sonraki scheduler çalışmasında başlar. Boş sayfa sorgusuyla tamamlama arasında eklenen kullanıcı bir sonraki turda yakalanır.
 
@@ -239,7 +261,7 @@ WHERE memory_reconcile_state.lease_until IS NULL
    OR memory_reconcile_state.lease_until <= ?;
 ```
 
-D1 sonucu `meta.changes = 1) değilse worker lease alamamıştır ve çıkar. Süresi dolmamış lease başka worker tarafından ele geçirilemez.
+D1 sonucu `meta.changes = 1` değilse worker lease alamamıştır ve çıkar. Süresi dolmamış lease başka worker tarafından ele geçirilemez.
 
 Heartbeat her 30 saniyede bir, yalnız aynı token ve henüz geçerli lease ile yenilenir:
 
@@ -267,7 +289,7 @@ WHERE state_key = 'global'
   AND lease_until > ?;
 ```
 
-Başarı/hata/skip parametreleri her kullanıcı için toplamda tam olarak 1 olmalıdır. `meta.changes != 1) ise worker lease/cycle sahipliğini kaybetmiştir; yeni kullanıcı işlemez ve sayaç/cursor yazmayı bırakır.
+Başarı/hata/skip parametreleri her kullanıcı için toplamda tam olarak 1 olmalıdır. `meta.changes != 1` ise worker lease/cycle sahipliğini kaybetmiştir; yeni kullanıcı işlemez ve sayaç/cursor yazmayı bırakır.
 
 Sayfa sorgusu boş döndüğünde tamamlanma yazımı da fenced olur:
 
@@ -282,7 +304,7 @@ WHERE state_key = 'global'
   AND lease_until > ?;
 ```
 
-1. Cursor ilerletme, tur sayaçları, tur başlatma, heartbeat ve tamamlanma yazımlarının tamamı hem `lease_token) hem `lease_until > now) koşulunu taşır. Yeni worker lease'i devralırsa eski token hiçbir state yazımını geçiremez.
+1. Cursor ilerletme, tur sayaçları, tur başlatma, heartbeat ve tamamlanma yazımlarının tamamı hem `lease_token` hem `lease_until > now` koşulunu taşır. Yeni worker lease'i devralırsa eski token hiçbir state yazımını geçiremez.
 2. Lease kaybeden eski worker bir sonraki kullanıcıya başlamaz. O sırada devam eden harici Vectorize isteği anında geri alınamayabilir; D1 post-upsert tombstone/içerik kontrolü ve idempotent sync korunur.
 3. Lease kaybedildikten sonra biten harici işlem eski worker tarafından sayaçlara yazılamaz. Son cursor noktasından yeni worker tekrar işleyebilir; vektör varlığı/hash/model/tenant kontrolü gereksiz yazımı önlemelidir.
 4. TTL/heartbeat ölçümleri worker p99 süresine göre ayarlanır. Heartbeat 30 saniyede bir; lease 120 saniyede dolar. Worker süresi TTL'yi aşabilecekse batch küçültülür veya heartbeat güvenli şekilde sıklaştırılır; lease süresini körlemesine büyütmek çözüm kabul edilmez.
@@ -291,11 +313,11 @@ WHERE state_key = 'global'
 ### Hata, cursor ilerleme, retry ve sürekli hata politikası
 
 - Bir kullanıcı için tur başına en fazla bir sync denemesi yapılır.
-- Başarılı sync sonrası `users_succeeded) artırılır; izin/uygunluk nedeniyle işlem yapılmayan kullanıcıda `users_skipped) artırılır; beklenmeyen sync hatasında `users_failed) artırılır. Her üç durumda da lease hâlâ geçerliyse cursor o kullanıcının ID'sine ilerler.
+- Başarılı sync sonrası `users_succeeded` artırılır; izin/uygunluk nedeniyle işlem yapılmayan kullanıcıda `users_skipped` artırılır; beklenmeyen sync hatasında `users_failed` artırılır. Her üç durumda da lease hâlâ geçerliyse cursor o kullanıcının ID'sine ilerler.
 - Kullanıcı hatası tüm turu durdurmaz. Aynı kullanıcı aynı tur içinde yeniden denenmez; yeniden deneme bir sonraki tam tarama turunda yapılır.
-- Sürekli hata veren hesap her yeni turda bir kez yeniden denenir; diğer hesapların taranmasını bloke etmez. Bu minimal tasarımda per-user kalıcı backoff veya dead-letter yoktur; otomatik olarak sonsuza dek atlanmaz. Operasyonel izleme toplam `users_failed) ve başarısızlık oranını izler. Kalıcı hata geçmişi, eşik tabanlı susturma veya per-user backoff istenirse ayrı şema/ürün kararı gerekir.
+- Sürekli hata veren hesap her yeni turda bir kez yeniden denenir; diğer hesapların taranmasını bloke etmez. Bu minimal tasarımda per-user kalıcı backoff veya dead-letter yoktur; otomatik olarak sonsuza dek atlanmaz. Operasyonel izleme toplam `users_failed` ve başarısızlık oranını izler. Kalıcı hata geçmişi, eşik tabanlı susturma veya per-user backoff istenirse ayrı şema/ürün kararı gerekir.
 - Worker çökmesi veya lease kaybı sonrası son fenced cursor'dan devam edilir. Cursor update gerçekleşmeden önce işlem tamamlandıysa kullanıcı yeniden işlenebilir; sync idempotent olmalıdır.
-- Lease kaybeden worker'ın cursor veya tur metriği update'i `changes=0) ile reddedilir. Bu nedenle eski worker yeni tur metriklerini bozmaz.
+- Lease kaybeden worker'ın cursor veya tur metriği update'i `changes=0` ile reddedilir. Bu nedenle eski worker yeni tur metriklerini bozmaz.
 
 ### Tur kimliği, sayaçlar ve tamamlanma tanımı
 
@@ -306,7 +328,7 @@ Her tur için aşağıdaki alanlar tutulur:
 - Zamanlar: `cycle_started_at`, `cycle_completed_at`, `last_cycle_completed_at`, `lease_heartbeat_at`, `updated_at`.
 - Lease: `lease_token`, `lease_until`.
 
-Tur, sabit üst sınır dahilinde sayfa sorgusu artık uygun kullanıcı döndürmediğinde ve lease-fenced tamamlanma update'i tek satırı değiştirdiğinde tamamlanmış sayılır. `users_scanned = users_succeeded + users_failed + users_skipped) eşitliği tamamlanmada doğrulanır. Sonuç sayaçları tamamlanmış tur boyunca korunur; sonraki tur başlatılırken sıfırlanır. Cursor user ID değerleri log veya aggregate analitik olaylarına kopyalanmaz.
+Tur, sabit üst sınır dahilinde sayfa sorgusu artık uygun kullanıcı döndürmediğinde ve lease-fenced tamamlanma update'i tek satırı değiştirdiğinde tamamlanmış sayılır. `users_scanned = users_succeeded + users_failed + users_skipped` eşitliği tamamlanmada doğrulanır. Sonuç sayaçları tamamlanmış tur boyunca korunur; sonraki tur başlatılırken sıfırlanır. Cursor user ID değerleri log veya aggregate analitik olaylarına kopyalanmaz.
 
 ### Aşama 2 kabul kanıtı
 
