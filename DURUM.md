@@ -4,10 +4,10 @@
 
 - Lala360 geçiş mimarisindedir: Google JWT kullanan `/v1` akışı ve geriye dönük uyumluluk için korunan legacy `/chat` akışı depoda birlikte bulunur. Hedef, kullanıcı bazlı Google oturumu ve sunucu tarafında doğrulanan açık hafıza izniyle çalışan `/v1` akışıdır.
 - Legacy Android istek oluşturucusu hafıza notları için boş liste ve kapalı izin değeri gönderir; Worker legacy geçmişinden yalnızca `user` rolündeki mesajları modele iletir. `assistant`, `system`, `tool` ve bilinmeyen roller düşürülür; yerel notlar ve eski assistant yanıtları bu yoldan modele aktarılmaz.
-- Legacy geçmiş filtresinin izin kapatıldığında her durumda uygulandığı henüz doğrulanmadı. Bu, L-05 kapsamında incelenecek.
+- L-05 Soru 1 ve 2 kapalıdır: legacy `/chat` yalnızca `user` geçmişini modele iletir; `/v1` assistant geçmişi hem istemci izni hem D1 sunucu izni açık/okunabilir olduğunda korunur. PR #201 kod ve regresyon testleri bu davranışı doğrular.
 - Depodaki staging yapılandırması Google JWT, kullanıcı bazlı hafıza izni, D1, Vectorize, Workers AI ve rate-limit binding tanımlarını içerir. Canlı kaynakların bu yapılandırmayla birebir aynı olduğu ayrıca doğrulanmalıdır.
 - Depodaki production `wrangler.toml` içinde D1 ve Vectorize binding tanımları yoktur. Cloudflare Dashboard'da ek binding bulunup bulunmadığı doğrulanmadı. D1 yokluğunda `/v1/chat` hafıza bağlamı olmadan sohbeti sürdürebilirken hafıza uç noktaları veritabanı kullanılamaz hatası verebilir.
-- Hafıza yazma yolunun izin/D1 hatasında 503 ile durması ve sohbet okuma yolunun hafızasız devam edebilmesi arasındaki asimetri L-05'te gerekçelendirilecek.
+- L-05 Soru 3 açıktır: yazma yolunun izin/D1 hatasında 503 vermesi ve sohbetin hafızasız devam etmesinin gerekçesi, kullanıcı maliyeti ve yeniden değerlendirme koşulları ayrı karar notunda belgelenecek.
 - Hafıza durumu için `memoryStatus: active | disabled | unavailable` benzeri API alanı ve Android göstergesi P1 ürün şeffaflığı önerisidir. Henüz uygulanmış özellik değildir; API/uygulama değişikliği ve olası sözleşme etkileri için ayrı onay gerekir.
 
 ## Legacy kapatma kriteri
@@ -22,9 +22,10 @@ Google oturumlu sürüm pilot kullanıcılara ulaştırılıp Google giriş, otu
 
 ## Takip kayıtları
 
-- **L-05 — Legacy geçmiş filtresi:** İzin kapatıldığında hafızayla üretilmiş/eski asistan yanıtları legacy `/chat` geçmişinden çıkarılıyor mu, kaynakta tüm filtre ve kullanım noktaları nerede? `memories` değişkeninin Worker içindeki tüm kullanım yerleri envanterlenecek.
-- **L-05 — Okuma/yazma hata asimetrisi:** Hafıza yazma işleminin D1/izin hatasında 503 vermesi ile `/v1/chat` yolunun hafızasız devam etmesinin ürün ve güvenlik gerekçesi belgelenecek.
-- **P1 — Sessiz hafıza devre dışı kalması:** D1 yokluğu veya erişim sorunu nedeniyle hafıza kullanılamadığında kullanıcıya doğru durumun gösterilmesi değerlendirilecek. API durum alanı ve Android göstergesi yalnızca öneridir; uygulama/API değişikliği için ayrı onay gerekir.
+- **L-05 — Soru 1 ve 2:** Kapalı. Legacy `/chat` yalnızca `user` geçmişini modele iletir; `/v1` assistant geçmişi iki izin kapısına bağlıdır. PR #201 kod ve regresyon testleriyle doğrulanmıştır.
+- **L-05 — Soru 3:** Açık. Yazmanın 503 ile durması ve sohbet okumanın hafızasız sürmesinin gerekçesi, kullanıcıya maliyeti ve kararın yeniden değerlendirme koşulları belgelenecek.
+- **P1 — `memoryStatus`:** API durum alanı ve Android göstergesi önerisi açık; API sözleşmesi/uygulama değişikliği için ayrı onay bekliyor.
+- **Issue #202:** `volkan-os` Cloudflare Workers Builds hatası ayrı pilot ön koşulu olarak açık; L-05 kod/CI doğrulamasından bağımsız takip edilir.
 - **Kanıt etiketleri:** Yeni bulgular “kodda görüldü”, “testle kanıtlandı” veya “mimari varsayım” olarak etiketlenecek.
 
 ---
