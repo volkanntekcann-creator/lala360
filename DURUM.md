@@ -749,3 +749,13 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Android CI YAML'ında `push` tetikleyicisi `main` dalını kapsıyor ve paths filtresi yok. Ancak PR #203 merge SHA'sında push run görünmediği için her main push'ın CI ile doğrulandığı iddia edilmiyor; tetikleme davranışının fiili kanıtı ayrıca izlenmeli.
 - Bu PR yalnızca dokümantasyon içerir. Kod, API, şema, migration, D1/Vectorize, deployment veya yayın değişikliği yoktur.
 - **PR merge edilmedi; merge onayı ayrı kapıdır.**
+
+
+# 2027-01-01 — L-02 artımlı uzlaştırma karar sınırları
+
+- Aşama 1 onaylı kapsamı: mevcut tablolarla içerik hash'i + embedding model + tenant karşılaştırması; 16'lık embedding batch ve 500 en güncel not sınırı; arama anı senkronizasyonu; geçici aggregate metrikler ve sentetik regresyonlar. Yeni tablo/migration veya Cron yok.
+- 500 sınırının ürün anlamı “en güncel 500”dür. Daha eski notlar D1'de kalır ancak semantik aramada indekslenmez; hafıza ekranında kullanıcıya açıkça gösterilmelidir.
+- Production Cron yokluğu pilot engelidir. Staging Cron/sonucu production tutarlılık kanıtı değildir.
+- Aşama 2 tüm hesapları dolaşan Cron uzlaştırması henüz onaylı değildir. Mevcut sync/cleanup/tombstone/consent tabloları global cursor için güvenli ve doğru bir veri tanesi sunmaz; sentinel satır yaklaşımı önerilmez.
+- Aşama 2 için önerilen çözüm ayrı, additive bir cursor/lease state tablosudur. Migration, Cron ve canlı kaynak değişikliği ayrı onaya tabidir.
+- Test planı ve cursor tasarımı: docs/L02_INCREMENTAL_RECONCILIATION_STAGE1_AND_CURSOR_DESIGN.md.
