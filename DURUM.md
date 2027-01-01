@@ -640,3 +640,17 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Staging yapılandırması ayrı D1/Vectorize binding'leri ve `*/5 * * * *` Cron tanımlar. Production `wrangler.toml` içinde D1, Vectorize ve cleanup Cron tanımı yok. Cloudflare Dashboard'da ek binding bulunup bulunmadığı bilinmiyor.
 - Hiçbir GitHub secret, Cloudflare kaynağı, D1/Vectorize verisi, migration, Worker, deployment veya Android uygulaması değiştirilmedi. Canlı staging/production hazır kabul edilmez.
 - Sıradaki görev: staging dalının neden main'den ayrıştığını ve staging Worker'ın hangi commit'ten dağıtıldığını salt okunur deployment kayıtlarıyla doğrulamak. Dal senkronizasyonu, migration veya deploy için ayrı açık onay gerekir.
+
+
+## 2027-01-01 — Bağımsız denetim Aşama 1 ve K2–K4 kanıt kaydı
+
+- Main HEAD: `7af05bd82c04b03a7cd233ffa4f3e75f59027b3c`.
+- Main Android CI run `53044196291` (#1393) başarılı. Worker testleri, statik Worker yapılandırma kontrolü, SQLite migration uyumluluk testi, Android unit testleri, Debug APK derlemesi ve APK imza doğrulaması geçti.
+- Debug APK artifact ID `18363270274`; SHA-256 `0a490d6f61ce8d4dd9ef1141f00afbc9e811aa740767a72a55ad90202265af5e`. Artifact GitHub Actions'ta mevcut; fiziksel cihaz doğrulaması değildir.
+- K2 sentetik entegrasyon testi: `backend/cloudflare-worker/test/v1-worker.test.js`, "one user's JWT cannot list, read, update, or delete another user's memory". İkinci kullanıcı için liste boş, PUT/DELETE 404 ve sahip kaydı değişmeden kalır. CI run `53044196291` başarılı.
+- K3 hata enjeksiyonu testi: aynı dosyada "unreadable server consent fails closed for memory context". Consent sorgusu kasıtlı hata verir; AI çağrısına özel sentetik hafıza metni ulaşmaz. CI run `53044196291` başarılı. Bu kanıt sohbet bağlamını kapsar; sunucu POST/PUT hafıza mutasyonlarının consent kapısı main'de ayrıca doğrulanmalıdır. Bu eksik için açık taslak PR #199 vardır; PR CI sonucu beklenmektedir.
+- K4 sentetik yarış testi: `backend/cloudflare-worker/test/memory_retrieval.test.js`, "a delete committed during vector upsert removes the late vector and never returns the memory". Silme sırasında tamamlanan geç vektör yazımı için temizleme ve D1 tombstone filtresi doğrulanır. CI run `53044196291` başarılı. Gerçek Cloudflare Vectorize tutarlılık penceresi ve canlı yarış ölçümü yapılmamıştır.
+- İlgili açık taslak PR'lar: #191 (versioned vector ID/orphan cleanup; migration 0010 içerir), #197 (geç Vectorize cleanup retry), #199 (sunucu consent ve hesap güvenli silme), #198 (staging dalı/migration denetim dokümantasyonu). Hiçbiri bu kayıtla birleştirilmedi.
+- K2 statik/sentetik kanıtı mevcut; gerçek staging/production API üzerinde hesaplar arası erişim testi yapılmadı. K3 sohbet bağlamı için sentetik hata enjeksiyonuyla doğrulandı; yazma uç noktası koruması PR #199 CI ve kod incelemesi bekliyor. K4 sentetik yarış testi geçti; canlı Vectorize ölçümü açık.
+- K5 (en az 100 Türkçe senaryolu altın veri seti ve ölçülmüş precision/recall/yanlış pozitif) bu denetimde doğrulanmadı.
+- Bu denetim kaydı sırasında main, staging, D1, Vectorize, secret, Worker deployment veya Android cihaz uygulaması değiştirilmedi. Bu commit yalnızca dokümantasyon içindir.
