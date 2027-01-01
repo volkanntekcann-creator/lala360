@@ -1,3 +1,10 @@
+# DURUM.md kayıt ilkesi
+
+- Yeni kayıtlar yalnızca kalıcı proje durumunu, alınmış kararları, tamamlanmış işleri, doğrulanmış kanıtları ve halen geçerli açık riskleri anlatır.
+- Taslak/açık/merge bekliyor, CI henüz başlamadı, inceleme bekliyor gibi geçici PR/iş akışı durumları DURUM.md'ye yazılmaz; bunlar PR ve GitHub Actions kayıtlarında izlenir.
+- Tamamlanan bir PR için kalıcı sonuç, ilgili karar/işin main'e girdiği bilgisi ve merge commit SHA'sıdır. “Henüz merge edilmedi” gibi merge anında bayatlayacak ifadeler kullanılmaz.
+- Eski tarihli kayıtlar denetim izi olarak korunur; yeni kayıtlar bu ilkeye uyar. Tarihsel kayıtların varlığı güncel proje durumu olarak yorumlanmaz.
+
 # 2027-01-01 — PR #199 merge sonrası doğrulama ve takip
 
 - **PR #199:** Merge edildi. PR: https://github.com/volkanntekcann-creator/lala360/pull/199.
@@ -748,4 +755,4 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - `memoryStatus` şeffaflık çözümü henüz uygulanmadı; bu belge API sözleşmesini veya uygulamasını onaylamaz. Ayrı P1 kapısıdır.
 - Android CI YAML'ında `push` tetikleyicisi `main` dalını kapsıyor ve paths filtresi yok. Ancak PR #203 merge SHA'sında push run görünmediği için her main push'ın CI ile doğrulandığı iddia edilmiyor; tetikleme davranışının fiili kanıtı ayrıca izlenmeli.
 - Bu PR yalnızca dokümantasyon içerir. Kod, API, şema, migration, D1/Vectorize, deployment veya yayın değişikliği yoktur.
-- **PR merge edilmedi; merge onayı ayrı kapıdır.**
+- Karar kaydı main'e eklendi: PR #204 squash merge commit `b29cab67bea6dc2f7733fc1e8a0036aaf600378e`.
