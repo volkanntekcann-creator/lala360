@@ -772,3 +772,24 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Ayarlar ekranında pasif bekleyen aktarım sayacı yoktur; kullanıcı önizlemeyi açmadan bekleyen kayıt sayısını göremez. Pasif sayaç pilot öncesi görünürlük işi olarak açık kalır; merge kapsamına dahil değildir.
 - Fiziksel emülatör/cihaz testi yapılmadı; CI APK kanıtı cihaz kullanım testi yerine geçmez. Cihaz testi merge engeli değildir; pilot/yayın öncesi sentetik hesapla emülatör veya cihaz smoke testi zorunlu kapıdır.
 
+
+
+# 2027-01-01 — L-04 merge sonrası pilot kapıları ve yinelenen outbox kayıtları
+
+- PR #206, şartlı onay koşulları sağlandıktan sonra squash merge edildi. Merge commit ve güncel main head: `0b3353386386cd0cfa1308a0e6c8d73b8500593a`.
+- Önizleme aynı memoryId için yalnızca en yeni UPSERT operationId kaydını gösterir. ACK ve yerel iptal yalnızca seçilen exact operationId kaydını kaldırır; eski yinelenen UPSERT operasyonları kuyrukta kalır. En yeni kayıt ACK/iptal edilince daha eski kayıt sonraki önizlemede görünür hale gelebilir ve eski içeriği sunucuya gönderebilir. **Bu eski yinelenen outbox kayıtlarının güvenli şekilde tekilleştirilmesi/temizlenmesi pilot öncesi zorunlu açık maddedir.** Sessizce eski içeriği yeniden aktarmaya izin verilmemelidir.
+- Bu davranış maddesi ve tombstone metadata açıklaması PR #206 head `039e04b096f2d5a8ac2a576c59536ae0132fdfe3` içindeki `DURUM.md` güncellemesinde bulunuyordu; `0b335338...` PR #206 squash merge commit'iyle main'e taşındı. Ayrı/doğrudan main commit'i yapılmadı.
+- DELETE tombstone içerik (başlık/ayrıntı) taşımaz; ancak owner/account kimliği, memory ID ve operation ID gibi metadata'yı sunucuya iletir. **Bu metadata aktarımının veri minimizasyonu, amaç, saklama ve KVKK açıklaması pilot öncesi gizlilik incelemesinde açıkça değerlendirilmelidir.**
+- L-04 pilot/yayın kapıları: sentetik hesapla emülatör/fiziksel cihaz smoke testi; iptal edilen notu yeniden kuyruğa alma arayüzü; pasif bekleyen aktarım sayacı. Bunlar PR #206 merge'ini engellemez ancak pilot/yayın öncesi kapanmalıdır.
+- PR #206 merge'i pilot veya yayın izni değildir. Canlı D1/Vectorize, Worker deployment ve kullanıcıya yayın için ayrı onay gerekir.
+
+# 2027-01-01 — L-02 tasarım revizyonu (PR #207)
+
+- Kaynak main artık `0b3353386386cd0cfa1308a0e6c8d73b8500593a` (PR #206 merge sonrası) olarak sabitlenmiştir; PR #207'nin eski DURUM.md tabanı bu main sürümüyle uzlaştırılmıştır.
+- Aşama 1 test matrisi 13 senaryodur. Önceki S1–S12 korunmuş; S6 beş fixture ile (bir eksik vektör + user_key/memory_id/embedding_model/content_hash metadata uyumsuzlukları) genişletilmiş; S13 getByIds çağrı hatasının eksik vektör sayılmamasını ayrıca kanıtlar. Her senaryonun E/U/D/Err/Skip beklenen sayıları tasarım belgesindeki tabloda listelenir.
+- Eksik vektör kararı: arama isteği içindeki sınırlı kullanıcı uzlaştırmasında 16 ID'lik getByIds gruplarıyla en fazla 500 aday kontrol edilir. ID, tenant, memory, model ve içerik hash metadata'sı karşılaştırılır. Lookup hatası ile eksik vektör sayacı ayrıdır; 60 saniyelik görünürlük koruma penceresi geçici tasarım eşiğidir. Mevcut default namespace korunur. Bu tüm indeks orphan envanteri garantisi değildir.
+- 500 sınırı için trace kullanılmayacaktır. Hafıza ekranında başlığın/açıklama alanının hemen altında ve not listesinden önce, ekran açıldığı anda görünen sabit metin kullanılacaktır: “Semantik arama en güncel 500 hafıza notunu kapsar. Daha eski notlar silinmez; saklanmaya devam eder, ancak semantik aramada kullanılmaz.” Dinamik kesin sunucu durumu için ayrı API kararı gerekir.
+- Cursor tasarımı artık uygulanabilir SQL örneklerini içerir: cycle_max ve consent filtreli sayfa sorgusu; atomik lease UPSERT; 120 saniye TTL/30 saniye heartbeat; token+lease expiry+cycle_id fencing ile cursor/sayaç/tamamlanma yazımları; kullanıcı hatasında cursor ilerletme ve sonraki tam turda retry; sürekli hata için per-user dead-letter/backoff olmadan her yeni turda tek deneme; users_scanned/succeeded/failed/skipped sayaçları ve boş son sayfa + fenced update ile tur tamamlanması.
+
+- `Workers Builds: volkan-os` başarısızlığı PR #206 öncesi main `b29cab67`, PR #206 head `039e04b0` ve merge commit `0b335338` üzerinde de görüldü; dolayısıyla önceden var olan Issue #202 kapsamındaki main sağlığı sorunudur. PR #206 yalnız Android kaynakları ve DURUM.md değiştirdi. Cloudflare build logu erişilemediğinden kök neden ve gerçek deployment sonucu doğrulanamadı; branch-protection okuması 403 verdiği için required statüsü kesinleştirilemedi. Production ayarı değiştirilmedi.
+- PR #207 yalnızca belge değişikliğidir. Aşama 1 kodu, şema/migration, Cron, D1/Vectorize veya deployment değişikliği içermez. Aşama 2 şema/Cron yasağı sürmektedir.
