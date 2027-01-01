@@ -653,3 +653,6 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Bu PR yalnızca Worker kaynak kodu, Worker testleri ve bu durum kaydını kapsar. Android, API sözleşmesi, D1/Vectorize şeması, `memoryStatus`, PR #199, PR #200, canlı kaynaklar ve deployment kapsam dışıdır.
 - Mevcut testlerin bir bölümü önceki davranış olan izin kapalıyken assistant geçmişini korumayı doğruluyordu. Bu testler bilinçli güvenlik davranışı değişikliği nedeniyle güncellendi; yeni testler client/server izin kombinasyonlarını, D1 okuma hatasını, legacy L1, geçersiz roller ve ardışık kullanıcı mesajlarını kapsar.
 - Test/CI/APK sonuçları bu dalın güncel head'i için ayrıca kaydedilecek. PR açma, merge, staging/production değişikliği ve yayın yapılmadı.
+
+- Model girdisi için birleştirme sınırı ayrıca tanımlandı: ardışık aynı rol geçmiş mesajları birleştirildikten sonra tur başına en fazla 4.000 karakter tutulur; kesme en yeni içeriği korur. Son kullanıcı mesajı ile birleştirilen model girdisi toplamda en fazla 8.000 karakterdir ve bütçe önce yeni mesajı koruyacak şekilde ayrılır. Bu işlem yalnızca modele giden geçici payload üzerinde yapılır; uygulamanın sakladığı özgün mesajlar/kimlikler değiştirilmez.
+- Bu toplam sınır için Worker regresyon testi eklendi. PR açıklamasında bu sınır ve model-girdisi/kayıt ayrımı açıkça belirtilecek.
