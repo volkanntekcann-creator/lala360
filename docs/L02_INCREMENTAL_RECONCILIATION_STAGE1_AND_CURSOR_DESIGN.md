@@ -42,7 +42,7 @@ Gerekçe ve sınırlar:
 2. 500'den eski notlar D1'de tutulur; silinmiş sayılmaz. Ancak semantik aramada indeks dışında kalırlar.
 3. Hafıza ekranında her zaman görünen, chat trace'ine bağlı olmayan sabit açıklama kullanılmalıdır:
 
-   **“Semantik arama en güncel 500 hafıza notunu kapsar. Daha eski notların silinmez; saklanmaya devam eder, ancak semantik aramada kullanılmaz.”**
+   **“Semantik arama en güncel 500 hafıza notunu kapsar. Daha eski notlar silinmez; saklanmaya devam eder, ancak semantik aramada kullanılmaz.”**
 
 4. Bu açıklama ekran açıldığı anda, henüz chat isteği yapılmamış olsa da görünür olmalıdır. Son chat yanıtının `trace.corpus_truncated` alanı ekranın bilgi kaynağı değildir.
 5. Bu yaklaşım debug trace'i ürün API'si olarak kullanmaz ve API değişikliği gerektirmez. Yerel not sayısı 500'ü aşarsa yerel bir ek uyarı düşünülebilir; bu sayı sunucu indeks durumunun kesin göstergesi diye sunulamaz.
@@ -79,7 +79,7 @@ Aşağıdaki test tablosundaki sayaçlar **hafıza kaydı adedidir**, API çağr
 | S7 | Tenant değişmiş; eski tenant vektörünü silme işlemi hata veriyor | Yeni tenant'a upsert yapılmaz; işlem başarıyla indekslenmiş sayılmaz; hata metriği artar ve sonraki arama denemesi yeniden dener. | 1 / 0 / 1 / 1 / 1 |
 | S8 | 501 uygun not var; en yeni 500'ün beklenen vektörleri eksik | Yalnız en yeni 500 embed/upsert edilir; 501. not D1'de kalır ve indeks dışı sayılır. | 500 / 500 / 0 / 0 / 1 |
 | S9 | 33 değişmiş/eksik not var | Embedding batch dağılımı 16 + 16 + 1 olur; hiçbir batch 16'yı aşmaz. | 33 / 33 / 0 / 0 / 0 |
-| S10 | Arama anı uzlaştırma sırasında embedding/upsert/getByIds hatası | Retrieval başarısızlığı chat isteğini düşürmez. D1 ile doğrulanmış istemci hafıza ID'leri varsa `server_verified` bağlamı kullanılır; yoksa hafıza notu eklenmez. Ham/başka hesaba ait vector sonucu kullanılmaz. | 1 / 0 / 0 / 1 / 1 |
+| S10 | Arama anı uzlaştırmada embedding batch hatası | Retrieval başarısızlığı chat isteğini düşürmez. D1 ile doğrulanmış istemci hafıza ID'leri varsa `server_verified` bağlamı kullanılır; yoksa hafıza notu eklenmez. Ham/başka hesaba ait vector sonucu kullanılmaz. | 1 / 0 / 0 / 1 / 1 |
 | S11 | Upsert sürerken tombstone/DELETE commit olur | Post-upsert D1 kontrolü geç gelen vektörü siler; sync metadata yazılmaz ve not retrieval'a girmez. | 1 / 1 / 1 / 0 / 1 |
 | S12 | Aynı kullanıcıda 1 değişmiş, 1 değişmemiş-vektörü-var, 1 metadata-eşleşiyor-ama-vektörü-yok kayıt; ayrıca başka kullanıcıya ait benzer fixture | Yalnız değişmiş ve eksik iki kayıt embed/upsert edilir; değişmemiş kayıt atlanır; diğer kullanıcı fixture'ı sorguya, sayaca veya bağlama girmez. | 2 / 2 / 0 / 0 / 1 |
 
