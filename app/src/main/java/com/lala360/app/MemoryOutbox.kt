@@ -97,3 +97,70 @@ internal fun pendingMemoryMutationsForUser(
         it.ownerUserId == userId && (allowUpserts || it.operation == MemoryMutationType.DELETE)
     }.sortedBy { it.createdAtMillis }
 }
+
+
+/** Immutable account-scoped snapshot shown before any pending UPSERT is transferred. */
+internal data class MemoryTransferPreview(
+    val ownerUserId: String,
+    val operationIds: List<String>,
+    val entries: List<MemoryOutboxEntry>
+) {
+    val oldestCreatedAtMillis: Long get() = entries.minOf { it.createdAtMillis }
+    val newestCreatedAtMillis: Long get() = entries.maxOf { it.createdAtMillis }
+}
+
+/** Only active-account UPSERTs are visible in the transfer preview. */
+internal fun createMemoryTransferPreview(
+    entries: List<MemoryOutboxEntry>,
+    activeUserId: String
+): MemoryTransferPreview? {
+    if (activeUserId.isBlank()) return null
+    val pending = entries.filter {
+        it.ownerUserId == activeUserId && it.operation == MemoryMutationType.UPSERT
+    }.sortedWith(compareBy<MemoryOutboxEntry> { it.createdAtMillis }.thenBy { it.operationId })
+    if (pending.isEmpty()) return null
+    return MemoryTransferPreview(activeUserId, pending.map { it.operationId }, pending)
+}
+
+/**
+ * Revalidates the preview against current local state. New operations are deliberately
+ * excluded; every operation the user approved must still exist unchanged and be owned
+ * by the same active account.
+ */
+internal fun validateMemoryTransferApproval(
+    current: List<MemoryOutboxEntry>,
+    preview: MemoryTransferPreview,
+    activeUserId: String
+): List<MemoryOutboxEntry>? {
+    if (activeUserId.isBlank() || activeUserId != preview.ownerUserId) return null
+    if (preview.operationIds.isEmpty() || preview.operationIds.distinct().size != preview.operationIds.size) return null
+    val byId = current.associateBy { it.operationId }
+    val selected = preview.operationIds.map { operationId ->
+        val entry = byId[operationId] ?: return null
+        if (entry.ownerUserId != activeUserId || entry.operation != MemoryMutationType.UPSERT) return null
+        entry
+    }
+    if (selected.size != preview.entries.size) return null
+    if (selected.zip(preview.entries).any { (currentEntry, approvedEntry) ->
+            currentEntry.operationId != approvedEntry.operationId ||
+                currentEntry.memoryId != approvedEntry.memoryId ||
+                currentEntry.title != approvedEntry.title ||
+                currentEntry.detail != approvedEntry.detail ||
+                currentEntry.createdAtMillis != approvedEntry.createdAtMillis
+        }) return null
+    return selected
+}
+
+/** Local cancellation only: remove the selected pending UPSERT; never enqueue DELETE. */
+internal fun cancelPendingMemoryTransfer(
+    current: List<MemoryOutboxEntry>,
+    operationId: String,
+    activeUserId: String
+): List<MemoryOutboxEntry> {
+    if (operationId.isBlank() || activeUserId.isBlank()) return current
+    return current.filterNot {
+        it.operationId == operationId &&
+            it.ownerUserId == activeUserId &&
+            it.operation == MemoryMutationType.UPSERT
+    }
+}
