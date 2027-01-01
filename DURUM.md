@@ -640,3 +640,16 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Staging yapılandırması ayrı D1/Vectorize binding'leri ve `*/5 * * * *` Cron tanımlar. Production `wrangler.toml` içinde D1, Vectorize ve cleanup Cron tanımı yok. Cloudflare Dashboard'da ek binding bulunup bulunmadığı bilinmiyor.
 - Hiçbir GitHub secret, Cloudflare kaynağı, D1/Vectorize verisi, migration, Worker, deployment veya Android uygulaması değiştirilmedi. Canlı staging/production hazır kabul edilmez.
 - Sıradaki görev: staging dalının neden main'den ayrıştığını ve staging Worker'ın hangi commit'ten dağıtıldığını salt okunur deployment kayıtlarıyla doğrulamak. Dal senkronizasyonu, migration veya deploy için ayrı açık onay gerekir.
+
+
+## 2027-01-01 — L-05 sunucu tarafı sohbet geçmişi güvenlik kararı
+
+- L-05 Soru 1 kapalı: legacy `/chat` sabit boş hafıza listesi kullanır; istek gövdesindeki `memories` alanını okumaz. `/v1` içindeki `memories` değişkeni ayrı kapsamda ve yalnızca sunucu tarafından doğrulanan notlarla doldurulur.
+- L-05 Soru 2 için tehdit modeli netleştirildi: istemciden gelen `memorySource` etiketi güvenlik kanıtı değildir ve sunucu filtresi olarak kullanılmaz. Bu PR, istemcinin kendi beyanına güvenmek yerine yapısal rol filtresi uygular.
+- Legacy `/chat` kimliksiz ortak uygulama token'ı kullandığından L1 seçildi: `memory_permission` değeri ne olursa olsun geçmişten yalnızca geçerli `user` mesajları alınır; tüm `assistant` geçmişi düşürülür.
+- `/v1/chat` için asistan geçmişi yalnızca istemci izni Boolean `true` ve D1 sunucu izni açık/okunabilir olduğunda korunur. İzinlerden biri kapalı, eksik, geçersiz veya D1 okuması başarısızsa yalnızca `user` geçmişi kalır; D1 okuma hatasında sohbet devam eder.
+- Her iki Worker yolunda yalnızca `user` ve izin etkinse `assistant` rolleri kabul edilir. İstemciden gelen `system`, `tool` ve bilinmeyen roller sessizce düşürülür. Geçmiş, rol/izin filtresinden sonra en son 12 geçerli öğeyle sınırlandırılır; öğe başına içerik 4.000 karakterle kesilir.
+- Ardışık aynı rol mesajları sıraları korunarak çift satır sonuyla birleştirilir. Yeni kullanıcı mesajı da son geçmiş rolü `user` ise aynı kullanıcı turuna eklenir. Böylece izin kapalıyken filtre sonrası ardışık kullanıcı mesajları deterministik tek modele iletimine dönüşür.
+- Bu PR yalnızca Worker kaynak kodu, Worker testleri ve bu durum kaydını kapsar. Android, API sözleşmesi, D1/Vectorize şeması, `memoryStatus`, PR #199, PR #200, canlı kaynaklar ve deployment kapsam dışıdır.
+- Mevcut testlerin bir bölümü önceki davranış olan izin kapalıyken assistant geçmişini korumayı doğruluyordu. Bu testler bilinçli güvenlik davranışı değişikliği nedeniyle güncellendi; yeni testler client/server izin kombinasyonlarını, D1 okuma hatasını, legacy L1, geçersiz roller ve ardışık kullanıcı mesajlarını kapsar.
+- Test/CI/APK sonuçları bu dalın güncel head'i için ayrıca kaydedilecek. PR açma, merge, staging/production değişikliği ve yayın yapılmadı.
