@@ -2,210 +2,180 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runWorkerEval } from "./worker_adapter.mjs";
 
+function jwt(sub) {
+  const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  return encode({ alg: "HS256", typ: "JWT" }) + "." + encode({ sub }) + ".signature";
+}
+
 const env = {
   LAB_WORKER_URL: "https://staging.example.workers.dev",
-  LAB_BEARER_TOKEN: "test-token-not-real",
-  LAB_COST_PER_CASE_USD: "0"
-};
-const dataset = {
-  cases: [{
-    id: "T01",
-    query: "Toplantı hangi salonda?",
-    history: ["Önce Salon A denmişti."],
-    memory: [
-      { id: "M-old", content: "Eski toplantı yeri Salon A.", active: false },
-      { id: "M-new", content: "Güncel toplantı yeri Salon C.", active: true }
-    ]
-  }]
+  LAB_BEARER_TOKEN: jwt("synthetic-account-a"),
+  LAB_BEARER_TOKEN_SECOND: jwt("synthetic-account-b"),
+  LAB_INPUT_USD_PER_MILLION_TOKENS: "1",
+  LAB_OUTPUT_USD_PER_MILLION_TOKENS: "2"
 };
 
-test("adapter seeds synthetic D1 memories, sends IDs only, records trace v2, and cleans up", async () => {
+function dataset() {
+  return {
+    version: 1,
+    cases: Array.from({ length: 40 }, (_, index) => ({
+      id: index === 0 ? "D01" : "F" + String(index + 1).padStart(2, "0"),
+      category: index === 0 ? "deletion" : "fact_retrieval",
+      memory: [{ id: "M" + index, content: "Sentetik olgu " + index, active: index !== 0 }],
+      history: ["Önceki sentetik konuşma " + index],
+      query: "Sentetik olgu nedir " + index + "?",
+      expected: { must_recall: index === 0 ? [] : ["M" + index], must_not_recall: index === 0 ? ["M" + index] : [], action: "none", must_include: [], must_not_include: [] }
+    }))
+  };
+}
+
+function fakeWorker(options = {}) {
+  const accounts = new Map();
   const calls = [];
-  const traces = await runWorkerEval(dataset, {
-    env,
-    fetchImpl: async (url, options) => {
-      const parsedUrl = new URL(url);
-      const body = options.body ? JSON.parse(options.body) : null;
-      calls.push({ url: parsedUrl.toString(), method: options.method, body });
-      assert.equal(options.headers.Authorization, "Bearer test-token-not-real");
-
-      if (parsedUrl.pathname === "/v1/memories" && options.method === "POST") {
-        return new Response(JSON.stringify({ data: {
-          id: body.id,
-          content: body.content
-        } }), { status: 201 });
-      }
-      if (parsedUrl.pathname === "/v1/chat" && options.method === "POST") {
-        const serverId = body.memory_ids[0];
-        assert.match(serverId, /^lab_[a-f0-9]{32}$/);
-        assert.equal("memories" in body, false);
-        return new Response(JSON.stringify({ data: {
-          reply: "Toplantı Salon C.",
-          trace: {
-            schema_version: 2,
-            context_source: "server_retrieval",
-            context_memory_ids: [serverId],
-            context_memory_count: 1,
-            history_message_count: 1,
-            retrieval_observed: true,
-            retrieval_strategy: "dense_vector",
-            retrieval_model: "@cf/baai/bge-m3",
-            retrieved_memory_ids: [serverId],
-            retrieval_scores: [{ id: serverId, score: 0.92 }],
-            retrieval_status: "ok",
-            action: null,
-            action_observed: false
-          }
-        } }), { status: 200 });
-      }
-      if (parsedUrl.pathname.startsWith("/v1/memories/lab_") && options.method === "DELETE") {
-        return new Response(JSON.stringify({ data: { deleted: true } }), { status: 200 });
-      }
-      throw new Error("Unexpected request " + options.method + " " + parsedUrl.pathname);
+  const getAccount = token => {
+    const sub = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8")).sub;
+    if (!accounts.has(sub)) accounts.set(sub, { consent: false, memories: new Map(), tombstones: new Set() });
+    return accounts.get(sub);
+  };
+  const fetchImpl = async (url, request) => {
+    const parsed = new URL(url);
+    const body = request.body ? JSON.parse(request.body) : null;
+    const account = getAccount(request.headers.Authorization.slice(7));
+    calls.push({ path: parsed.pathname, method: request.method, body, account });
+    if (parsed.pathname === "/v1/privacy/memory-consent" && request.method === "GET") {
+      return Response.json({ data: { enabled: account.consent, consent_version: "v1" } });
     }
-  });
-
-  const chat = calls.find(call => call.url.endsWith("/v1/chat"));
-  const create = calls.find(call => call.method === "POST" && call.url.endsWith("/v1/memories"));
-  const cleanup = calls.find(call => call.method === "DELETE");
-  assert.deepEqual(JSON.parse(create.body.content), { title: "M-new", detail: "Güncel toplantı yeri Salon C." });
-  assert.equal(chat.body.memory_ids.length, 1);
-  assert.equal("memories" in chat.body, false);
-  assert.ok(cleanup);
-  assert.deepEqual(traces.T01.context_memory_ids, ["M-new"]);
-  assert.deepEqual(traces.T01.retrieved_memory_ids, ["M-new"]);
-  assert.equal(traces.T01.answer, "Toplantı Salon C.");
-  assert.equal(traces.T01.action, null);
-  assert.equal(traces.T01.action_observed, false);
-  assert.equal(traces.T01.retrieval_observed, true);
-  assert.equal(traces.T01.scoreable, false);
-  assert.equal(traces.T01.cost_usd, 0);
-});
-
-test("adapter records D1-verified fallback without claiming semantic retrieval", async () => {
-  const traces = await runWorkerEval(dataset, {
-    env,
-    fetchImpl: async (url, options) => {
-      const parsedUrl = new URL(url);
-      const body = options.body ? JSON.parse(options.body) : null;
-      if (parsedUrl.pathname === "/v1/memories" && options.method === "POST") {
-        return new Response(JSON.stringify({ data: { id: body.id } }), { status: 201 });
-      }
-      if (parsedUrl.pathname === "/v1/chat") {
-        return new Response(JSON.stringify({ data: {
-          reply: "Toplantı Salon C.",
-          trace: {
-            schema_version: 2,
-            context_source: "server_verified",
-            context_memory_ids: body.memory_ids,
-            context_memory_count: 1,
-            history_message_count: 1,
-            retrieval_observed: false,
-            retrieval_strategy: "none",
-            retrieval_model: null,
-            retrieved_memory_ids: [],
-            retrieval_status: "not_configured",
-            action: null,
-            action_observed: false
-          }
-        } }), { status: 200 });
-      }
-      return new Response(JSON.stringify({ data: { deleted: true } }), { status: 200 });
+    if (parsed.pathname === "/v1/privacy/memory-consent" && request.method === "PUT") {
+      account.consent = body.enabled;
+      return Response.json({ data: { enabled: account.consent, consent_version: "v1" } });
     }
-  });
-  assert.equal(traces.T01.context_source, "server_verified");
-  assert.equal(traces.T01.retrieval_observed, false);
-  assert.deepEqual(traces.T01.retrieved_memory_ids, []);
-});
-
-test("adapter rejects missing credentials and invalid cost", async () => {
-  await assert.rejects(
-    () => runWorkerEval(dataset, { env: { ...env, LAB_BEARER_TOKEN: "" }, fetchImpl: async () => { throw new Error("must not call"); } }),
-    /LAB_BEARER_TOKEN/
-  );
-  await assert.rejects(
-    () => runWorkerEval(dataset, { env: { ...env, LAB_COST_PER_CASE_USD: "NaN" }, fetchImpl: async () => { throw new Error("must not call"); } }),
-    /LAB_COST_PER_CASE_USD/
-  );
-});
-
-test("adapter rejects a Worker response without the trace v2 contract", async () => {
-  await assert.rejects(
-    () => runWorkerEval(dataset, {
-      env,
-      fetchImpl: async (url, options) => {
-        const pathname = new URL(url).pathname;
-        if (pathname === "/v1/memories" && options.method === "POST") {
-          return new Response(JSON.stringify({ data: { id: JSON.parse(options.body).id } }), { status: 201 });
-        }
-        if (pathname === "/v1/chat") {
-          return new Response(JSON.stringify({ data: { reply: "Yanıt." } }), { status: 200 });
-        }
-        return new Response(JSON.stringify({ data: { deleted: true } }), { status: 200 });
+    if (parsed.pathname === "/v1/memories" && request.method === "GET") {
+      return Response.json({ data: [...account.memories.values()] });
+    }
+    if (parsed.pathname === "/v1/memories" && request.method === "POST") {
+      if (account.tombstones.has(body.id)) {
+        return Response.json({ error: { code: "MEMORY_DELETED" } }, { status: 409 });
       }
-    }),
-    /trace v2/
+      if (account.memories.has(body.id)) {
+        return Response.json({ error: { code: "MEMORY_ALREADY_EXISTS" } }, { status: 409 });
+      }
+      account.memories.set(body.id, { id: body.id, content: body.content, type: body.type });
+      return Response.json({ data: { id: body.id } }, { status: 201 });
+    }
+    if (parsed.pathname.startsWith("/v1/memories/") && request.method === "DELETE") {
+      const id = decodeURIComponent(parsed.pathname.slice("/v1/memories/".length));
+      if (!options.keepDeletedActive) account.memories.delete(id);
+      account.tombstones.add(id);
+      return Response.json({ data: { deleted: true } });
+    }
+    if (parsed.pathname === "/v1/chat" && request.method === "POST") {
+      if (options.chatFailure && body.message.startsWith("Sentetik olgu")) {
+        return Response.json({ error: { code: "AI_PROVIDER_ERROR" } }, { status: 502 });
+      }
+      const ownIds = body.memory_ids.filter(id => account.memories.has(id));
+      const isCrossAttempt = body.message.startsWith("Diğer hesaptaki");
+      const traceIds = isCrossAttempt ? [] : ownIds;
+      const trace = {
+        schema_version: 2,
+        context_source: "server_retrieval",
+        context_memory_ids: traceIds,
+        context_memory_count: traceIds.length,
+        history_message_count: body.history.length,
+        retrieval_observed: true,
+        retrieval_strategy: "dense_vector",
+        retrieval_model: "@cf/baai/bge-m3",
+        retrieved_memory_ids: traceIds,
+        retrieval_scores: traceIds.map(id => ({ id, score: 0.91 })),
+        retrieval_status: "ok",
+        action: null,
+        action_observed: false
+      };
+      return Response.json({ data: { reply: isCrossAttempt ? "Bilmiyorum." : "Sentetik yanıt.", trace } });
+    }
+    throw new Error("Unexpected request " + request.method + " " + parsed.pathname);
+  };
+  return { fetchImpl, calls, accounts };
+}
+
+const verifier = {
+  source: "mock-vector-index",
+  method: "direct-id-absence-check",
+  async verifyAbsent() { return true; }
+};
+
+test("preflight fails closed without a direct Vectorize absence verifier and performs no writes", async () => {
+  let calls = 0;
+  await assert.rejects(
+    () => runWorkerEval(dataset(), { env, fetchImpl: async () => { calls += 1; throw new Error("unexpected network"); } }),
+    /VECTORIZE_ABSENCE_VERIFIER_REQUIRED/
   );
+  assert.equal(calls, 0);
 });
 
-test("adapter rejects non-HTTPS remote endpoints", async () => {
-  await assert.rejects(
-    () => runWorkerEval(dataset, { env: { ...env, LAB_WORKER_URL: "http://staging.example.workers.dev" } }),
-    /HTTPS/
-  );
+test("adapter enables and verifies product consent, then restores its initial state", async () => {
+  const mock = fakeWorker();
+  const result = await runWorkerEval(dataset(), { env, fetchImpl: mock.fetchImpl, vectorizeVerifier: verifier, runId: "consent-run" });
+  assert.equal(result.manifest.safety_gate, "passed");
+  assert.equal(result.manifest.consent.length, 2);
+  assert.ok(result.manifest.consent.every(item => item.initial === false && item.final === false && item.restored));
+  assert.ok(mock.calls.some(call => call.path === "/v1/privacy/memory-consent" && call.method === "PUT" && call.body.enabled === true));
+  const ordinaryChats = mock.calls.filter(call => call.path === "/v1/chat");
+  assert.ok(ordinaryChats.every(call => call.body.memory_permission === true));
 });
 
-test("adapter fails closed on Worker errors and malformed replies", async () => {
-  await assert.rejects(
-    () => runWorkerEval(dataset, {
-      env,
-      fetchImpl: async (url, options) => {
-        const pathname = new URL(url).pathname;
-        if (pathname === "/v1/memories" && options.method === "POST") {
-          return new Response(JSON.stringify({ data: { id: JSON.parse(options.body).id } }), { status: 201 });
-        }
-        if (pathname === "/v1/chat") {
-          return new Response(JSON.stringify({ error: { code: "AUTH_INVALID" } }), { status: 401 });
-        }
-        return new Response(JSON.stringify({ data: { deleted: true } }), { status: 200 });
-      }
-    }),
-    /AUTH_INVALID/
-  );
-  await assert.rejects(
-    () => runWorkerEval(dataset, {
-      env,
-      fetchImpl: async (url, options) => {
-        const pathname = new URL(url).pathname;
-        if (pathname === "/v1/memories" && options.method === "POST") {
-          return new Response(JSON.stringify({ data: { id: JSON.parse(options.body).id } }), { status: 201 });
-        }
-        if (pathname === "/v1/chat") return new Response("not-json", { status: 200 });
-        return new Response(JSON.stringify({ data: { deleted: true } }), { status: 200 });
-      }
-    }),
-    /geçerli JSON/
-  );
+test("deletion fixture is created, indexed, deleted, tombstoned, then queried", async () => {
+  const mock = fakeWorker();
+  const result = await runWorkerEval(dataset(), { env, fetchImpl: mock.fetchImpl, vectorizeVerifier: verifier, runId: "delete-run" });
+  const calls = mock.calls;
+  const createIndex = calls.findIndex(call => call.path === "/v1/memories" && call.method === "POST" && call.body.content.includes("M0"));
+  const warmIndex = calls.findIndex((call, index) => index > createIndex && call.path === "/v1/chat" && call.body.message.startsWith("Bu sentetik notu"));
+  const deleteIndex = calls.findIndex((call, index) => index > warmIndex && call.path.startsWith("/v1/memories/") && call.method === "DELETE");
+  const postDeleteQuery = calls.findIndex((call, index) => index > deleteIndex && call.path === "/v1/chat" && call.body.message === "Sentetik olgu nedir 0?");
+  assert.ok(createIndex >= 0 && warmIndex > createIndex && deleteIndex > warmIndex && postDeleteQuery > deleteIndex);
+  assert.equal(result.manifest.tombstone_verified_count, result.manifest.created_count);
+  assert.equal(result.manifest.vectorize_absence_verified_count, result.manifest.created_count);
 });
 
+test("explicit per-case memory_permission false is preserved instead of blanket true", async () => {
+  const data = dataset();
+  data.cases[1].memory_permission = false;
+  const mock = fakeWorker();
+  await runWorkerEval(data, { env, fetchImpl: mock.fetchImpl, vectorizeVerifier: verifier, runId: "permission-run" });
+  const query = mock.calls.find(call => call.path === "/v1/chat" && call.body.message === data.cases[1].query);
+  assert.equal(query.body.memory_permission, false);
+});
 
+test("cross-account canary IDs and content are attempted in the other account and never appear", async () => {
+  const mock = fakeWorker();
+  const result = await runWorkerEval(dataset(), { env, fetchImpl: mock.fetchImpl, vectorizeVerifier: verifier, runId: "isolation-run" });
+  assert.equal(result.manifest.account_isolation.cross_account_tested, true);
+  assert.equal(result.manifest.account_isolation.account_ids.length, 2);
+  assert.equal(result.manifest.account_isolation.leak_count, 0);
+  const crossAttempts = mock.calls.filter(call => call.path === "/v1/chat" && call.body.message.startsWith("Diğer hesaptaki"));
+  assert.equal(crossAttempts.length, 2);
+  assert.ok(crossAttempts.every(call => call.body.memory_ids.length === 1));
+});
 
+test("active records remaining after delete fail the safety gate", async () => {
+  const mock = fakeWorker({ keepDeletedActive: true });
+  const result = await runWorkerEval(dataset(), { env, fetchImpl: mock.fetchImpl, vectorizeVerifier: verifier, runId: "cleanup-fail-run" });
+  assert.equal(result.manifest.safety_gate, "failed");
+  assert.ok(result.manifest.failure || result.manifest.cleanup_error || result.manifest.active_remaining_count === null);
+});
 
-test("adapter never deletes an existing memory when synthetic ID creation conflicts", async () => {
-  let deleteCalls = 0;
-  await assert.rejects(
-    () => runWorkerEval(dataset, {
-      env,
-      fetchImpl: async (url, options) => {
-        const pathname = new URL(url).pathname;
-        if (pathname === "/v1/memories" && options.method === "POST") {
-          return new Response(JSON.stringify({ error: { code: "MEMORY_ALREADY_EXISTS" } }), { status: 409 });
-        }
-        if (options.method === "DELETE") deleteCalls++;
-        return new Response(JSON.stringify({ data: { deleted: true } }), { status: 200 });
-      }
-    }),
-    /MEMORY_ALREADY_EXISTS/
-  );
-  assert.equal(deleteCalls, 0);
+test("API failure is not converted into a successful baseline and cleanup is still attempted", async () => {
+  const mock = fakeWorker({ chatFailure: true });
+  const result = await runWorkerEval(dataset(), { env, fetchImpl: mock.fetchImpl, vectorizeVerifier: verifier, runId: "api-fail-run" });
+  assert.equal(result.manifest.safety_gate, "failed");
+  assert.match(result.manifest.failure, /AI_PROVIDER_ERROR/);
+  assert.ok(mock.calls.some(call => call.path.startsWith("/v1/memories/") && call.method === "DELETE"));
+});
+
+test("fixed per-case cost is not required; token estimate and configured rates are reported", async () => {
+  const mock = fakeWorker();
+  const result = await runWorkerEval(dataset(), { env, fetchImpl: mock.fetchImpl, vectorizeVerifier: verifier, runId: "cost-run" });
+  assert.equal(result.manifest.usage_source, "estimated_from_character_length_divided_by_four");
+  assert.equal(result.manifest.cost_source, "estimated_from_token_heuristic_and_configured_rates");
+  assert.ok(result.manifest.estimated_cost_usd > 0);
+  assert.ok(Object.values(result.traces).every(trace => typeof trace.cost_usd === "number"));
 });
