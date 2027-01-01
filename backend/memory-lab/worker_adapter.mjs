@@ -75,6 +75,7 @@ function validateCase(item) {
 async function request(fetchImpl, url, token, options = {}, expectedErrorCode = null) {
   const response = await fetchImpl(url, {
     ...options,
+    signal: options.signal ?? AbortSignal.timeout(30_000),
     redirect: "error",
     headers: {
       Authorization: "Bearer " + token,
@@ -164,6 +165,10 @@ export async function runWorkerEval(dataset, options = {}) {
     repetition,
     dataset_version: dataset.version ?? null,
     dataset_case_count: dataset.cases.length,
+    max_created_records_per_run: dataset.cases.reduce((sum, item) =>
+      sum + item.memory.filter(memory => memory.active || item.category === "deletion").length, 0) + 2,
+    max_created_records_total_for_three_repetitions: (dataset.cases.reduce((sum, item) =>
+      sum + item.memory.filter(memory => memory.active || item.category === "deletion").length, 0) + 2) * 3,
     account_ids: accounts.map(account => account.label),
     account_isolation: { account_ids: accounts.map(account => account.label), cross_account_tested: false, evidence_ref: runId, leak_count: 0 },
     consent: [],
@@ -180,6 +185,8 @@ export async function runWorkerEval(dataset, options = {}) {
     estimated_cost_usd: 0,
     usage_counts: { provider_usage: 0, token_estimate: 0 },
     usage_components: { chat_input_tokens: 0, chat_output_tokens: 0, embedding_query_tokens_estimated: 0, embedding_document_tokens_estimated: 0 },
+    chat_latency_samples_ms: [],
+    chat_errors: [],
     elapsed_ms: null,
     safety_gate: "pending"
   };
@@ -286,8 +293,26 @@ export async function runWorkerEval(dataset, options = {}) {
       throw new Error("Kalan tahmini maliyet bütçesi için yeni AI/embedding isteği başlatılmadı.");
     }
     const before = Date.now();
-    const payload = await api(account, CHAT_PATH, "POST", prompt);
+    let payload;
+    try {
+      payload = await api(account, CHAT_PATH, "POST", prompt);
+    } catch (error) {
+      const elapsed = Date.now() - before;
+      manifest.chat_latency_samples_ms.push(elapsed);
+      manifest.chat_errors.push({ case_id: caseId, latency_ms: elapsed, error: error.message, timed_out: error.name === "TimeoutError" || error.name === "AbortError" });
+      manifest.estimated_cost_usd += projectedCost;
+      costByCase.set(caseId, (costByCase.get(caseId) || 0) + projectedCost);
+      manifest.usage_components.chat_input_tokens += projectedInput;
+      manifest.usage_components.chat_output_tokens += 700;
+      manifest.usage_components.embedding_query_tokens_estimated += queryEmbeddingTokens;
+      manifest.usage_components.embedding_document_tokens_estimated += documentEmbeddingTokens;
+      manifest.usage_source = "conservative_estimate_includes_failed_attempts";
+      manifest.cost_source = manifest.usage_source;
+      assertWithinBudget();
+      throw error;
+    }
     const elapsed = Date.now() - before;
+    manifest.chat_latency_samples_ms.push(elapsed);
     const trace = traceFrom(payload, caseId);
     const inputTokens = projectedInput;
     const outputTokens = tokenEstimate(payload.data.reply);
@@ -523,10 +548,12 @@ export async function runWorkerEval(dataset, options = {}) {
       sum + account.created.filter(record => record.tombstoneVerified).length, 0);
     manifest.vectorize_absence_verified_count = accounts.reduce((sum, account) =>
       sum + account.created.filter(record => record.vectorAbsent).length, 0);
-    const chatLatencies = Object.values(manifest.per_case).map(item => item.chat_ms);
+    const chatLatencies = manifest.chat_latency_samples_ms;
+    const scoredChatLatencies = Object.values(manifest.per_case).map(item => item.chat_ms);
     manifest.performance = {
       chat_p50_ms: percentile(chatLatencies, 0.50),
       chat_p95_ms: percentile(chatLatencies, 0.95),
+      scored_case_chat_p95_ms: percentile(scoredChatLatencies, 0.95),
       pooled_chat_p95_ms: percentile(chatLatencies, 0.95),
       elapsed_ms: manifest.elapsed_ms,
       estimated_cost_usd: Number(manifest.estimated_cost_usd.toFixed(6))
@@ -558,9 +585,7 @@ export async function runWorkerRepetitions(dataset, options = {}) {
     spent += Number(result.manifest.estimated_cost_usd || 0);
     if (result.manifest.safety_gate !== "passed") break;
   }
-  const pooledLatencies = runs.flatMap(run =>
-    Object.values(run.manifest.per_case || {}).map(item => item.chat_ms)
-  );
+  const pooledLatencies = runs.flatMap(run => run.manifest.chat_latency_samples_ms || []);
   return {
     runs,
     pooled: {
