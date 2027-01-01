@@ -178,7 +178,9 @@ function fakeD1() {
           if (sql.startsWith("UPDATE")) {
             const [content, type, updated_at, id, owner, deletionOwner, deletionId, consentOwner] = values;
             const row = rows.find(item => item.id === id && item.user_id === owner);
-            const consentEnabled = consents.some(item => item.user_id === consentOwner && item.enabled === 1);
+            const requiredConsentValue = sql.includes("enabled = 1") ? 1 : sql.includes("enabled = 0") ? 0 : null;
+            const consentEnabled = requiredConsentValue === null ||
+              consents.some(item => item.user_id === consentOwner && item.enabled === requiredConsentValue);
             if (!row || !consentEnabled ||
                 deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId)) {
               return { meta: { changes: 0 } };
@@ -401,6 +403,39 @@ test("a concurrent consent revocation wins over a memory POST", async () => {
   assert.equal(response.status, 403);
   await assertErrorContract(response, "MEMORY_CONSENT_REQUIRED");
   assert.equal(DB.rows.some(row => row.id === "revoked-during-write"), false);
+});
+
+test("a concurrent consent revocation wins over a memory PUT", async () => {
+  const DB = fakeD1();
+  const now = new Date().toISOString();
+  DB.rows.push({
+    id: "put-revoked-during-write", user_id: "user-a", content: "SYNTHETIC_OLD",
+    type: "manual", created_at: now, updated_at: now
+  });
+  const prepare = DB.prepare.bind(DB);
+  DB.prepare = sql => {
+    const statement = prepare(sql);
+    if (!sql.startsWith("UPDATE memories SET content")) return statement;
+    return {
+      bind(...values) {
+        const bound = statement.bind(...values);
+        return {
+          async run() {
+            const consent = DB.consents.find(row => row.user_id === "user-a");
+            consent.enabled = 0;
+            return bound.run();
+          }
+        };
+      }
+    };
+  };
+  const response = await worker.fetch(request("/v1/memories/put-revoked-during-write", {
+    method: "PUT", headers: authHeaders("user-a"),
+    body: JSON.stringify({ content: "SYNTHETIC_SHOULD_NOT_WRITE" })
+  }), apiEnv({ DB }));
+  assert.equal(response.status, 403);
+  await assertErrorContract(response, "MEMORY_CONSENT_REQUIRED");
+  assert.equal(DB.rows.find(row => row.id === "put-revoked-during-write").content, "SYNTHETIC_OLD");
 });
 
 test("health endpoint reports the v1 service without requiring a session", async () => {
