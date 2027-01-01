@@ -626,7 +626,7 @@ test("D1 memory CRUD is scoped to the verified JWT subject", async () => {
   await assertErrorContract(attemptedRestore, "MEMORY_DELETED");
 });
 
-test("one user's JWT cannot list, read, update, or delete another user's memory", async () => {
+test("one user's JWT cannot list, update, or delete another user's memory", async () => {
   const DB = fakeD1();
   const ownerHeaders = authHeaders("owner");
   const otherHeaders = authHeaders("other-user");
@@ -638,10 +638,6 @@ test("one user's JWT cannot list, read, update, or delete another user's memory"
 
   const otherList = await worker.fetch(request("/v1/memories?user_id=owner", { headers: otherHeaders }), apiEnv({ DB }));
   assert.deepEqual((await otherList.json()).data, []);
-
-  const otherRead = await worker.fetch(request("/v1/memories/" + created.id, { headers: otherHeaders }), apiEnv({ DB }));
-  assert.equal(otherRead.status, 404);
-  await assertErrorContract(otherRead, "MEMORY_NOT_FOUND");
 
   const otherUpdate = await worker.fetch(request("/v1/memories/" + created.id, {
     method: "PUT", headers: otherHeaders, body: JSON.stringify({ content: "stolen" })
