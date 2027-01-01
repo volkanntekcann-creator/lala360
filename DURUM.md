@@ -749,3 +749,25 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Android CI YAML'ında `push` tetikleyicisi `main` dalını kapsıyor ve paths filtresi yok. Ancak PR #203 merge SHA'sında push run görünmediği için her main push'ın CI ile doğrulandığı iddia edilmiyor; tetikleme davranışının fiili kanıtı ayrıca izlenmeli.
 - Bu PR yalnızca dokümantasyon içerir. Kod, API, şema, migration, D1/Vectorize, deployment veya yayın değişikliği yoktur.
 - **PR merge edilmedi; merge onayı ayrı kapıdır.**
+
+
+# 2027-01-01 — L-04 açık aktarım onayı ve L-02 uzlaştırma sınırları
+
+## L-04 — Yerel hafıza aktarım politikası
+
+- Sunucu hafıza izninin açılması, bekleyen yerel UPSERT notlarını otomatik gönderme yetkisi değildir. Her aktarım ayrı, açık kullanıcı onayı gerektirir.
+- Onay ekranı yalnızca etkin Google hesabına ait, sahibi kesin olarak eşleşen bekleyen UPSERT işlemlerini gösterir; başka hesapların ve sahibi bilinmeyen eski kayıtların sayısı veya içeriği gösterilmez.
+- Onay; ekranda gösterilen operationId kümesine, not başlığı/içeriğine ve tarih aralığına bağlıdır. Gönderimden önce etkin hesap ve her onaylı işlem yeniden doğrulanır. Önizlemeden sonra eklenen işlemler o onaya dahil edilmez.
+- Hesap değişince açık önizleme kapanır ve aktarım durur. Başarılı sunucu yanıtı alınmadan outbox girdisi kaldırılmaz; hata durumunda işlem yerelde beklemeye devam eder.
+- “Şimdi değil” hiçbir outbox kaydını değiştirmez ve uygulama açılışında tekrar eden uyarı üretmez. Kullanıcı aktarımı Ayarlar ekranından kendisi başlatabilir.
+- Yerel aktarım iptali yalnızca seçilen hesaba ait bekleyen UPSERT outbox girdisini kaldırır; yerel hafıza notunu silmez ve sunucu DELETE isteği üretmez. Önceden sunucuya aktarılmış bir notun eski sürümü varsa sunucuda kalabilir. Buluttan silme, ayrı açık silme işlemidir.
+- DELETE outbox işlemleri, AI hafıza izninden bağımsız veri sahibi silme talebi olarak mevcut akışta gönderilmeye devam eder.
+- Uygulama kapsamı Android outbox ve UI ile sınırlıdır; Worker, API ve D1 şeması değiştirilmez. Merge ve kullanıcıya yayın ayrı onay kapılarıdır.
+
+## L-02 — Artımlı uzlaştırma kapsam sınırları
+
+- Aşama 1, mevcut tablolarla sınırlıdır: içerik hash'i yanında embedding model kimliği ve tenant/kullanıcı kapsamı karşılaştırılır; parti sınırları, arama anı senkronizasyonu ve ölçüm metrikleri test edilir. Yeni tablo veya migration bu aşamada yoktur.
+- Aşama 2 Cron ile tüm kullanıcıları dolaşan kalıcı uzlaştırma olarak ayrı tutulur. Kalıcı cursor olmadan sabit ilk kullanıcı kümesinin tekrar işlenip diğer kullanıcıların aç kalması mümkündür; bu nedenle cursor tasarımı ve adil ilerleme kanıtı olmadan Cron uzlaştırma garantisi verilemez.
+- Mevcut 500 indeks sınırının ürün anlamı “en güncel 500 not”tur. Daha eski notlar D1'de kalır ancak semantik aramada indekslenmez. Bu durum yalnızca iç corpus_truncated metriğiyle bırakılmayacak; hafıza ekranında kullanıcıya açıkça gösterilecektir.
+- Depodaki production yapılandırmasında Cron tanımı bulunmadığı doğrulanmıştır. Production Cron yokluğu pilot engelidir; staging Cron veya staging uzlaştırma sonucu production tutarlılık kanıtı sayılamaz.
+- L-02 Aşama 2 için mevcut tablolarda güvenli kalıcı cursor saklama olanağı ve olası şema değişikliğinin geriye uyumluluk etkisi ayrıca incelenip onaya sunulacaktır.
