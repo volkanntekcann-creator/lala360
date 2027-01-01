@@ -87,6 +87,7 @@ function fakeWorker(options = {}) {
         retrieval_model: "@cf/baai/bge-m3",
         retrieved_memory_ids: traceIds,
         retrieval_scores: traceIds.map(id => ({ id, score: 0.91 })),
+        fresh_index_fallback_count: 0,
         retrieval_status: "ok",
         action: null,
         action_observed: false
