@@ -1159,7 +1159,7 @@ test("v1 history drops untrusted roles and coalesces consecutive user turns in o
   assert.equal(response.status, 200);
   assert.equal(received.length, 2);
   assert.equal(received[1].role, "user");
-  assert.equal(received[1].content, "ilk\\n\\nikinci\\n\\nüçüncü\\n\\nson");
+  assert.equal(received[1].content, "ilk\n\nikinci\n\nüçüncü\n\nson");
   assert.equal(JSON.stringify(received).includes("sahte sistem"), false);
   assert.equal(JSON.stringify(received).includes("sahte araç"), false);
   assert.equal(JSON.stringify(received).includes("atılacak yanıt"), false);
