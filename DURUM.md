@@ -1,3 +1,15 @@
+# 2027-01-01 — PR #199 main senkronizasyonu (CI beklemede)
+
+- Kullanıcı onayıyla güncel main `605cb4e4db9ad0cb5b2634df59608f3f5c56e135`, PR #199 dalındaki eski head `d8592ea9778d4b25e333c4c988d874d97cec7183` üzerine merge-commit yöntemiyle alınmıştır; rebase uygulanmamıştır.
+- Senkronizasyon merge commit'inin ebeveynleri: PR dalı `d8592ea9778d4b25e333c4c988d874d97cec7183` (1. ebeveyn) ve main `605cb4e4db9ad0cb5b2634df59608f3f5c56e135` (2. ebeveyn). PR dalındaki 13 commit korunmuştur.
+- Çakışma uzlaştırması: `backend/cloudflare-worker/src/v1.js` içinde PR #201'in iki izinli sohbet geçmişi kapısı korundu; PR #199'un fail-closed yazma izni kontrolü ve INSERT/UPDATE atomik izin koşulları aynı handler'a taşındı. `backend/cloudflare-worker/test/v1-worker.test.js` içinde iki PR'ın testleri birleştirildi; hiçbir test silinmedi veya kapsamı daraltılmadı. `DURUM.md` içinde L-01/L-05 güncel main kaydı ile PR #199 teknik ve yarış testi kayıtları birlikte korundu.
+- Birleşik sentetik regresyonlar: istemci+sunucu izinleri açıkken assistant geçmişi ve yazma; sunucu izni kapalıyken assistant geçmişinin düşmesi ve yazmanın 403 ile engellenmesi; istemci izni kapalıyken assistant geçmişinin düşmesi; D1 izin okuması hatasında user-only sohbet ve yazmanın 503 ile engellenmesi.
+- İzin iptali yarışları POST ve PUT için testle kanıtlanmıştır: atomik D1 INSERT/UPDATE koşulu yazma anında izni yeniden değerlendirir; iptal sonrası ara/kısmi kayıt oluşmaz. Canlı D1/Vectorize, migration, deployment ve gerçek kullanıcı verisi kullanılmamıştır.
+- Yeni merge head üzerinde Worker testleri, statik kontrol, SQLite migration uyumluluğu, Android unit testleri, Debug APK ve imza doğrulaması CI tarafından yeniden çalıştırılacaktır. Sonuçlar PR açıklamasında kaydedilecek; eski CI #1414/#385 geçerli kanıt sayılmayacaktır.
+- PR #199 draft ve merge edilmemiş durumda tutulur. Senkronizasyon onayı merge onayı değildir.
+
+---
+
 # 2027-01-01 — Güncel mimari referansı ve L-01 dokümantasyon kapanışı
 
 ## Güncel mimari referansı
@@ -689,3 +701,22 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Yalnızca `README.md` ve `DURUM.md` uzlaştırıldı. L-05 Soru 1/2 kapalı, Soru 3 açık; `memoryStatus` P1 ve Issue #202 açık takip olarak kaydedildi.
 - PR #200 yeni head SHA için Android CI sonucu bekleniyor. Eski base üzerinde başarılı olan run ID `53085720377` yeni head için CI kanıtı değildir.
 - PR #200 merge edilmedi. PR #199'a dokunulmadı.
+
+## 2027-01-01 — PR #199 izin yarış testleri ve güncel doğrulama
+
+- PR #199 için deney dalında doğrulanan üç commit, PR dalına fast-forward olarak aktarıldı: `5f4c1458a660e87f6fbd2b0af7658faaf1678fd9` (eşzamanlı izin iptalinde PUT testi), `c2a4ec2b220a545c002036cbfe7db73c0bdc7bab` (eksik/kapalı/bozuk izin ayrımı) ve `5ea2ed1fd983a3f0e4ea4a60d1483469355f0f3e` (Worker testleri ve fake D1 davranış güncellemesi). Aktarım yalnızca PR dalındadır; main'e merge edilmedi.
+- Sunucu davranışı: izin satırı yok veya enabled=0 ise POST/PUT 403 `MEMORY_CONSENT_REQUIRED`; enabled değeri beklenen 0/1 dışında bozuksa veya D1 izin okuması hata verirse 503 `MEMORY_CONSENT_UNAVAILABLE`. INSERT/UPDATE sorgularındaki atomik izin koşulları, ilk kontrol ile yazma arasındaki eşzamanlı iptalin yazmayı engellemesini sağlar. DELETE, AI hafıza izninden bağımsız olarak yalnızca aynı kullanıcıya ait kayıt için çalışır.
+- Android outbox davranışı: UPSERT yalnızca sunucu izni doğrulanmış ve izin yüklemesi tamamlanmışken gönderilir. İzin kapalıyken hesaba bağlı bekleyen UPSERT notları cihazdaki kuyrukta kalır; kullanıcı izni açtığında sunucuya izin kaydı başarıyla yazılır ve ardından bekleyen notlar eşitlenir. Hesap sahibi bilinmeyen eski DELETE işlemleri aktif hesaba atanmaz; doğrulanmış hesap sahipli DELETE işlemleri izin kapalıyken de gönderilebilir.
+- Sentetik Worker testleri: POST ve PUT için eşzamanlı izin iptali, eksik izin satırı, açıkça kapalı izin, bozuk izin değeri, D1 okuma hatası, izin kapalıyken DELETE ve mevcut kaydın değişmeden kalması kapsanır. Android outbox testleri izin kapalıyken UPSERT'in dışlanmasını ve sahipsiz DELETE'in başka hesaba bağlanmamasını kapsar.
+- K2 hesap izolasyonu kırmızı-yeşil kanıtı ayrı deney zinciriyle tamamlandı: baseline CI `53075577951` başarılı, kasıtlı izolasyon bozma CI `53075816906` beklenen şekilde başarısız, düzeltme sonrası CI `53075913383` başarılı. Bu kanıt sentetik CI kapsamıdır; canlı Cloudflare veya fiziksel cihaz testi değildir.
+- Üç commit'in deney dalındaki son head'i `5ea2ed1fd983a3f0e4ea4a60d1483469355f0f3e` için CI run `53076544996` oluşturuldu; APK artifact `18376177581` üretildi (SHA-256 `f24fe9ce4adaaff5760bcff183c16d3ebdeef5486c70e2c24a5df1d3a3fcb2ea`). PR dalına aktarılan yeni head için ayrıca CI gerekir; deney dalı sonucu PR head CI'si yerine geçmez.
+
+- PR #199 head `8da6d8b00c94de7f071e477e738017f9e97bcc13` için Android CI run `53077308311` başarılı tamamlandı: Worker testleri, statik Worker yapılandırma kontrolü, SQLite migration uyumluluğu, Android unit testleri, Debug APK derlemesi, APK imza doğrulaması ve artifact yüklemesi geçti. APK artifact ID `18376451231`, SHA-256 `3ffc2361c9e8939045a23db3c9be8c7e763ec4248d1c1545dc51a27a8678780c`.
+- Aynı head için Maintenance Watchdog run `53077308338` başarılı: Worker testleri, Memory Lab Python/JavaScript kontrolleri, benchmark dataset doğrulaması, evaluator regresyonları, Android unit testleri, Debug APK derlemesi ve imza doğrulaması geçti. Bu sentetik/staging kaynaklı testtir; canlı Cloudflare ve fiziksel cihaz doğrulaması değildir.
+
+- PR #199 hâlâ taslak olarak tutulur. Birleştirme, migration, canlı D1/Vectorize işlemi, staging/production dağıtımı ve kullanıcıya yayın yapılmadı. Mevcut telefondaki kurulum ve yerel veriler değiştirilmedi.
+
+### PR #197 — Vectorize retry açık noktaları
+
+- PR #197 head `6f43b19dedd95f89f6e8a140ccbfe6532080294a`; önceki tabana göre CI run `53043975677` ve Maintenance Watchdog `53043975679` başarılı olarak kaydedilmişti. Bu CI sonuçları güncel main tabanında merge hazırlığı kanıtı değildir.
+- Retry/backoff üst sınırı, dead-letter, kalıcı kuyruk takılması ve canlı Vectorize tutarlılık penceresi ayrıca incelenmelidir. PR #191 ile çakışma ve migration 0010 konusu ayrı karar kapısıdır.

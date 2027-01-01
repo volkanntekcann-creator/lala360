@@ -327,7 +327,10 @@ class MainActivity : ComponentActivity() {
                         if (activeSession != null) {
                             lifecycleScope.launch {
                                 val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
-                                syncPendingMemories(store, api, activeSession.userId, allowUpserts = true)
+                                syncPendingMemories(
+                                    store, api, activeSession.userId,
+                                    allowUpserts = memoryTransferEnabled && !consentLoading
+                                )
                             }
                         }
                         true
@@ -341,15 +344,20 @@ class MainActivity : ComponentActivity() {
                     val removedMessageCount = messages.size - scrubbedMessages.size
                     if (saveMemoryMutation(
                             store, updatedMemories, item, MemoryMutationType.DELETE, scrubbedMessages,
-                            ownerUserId = item.ownerUserId.takeIf { it.isNotBlank() } ?: session?.userId
+                            ownerUserId = item.ownerUserId.takeIf { it.isNotBlank() }
                         )) {
                         memories = updatedMemories
                         messages = scrubbedMessages
                         val activeSession = session
-                        if (memoryTransferEnabled && activeSession != null) {
+                        if (activeSession != null) {
                             lifecycleScope.launch {
                                 val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
-                                syncPendingMemories(store, api, activeSession.userId, allowUpserts = memoryTransferEnabled)
+                                // DELETE is a data-subject deletion request, not AI memory consent.
+                                // The outbox filters by exact owner and sends DELETE only when UPSERT is disabled.
+                                syncPendingMemories(
+                                    store, api, activeSession.userId,
+                                    allowUpserts = memoryTransferEnabled && !consentLoading
+                                )
                             }
                         }
                         if (removedMessageCount > 0) {

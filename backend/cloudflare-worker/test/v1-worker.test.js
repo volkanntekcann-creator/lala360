@@ -158,8 +158,10 @@ function fakeD1() {
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith("INSERT OR IGNORE INTO memories")) {
-            const [id, user_id, content, type, created_at, updated_at, deletionOwner, deletionId] = values;
-            if (deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId) ||
+            const [id, user_id, content, type, created_at, updated_at, consentOwner, deletionOwner, deletionId] = values;
+            const consentEnabled = consents.some(item => item.user_id === consentOwner && item.enabled === 1);
+            if (!consentEnabled ||
+                deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId) ||
                 rows.some(item => item.id === id && item.user_id === user_id)) {
               return { meta: { changes: 0 } };
             }
@@ -174,9 +176,13 @@ function fakeD1() {
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith("UPDATE")) {
-            const [content, type, updated_at, id, owner, deletionOwner, deletionId] = values;
+            const [content, type, updated_at, id, owner, deletionOwner, deletionId, consentOwner] = values;
             const row = rows.find(item => item.id === id && item.user_id === owner);
-            if (!row || deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId)) {
+            const requiredConsentValue = sql.includes("enabled = 1") ? 1 : sql.includes("enabled = 0") ? 0 : null;
+            const consentEnabled = requiredConsentValue === null ||
+              consents.some(item => item.user_id === consentOwner && item.enabled === requiredConsentValue);
+            if (!row || !consentEnabled ||
+                deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId)) {
               return { meta: { changes: 0 } };
             }
             Object.assign(row, { content, type, updated_at });
@@ -314,6 +320,139 @@ test("unreadable server consent fails closed for memory context", async () => {
   } } }));
   assert.equal(response.status, 200);
   assert.equal(JSON.stringify(received).includes("SYNTHETIC_FAIL_CLOSED_5C21"), false);
+});
+
+test("memory POST and PUT require the authenticated user's explicit server consent; DELETE does not", async () => {
+  const DB = fakeD1();
+  const now = new Date().toISOString();
+  DB.rows.push({
+    id: "user-b-existing", user_id: "user-b", content: "SYNTHETIC_OLD",
+    type: "manual", created_at: now, updated_at: now
+  });
+
+  const deniedPost = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-b"),
+    body: JSON.stringify({ id: "user-b-new", content: "SYNTHETIC_NEW" })
+  }), apiEnv({ DB }));
+  assert.equal(deniedPost.status, 403);
+  await assertErrorContract(deniedPost, "MEMORY_CONSENT_REQUIRED");
+  assert.equal(DB.rows.some(row => row.id === "user-b-new"), false);
+
+  const deniedPut = await worker.fetch(request("/v1/memories/user-b-existing", {
+    method: "PUT", headers: authHeaders("user-b"),
+    body: JSON.stringify({ content: "SYNTHETIC_CHANGED" })
+  }), apiEnv({ DB }));
+  assert.equal(deniedPut.status, 403);
+  await assertErrorContract(deniedPut, "MEMORY_CONSENT_REQUIRED");
+  assert.equal(DB.rows.find(row => row.id === "user-b-existing").content, "SYNTHETIC_OLD");
+
+  // The same user's consent is off, but a verified account-owned deletion must still work.
+  const deleted = await worker.fetch(request("/v1/memories/user-b-existing", {
+    method: "DELETE", headers: authHeaders("user-b")
+  }), apiEnv({ DB }));
+  assert.equal(deleted.status, 200);
+  assert.equal(DB.rows.some(row => row.id === "user-b-existing"), false);
+  assert.equal(DB.deletions.some(row => row.user_id === "user-b" && row.memory_id === "user-b-existing"), true);
+});
+
+test("missing consent row blocks memory writes and consent reads fail closed with 503", async () => {
+  const DB = fakeD1();
+  const missing = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-no-consent"),
+    body: JSON.stringify({ id: "no-consent", content: "SYNTHETIC" })
+  }), apiEnv({ DB }));
+  assert.equal(missing.status, 403);
+  await assertErrorContract(missing, "MEMORY_CONSENT_REQUIRED");
+
+  DB.consents.push({ user_id: "user-disabled", enabled: 0, consent_version: "v1", updated_at: new Date().toISOString() });
+  const disabled = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-disabled"),
+    body: JSON.stringify({ id: "disabled-consent", content: "SYNTHETIC" })
+  }), apiEnv({ DB }));
+  assert.equal(disabled.status, 403);
+  await assertErrorContract(disabled, "MEMORY_CONSENT_REQUIRED");
+
+  DB.consents.push({ user_id: "user-corrupt", enabled: "invalid", consent_version: "v1", updated_at: new Date().toISOString() });
+  const malformed = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-corrupt"),
+    body: JSON.stringify({ id: "malformed-consent", content: "SYNTHETIC" })
+  }), apiEnv({ DB }));
+  assert.equal(malformed.status, 503);
+  await assertErrorContract(malformed, "MEMORY_CONSENT_UNAVAILABLE");
+  assert.equal(DB.rows.some(row => row.id === "malformed-consent"), false);
+
+  const prepare = DB.prepare.bind(DB);
+  DB.prepare = sql => {
+    if (sql.includes("FROM memory_consent")) throw new Error("synthetic D1 read failure");
+    return prepare(sql);
+  };
+  const unavailable = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ id: "consent-read-failure", content: "SYNTHETIC" })
+  }), apiEnv({ DB }));
+  assert.equal(unavailable.status, 503);
+  await assertErrorContract(unavailable, "MEMORY_CONSENT_UNAVAILABLE");
+});
+
+test("a concurrent consent revocation wins over a memory POST", async () => {
+  const DB = fakeD1();
+  const prepare = DB.prepare.bind(DB);
+  DB.prepare = sql => {
+    const statement = prepare(sql);
+    if (!sql.startsWith("INSERT OR IGNORE INTO memories")) return statement;
+    return {
+      bind(...values) {
+        const bound = statement.bind(...values);
+        return {
+          async run() {
+            const consent = DB.consents.find(row => row.user_id === "user-a");
+            consent.enabled = 0;
+            return bound.run();
+          }
+        };
+      }
+    };
+  };
+  const response = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ id: "revoked-during-write", content: "SYNTHETIC_RACE" })
+  }), apiEnv({ DB }));
+  assert.equal(response.status, 403);
+  await assertErrorContract(response, "MEMORY_CONSENT_REQUIRED");
+  assert.equal(DB.rows.some(row => row.id === "revoked-during-write"), false);
+});
+
+test("a concurrent consent revocation wins over a memory PUT", async () => {
+  const DB = fakeD1();
+  const now = new Date().toISOString();
+  DB.rows.push({
+    id: "put-revoked-during-write", user_id: "user-a", content: "SYNTHETIC_OLD",
+    type: "manual", created_at: now, updated_at: now
+  });
+  const prepare = DB.prepare.bind(DB);
+  DB.prepare = sql => {
+    const statement = prepare(sql);
+    if (!sql.startsWith("UPDATE memories SET content")) return statement;
+    return {
+      bind(...values) {
+        const bound = statement.bind(...values);
+        return {
+          async run() {
+            const consent = DB.consents.find(row => row.user_id === "user-a");
+            consent.enabled = 0;
+            return bound.run();
+          }
+        };
+      }
+    };
+  };
+  const response = await worker.fetch(request("/v1/memories/put-revoked-during-write", {
+    method: "PUT", headers: authHeaders("user-a"),
+    body: JSON.stringify({ content: "SYNTHETIC_SHOULD_NOT_WRITE" })
+  }), apiEnv({ DB }));
+  assert.equal(response.status, 403);
+  await assertErrorContract(response, "MEMORY_CONSENT_REQUIRED");
+  assert.equal(DB.rows.find(row => row.id === "put-revoked-during-write").content, "SYNTHETIC_OLD");
 });
 
 test("health endpoint reports the v1 service without requiring a session", async () => {
@@ -581,6 +720,7 @@ test("memory create retry is idempotent only for the same account content and ty
 
 test("D1 memory CRUD is scoped to the verified JWT subject", async () => {
   const DB = fakeD1();
+  DB.consents.push({ user_id: "volkan-user", enabled: 1, consent_version: "v1" });
   const headers = authHeaders("volkan-user");
   const createdResponse = await worker.fetch(request("/v1/memories", {
     method: "POST", headers,
@@ -628,6 +768,10 @@ test("D1 memory CRUD is scoped to the verified JWT subject", async () => {
 
 test("one user's JWT cannot list, read, update, or delete another user's memory", async () => {
   const DB = fakeD1();
+  DB.consents.push(
+    { user_id: "owner", enabled: 1, consent_version: "v1" },
+    { user_id: "other-user", enabled: 1, consent_version: "v1" }
+  );
   const ownerHeaders = authHeaders("owner");
   const otherHeaders = authHeaders("other-user");
   const createdResponse = await worker.fetch(request("/v1/memories", {
@@ -1210,4 +1354,98 @@ test("v1 coalesced model user turn is capped at 8000 characters and keeps the cu
   assert.equal(merged.length <= 8000, true);
   assert.equal(merged.endsWith("CURRENT_MESSAGE_MARKER"), true);
   assert.equal(merged.includes("a".repeat(100)), false);
+});
+
+test("combined consent gates: enabled server and client preserve assistant history and allow memory writes", async () => {
+  const DB = fakeD1();
+  let received;
+  const chat = await worker.fetch(request("/v1/chat", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ message: "Devam", memory_permission: true, history: [
+      { role: "user", content: "Kullanıcı geçmişi." },
+      { role: "assistant", content: "İzinli asistan geçmişi." }
+    ] })
+  }), apiEnv({ DB, AI: { run: async (_model, input) => {
+    received = input.messages; return { response: "Sabit yanıt." };
+  } } }));
+  assert.equal(chat.status, 200);
+  assert.ok(received.some(item => item.role === "assistant" && item.content.includes("İzinli asistan geçmişi.")));
+  const write = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ id: "combined-consent-write", content: "SYNTHETIC_ALLOWED_WRITE" })
+  }), apiEnv({ DB }));
+  assert.equal(write.status, 201);
+  assert.equal(DB.rows.some(row => row.id === "combined-consent-write"), true);
+});
+
+test("combined consent gates: server revocation overrides client true for history and writes", async () => {
+  const DB = fakeD1();
+  DB.consents[0].enabled = 0;
+  let received;
+  const chat = await worker.fetch(request("/v1/chat", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ message: "Devam", memory_permission: true, history: [
+      { role: "user", content: "Kullanıcı geçmişi korunmalı." },
+      { role: "assistant", content: "İzin iptal edildiği için düşmeli." }
+    ] })
+  }), apiEnv({ DB, AI: { run: async (_model, input) => {
+    received = input.messages; return { response: "Sabit yanıt." };
+  } } }));
+  assert.equal(chat.status, 200);
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Kullanıcı geçmişi korunmalı.")));
+  assert.equal(received.some(item => item.content.includes("İzin iptal edildiği için düşmeli.")), false);
+  const write = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ id: "combined-consent-denied", content: "SYNTHETIC_MUST_NOT_WRITE" })
+  }), apiEnv({ DB }));
+  assert.equal(write.status, 403);
+  await assertErrorContract(write, "MEMORY_CONSENT_REQUIRED");
+  assert.equal(DB.rows.some(row => row.id === "combined-consent-denied"), false);
+});
+
+test("combined consent gates: client false drops assistant history even while server consent remains enabled", async () => {
+  const DB = fakeD1();
+  let received;
+  const chat = await worker.fetch(request("/v1/chat", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ message: "Devam", memory_permission: false, history: [
+      { role: "user", content: "Kullanıcı geçmişi korunmalı." },
+      { role: "assistant", content: "İstemci izni kapalı; bu yanıt düşmeli." }
+    ] })
+  }), apiEnv({ DB, AI: { run: async (_model, input) => {
+    received = input.messages; return { response: "Sabit yanıt." };
+  } } }));
+  assert.equal(chat.status, 200);
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Kullanıcı geçmişi korunmalı.")));
+  assert.equal(received.some(item => item.content.includes("İstemci izni kapalı; bu yanıt düşmeli.")), false);
+  // Android outbox regression tests prove client-side disabled consent excludes UPSERTs.
+});
+
+test("combined consent gates: D1 consent read failure keeps chat user-only and blocks memory writes", async () => {
+  const DB = fakeD1();
+  const prepare = DB.prepare.bind(DB);
+  DB.prepare = sql => {
+    if (sql.includes("FROM memory_consent")) throw new Error("synthetic D1 consent read failure");
+    return prepare(sql);
+  };
+  let received;
+  const chat = await worker.fetch(request("/v1/chat", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ message: "Devam", memory_permission: true, history: [
+      { role: "user", content: "D1 hatasında kullanıcı geçmişi kalmalı." },
+      { role: "assistant", content: "D1 hatasında asistan geçmişi düşmeli." }
+    ] })
+  }), apiEnv({ DB, AI: { run: async (_model, input) => {
+    received = input.messages; return { response: "Sabit yanıt." };
+  } } }));
+  assert.equal(chat.status, 200);
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("D1 hatasında kullanıcı geçmişi kalmalı.")));
+  assert.equal(received.some(item => item.content.includes("D1 hatasında asistan geçmişi düşmeli.")), false);
+  const write = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ id: "combined-d1-failure", content: "SYNTHETIC_MUST_NOT_WRITE" })
+  }), apiEnv({ DB }));
+  assert.equal(write.status, 503);
+  await assertErrorContract(write, "MEMORY_CONSENT_UNAVAILABLE");
+  assert.equal(DB.rows.some(row => row.id === "combined-d1-failure"), false);
 });
