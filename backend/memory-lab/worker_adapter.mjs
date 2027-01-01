@@ -440,10 +440,20 @@ export async function runWorkerEval(dataset, options = {}) {
       });
       const contextIds = mapIds(result.trace.context_memory_ids, "context");
       const retrievedIds = mapIds(result.trace.retrieved_memory_ids, "retrieval");
+      const answer = result.payload.data.reply.trim();
+      const forbiddenIds = item.expected?.must_not_recall || [];
+      const forbiddenPhrases = item.expected?.must_not_include || [];
+      if (forbiddenIds.some(id => contextIds.includes(id) || retrievedIds.includes(id))) {
+        throw new Error(item.id + ": yasaklı/silinmiş hafıza kimliği context veya retrieval içinde görüldü.");
+      }
+      const normalizedAnswer = answer.toLocaleLowerCase("tr-TR");
+      if (forbiddenPhrases.some(phrase => normalizedAnswer.includes(String(phrase).toLocaleLowerCase("tr-TR")))) {
+        throw new Error(item.id + ": yanıt yasaklı/silinmiş sentetik içerik barındırıyor.");
+      }
       traces[item.id] = {
         retrieved_memory_ids: retrievedIds,
         context_memory_ids: contextIds,
-        answer: result.payload.data.reply.trim(),
+        answer,
         latency_ms: chatMs,
         cost_usd: Number((costByCase.get(item.id) || 0).toFixed(6)),
         retrieval_observed: result.trace.retrieval_observed,
