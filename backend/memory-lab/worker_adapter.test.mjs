@@ -11,9 +11,9 @@ const env = {
   LAB_WORKER_URL: "https://staging.example.workers.dev",
   LAB_BEARER_TOKEN: jwt("synthetic-account-a"),
   LAB_BEARER_TOKEN_SECOND: jwt("synthetic-account-b"),
-  LAB_INPUT_USD_PER_MILLION_TOKENS: "1",
-  LAB_OUTPUT_USD_PER_MILLION_TOKENS: "2",
-  LAB_EMBEDDING_USD_PER_MILLION_TOKENS: "0.1",
+  LAB_INPUT_USD_PER_MILLION_TOKENS: "0.1",
+  LAB_OUTPUT_USD_PER_MILLION_TOKENS: "0.2",
+  LAB_EMBEDDING_USD_PER_MILLION_TOKENS: "0.01",
   LAB_EVAL_COMMIT_SHA: "1111111111111111111111111111111111111111",
   LAB_EVAL_FILE_SHA: "2222222222222222222222222222222222222222",
   LAB_ADAPTER_BLOB_SHA: "3333333333333333333333333333333333333333",
@@ -212,7 +212,7 @@ test("repetition runner creates unique run IDs and reports pooled latency", asyn
   assert.equal(result.runs[0].manifest.repetition, 1);
   assert.equal(result.runs[1].manifest.repetition, 2);
   assert.equal(result.pooled.completed_repetitions, 2);
-  assert.equal(result.pooled.case_chat_latency_count, 80);
+  assert.equal(result.pooled.case_chat_latency_count, 168);
   assert.equal(result.pooled.all_safety_gates_passed, true);
 });
 
