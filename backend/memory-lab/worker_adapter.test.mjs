@@ -8,7 +8,11 @@ function jwt(sub) {
 }
 
 const env = {
-  LAB_WORKER_URL: "https://staging.example.workers.dev",
+  LAB_WORKER_URL: "https://lala360-staging.example.workers.dev",
+  LAB_WORKER_ENVIRONMENT: "staging",
+  LAB_WORKER_NAME: "lala360-staging",
+  LAB_D1_DATABASE_NAME: "lala360-memory-staging",
+  LAB_VECTORIZE_INDEX_NAME: "lala360-memory-staging",
   LAB_BEARER_TOKEN: jwt("synthetic-account-a"),
   LAB_BEARER_TOKEN_SECOND: jwt("synthetic-account-b"),
   LAB_INPUT_USD_PER_MILLION_TOKENS: "0.1",
@@ -254,4 +258,17 @@ test("unverified Vectorize absence fails the safety gate and preserves cleanup e
   assert.equal(result.manifest.active_remaining_count, 0);
   assert.equal(result.manifest.tombstone_verified_count, 2);
   assert.equal(result.manifest.vectorize_absence_verified_count, 0);
+});
+
+test("production Worker target is rejected before any network request", async () => {
+  let calls = 0;
+  const result = await runWorkerEval(dataset(), {
+    env: { ...env, LAB_WORKER_URL: "https://lala360.example.workers.dev" },
+    fetchImpl: async () => { calls += 1; throw new Error("unexpected network"); },
+    vectorizeVerifier: verifier,
+    runId: "production-target-rejected"
+  });
+  assert.equal(calls, 0);
+  assert.equal(result.manifest.safety_gate, "failed");
+  assert.match(result.manifest.failure, /STAGING_ONLY/);
 });
