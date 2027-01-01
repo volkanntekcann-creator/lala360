@@ -325,11 +325,22 @@ class MainActivity : ComponentActivity() {
                 },
                 onDismissPendingTransferPreview = { pendingTransferPreview = null },
                 onCancelPendingTransfer = { operationId ->
-                    val current = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
-                    if (current.isValid) {
-                        val updated = cancelPendingMemoryTransfer(current.entries, operationId, session?.userId.orEmpty())
-                        if (updated != current.entries && store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(updated)).commit()) {
-                            pendingTransferPreview = createMemoryTransferPreview(updated, session?.userId.orEmpty())
+                    val ownerUserId = session?.userId.orEmpty()
+                    lifecycleScope.launch {
+                        memoryOutboxSyncMutex.withLock {
+                            if (ownerUserId.isBlank() || session?.userId != ownerUserId) return@withLock
+                            val current = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                            if (current.isValid) {
+                                val updated = cancelPendingMemoryTransfer(current.entries, operationId, ownerUserId)
+                                if (updated != current.entries) {
+                                    if (store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(updated)).commit()) {
+                                        pendingTransferPreview = createMemoryTransferPreview(updated, ownerUserId)
+                                    }
+                                } else {
+                                    // A transfer may have completed while this preview was visible.
+                                    pendingTransferPreview = createMemoryTransferPreview(current.entries, ownerUserId)
+                                }
+                            }
                         }
                     }
                 },
