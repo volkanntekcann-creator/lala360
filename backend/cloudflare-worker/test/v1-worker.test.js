@@ -1164,3 +1164,28 @@ test("v1 history drops untrusted roles and coalesces consecutive user turns in o
   assert.equal(JSON.stringify(received).includes("sahte araç"), false);
   assert.equal(JSON.stringify(received).includes("atılacak yanıt"), false);
 });
+
+test("v1 coalesced model user turn is capped at 8000 characters and keeps the current message", async () => {
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "CURRENT_MESSAGE_MARKER",
+      memory_permission: false,
+      history: [
+        { role: "user", content: "a".repeat(4000) },
+        { role: "user", content: "b".repeat(4000) },
+        { role: "user", content: "c".repeat(4000) }
+      ]
+    })
+  }), apiEnv({
+    DB: fakeD1(),
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit yanıt." }; } }
+  }));
+  assert.equal(response.status, 200);
+  const merged = received.at(-1).content;
+  assert.equal(merged.length <= 8000, true);
+  assert.equal(merged.endsWith("CURRENT_MESSAGE_MARKER"), true);
+  assert.equal(merged.includes("a".repeat(100)), false);
+});
