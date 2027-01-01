@@ -736,3 +736,16 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 
 - PR #197 head `6f43b19dedd95f89f6e8a140ccbfe6532080294a`; önceki tabana göre CI run `53043975677` ve Maintenance Watchdog `53043975679` başarılı olarak kaydedilmişti. Bu CI sonuçları güncel main tabanında merge hazırlığı kanıtı değildir.
 - Retry/backoff üst sınırı, dead-letter, kalıcı kuyruk takılması ve canlı Vectorize tutarlılık penceresi ayrıca incelenmelidir. PR #191 ile çakışma ve migration 0010 konusu ayrı karar kapısıdır.
+
+
+---
+
+# 2027-01-01 — L-05 Soru 3 karar kaydı hazırlandı
+
+- Ayrı karar kaydı oluşturuldu: [docs/decisions/L05_QUESTION_3_MEMORY_FAILURE_POLICY.md](docs/decisions/L05_QUESTION_3_MEMORY_FAILURE_POLICY.md).
+- Karar: İzin açıkça kapalı/eksikse hafıza yazımı 403 `MEMORY_CONSENT_REQUIRED`; izin değeri bozuksa veya D1 izin okuması başarısızsa 503 `MEMORY_CONSENT_UNAVAILABLE` ile reddedilir. Her iki durumda hafıza okunmaz/yazılmaz; modele yalnızca `user` geçmişi aktarılır ve sohbet devam eder.
+- Belge; gerekçe, sessiz hafıza kaybı maliyeti, testle kanıtlanan davranış ile tasarım kararının ayrımı, PR #199/#201 referansları, gözden geçirme koşulları ve kapsam dışı maddeleri içerir.
+- `memoryStatus` şeffaflık çözümü henüz uygulanmadı; bu belge API sözleşmesini veya uygulamasını onaylamaz. Ayrı P1 kapısıdır.
+- Android CI YAML'ında `push` tetikleyicisi `main` dalını kapsıyor ve paths filtresi yok. Ancak PR #203 merge SHA'sında push run görünmediği için her main push'ın CI ile doğrulandığı iddia edilmiyor; tetikleme davranışının fiili kanıtı ayrıca izlenmeli.
+- Bu PR yalnızca dokümantasyon içerir. Kod, API, şema, migration, D1/Vectorize, deployment veya yayın değişikliği yoktur.
+- **PR merge edilmedi; merge onayı ayrı kapıdır.**
