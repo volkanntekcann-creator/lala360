@@ -19,7 +19,7 @@ export function buildChatHistory(history, { allowAssistant = false, currentMessa
     if (previous?.role === item.role) {
       const separator = "\n\n";
       const remaining = Math.max(0, MAX_HISTORY_CONTENT_CHARS - previous.content.length - separator.length);
-      previous.content += separator + item.content.slice(-remaining);
+      previous.content += separator + (remaining > 0 ? item.content.slice(-remaining) : "");
     } else {
       historyMessages.push(item);
     }
@@ -31,7 +31,7 @@ export function buildChatHistory(history, { allowAssistant = false, currentMessa
   if (latest?.role === "user") {
     const separator = "\n\n";
     const historicalBudget = Math.max(0, MAX_MODEL_USER_TURN_CHARS - current.length - separator.length);
-    const historicalTail = latest.content.slice(-historicalBudget);
+    const historicalTail = historicalBudget > 0 ? latest.content.slice(-historicalBudget) : "";
     latest.content = historicalTail ? historicalTail + separator + current : current;
   } else {
     conversationMessages.push({ role: "user", content: current });
