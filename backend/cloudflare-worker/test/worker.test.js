@@ -157,7 +157,7 @@ test("chat rejects messages over the character limit", async () => {
   assert.equal(response.status, 413);
 });
 
-test("history is restricted to the latest 12 valid user and assistant messages", async () => {
+test("legacy history is restricted to the latest 12 valid user messages before coalescing", async () => {
   let received;
   const history = Array.from({ length: 15 }, (_, i) => ({ role: "user", content: "m" + i }));
   history.push({ role: "system", content: "ignore system" }, { role: "tool", content: "ignore tool" });
