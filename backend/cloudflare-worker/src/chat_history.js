@@ -17,9 +17,7 @@ export function buildChatHistory(history, { allowAssistant = false, currentMessa
   for (const item of accepted) {
     const previous = historyMessages.at(-1);
     if (previous?.role === item.role) {
-      const separator = "\n\n";
-      const remaining = Math.max(0, MAX_HISTORY_CONTENT_CHARS - previous.content.length - separator.length);
-      previous.content += separator + (remaining > 0 ? item.content.slice(-remaining) : "");
+      previous.content = (previous.content + "\n\n" + item.content).slice(-MAX_HISTORY_CONTENT_CHARS);
     } else {
       historyMessages.push(item);
     }
