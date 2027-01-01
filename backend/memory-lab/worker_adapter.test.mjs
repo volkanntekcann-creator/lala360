@@ -272,3 +272,26 @@ test("production Worker target is rejected before any network request", async ()
   assert.equal(result.manifest.safety_gate, "failed");
   assert.match(result.manifest.failure, /STAGING_ONLY/);
 });
+
+
+test("chat timeout is recorded as an error with latency and cleanup still runs", async () => {
+  const mock = fakeWorker();
+  const timedFetch = async (url, request) => {
+    if (new URL(url).pathname === "/v1/chat" && request.method === "POST") {
+      const error = new Error("synthetic request timed out");
+      error.name = "TimeoutError";
+      throw error;
+    }
+    return mock.fetchImpl(url, request);
+  };
+  const result = await runWorkerEval(dataset(), {
+    env,
+    fetchImpl: timedFetch,
+    vectorizeVerifier: verifier,
+    runId: "chat-timeout-run"
+  });
+  assert.equal(result.manifest.safety_gate, "failed");
+  assert.ok(result.manifest.chat_errors.some(error => error.timed_out === true));
+  assert.ok(result.manifest.chat_latency_samples_ms.length > 0);
+  assert.ok(mock.calls.some(call => call.path.startsWith("/v1/memories/") && call.method === "DELETE"));
+});
