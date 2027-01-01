@@ -364,6 +364,23 @@ test("missing consent row blocks memory writes and consent reads fail closed wit
   assert.equal(missing.status, 403);
   await assertErrorContract(missing, "MEMORY_CONSENT_REQUIRED");
 
+  DB.consents.push({ user_id: "user-disabled", enabled: 0, consent_version: "v1", updated_at: new Date().toISOString() });
+  const disabled = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-disabled"),
+    body: JSON.stringify({ id: "disabled-consent", content: "SYNTHETIC" })
+  }), apiEnv({ DB }));
+  assert.equal(disabled.status, 403);
+  await assertErrorContract(disabled, "MEMORY_CONSENT_REQUIRED");
+
+  DB.consents.push({ user_id: "user-corrupt", enabled: "invalid", consent_version: "v1", updated_at: new Date().toISOString() });
+  const malformed = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-corrupt"),
+    body: JSON.stringify({ id: "malformed-consent", content: "SYNTHETIC" })
+  }), apiEnv({ DB }));
+  assert.equal(malformed.status, 503);
+  await assertErrorContract(malformed, "MEMORY_CONSENT_UNAVAILABLE");
+  assert.equal(DB.rows.some(row => row.id === "malformed-consent"), false);
+
   const prepare = DB.prepare.bind(DB);
   DB.prepare = sql => {
     if (sql.includes("FROM memory_consent")) throw new Error("synthetic D1 read failure");
