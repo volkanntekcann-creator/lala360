@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runWorkerEval } from "./worker_adapter.mjs";
+import { runWorkerEval, runWorkerRepetitions } from "./worker_adapter.mjs";
 
 function jwt(sub) {
   const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -179,4 +179,43 @@ test("fixed per-case cost is not required; token estimate and configured rates a
   assert.equal(result.manifest.cost_source, "estimated_from_token_heuristic_and_configured_rates");
   assert.ok(result.manifest.estimated_cost_usd > 0);
   assert.ok(Object.values(result.traces).every(trace => typeof trace.cost_usd === "number"));
+});
+
+test("repetitions are capped at three and reject invalid counts before network activity", async () => {
+  let calls = 0;
+  await assert.rejects(
+    () => runWorkerRepetitions(dataset(), { repetitions: 4, env, fetchImpl: async () => { calls += 1; } }),
+    /1-3/
+  );
+  assert.equal(calls, 0);
+});
+
+test("repetition runner creates unique run IDs and reports pooled latency", async () => {
+  const mock = fakeWorker();
+  const result = await runWorkerRepetitions(dataset(), {
+    repetitions: 2,
+    env,
+    fetchImpl: mock.fetchImpl,
+    vectorizeVerifier: verifier
+  });
+  assert.equal(result.runs.length, 2);
+  assert.notEqual(result.runs[0].runId, result.runs[1].runId);
+  assert.equal(result.runs[0].manifest.repetition, 1);
+  assert.equal(result.runs[1].manifest.repetition, 2);
+  assert.equal(result.pooled.completed_repetitions, 2);
+  assert.equal(result.pooled.case_chat_latency_count, 80);
+  assert.equal(result.pooled.all_safety_gates_passed, true);
+});
+
+test("repetition runner stops after the first failed safety gate", async () => {
+  const mock = fakeWorker({ chatFailure: true });
+  const result = await runWorkerRepetitions(dataset(), {
+    repetitions: 3,
+    env,
+    fetchImpl: mock.fetchImpl,
+    vectorizeVerifier: verifier
+  });
+  assert.equal(result.runs.length, 1);
+  assert.equal(result.pooled.completed_repetitions, 1);
+  assert.equal(result.pooled.all_safety_gates_passed, false);
 });
