@@ -372,7 +372,7 @@ class MainActivity : ComponentActivity() {
                                     acknowledge = { selected ->
                                         val afterSuccess = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
                                         if (!afterSuccess.isValid) false else {
-                                            val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected.operationId)
+                                            val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected)
                                             remaining != afterSuccess.entries &&
                                                 store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()
                                         }
@@ -413,7 +413,7 @@ class MainActivity : ComponentActivity() {
                                                     api.syncMemoryMutation(selected)
                                                     val afterSuccess = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
                                                     if (afterSuccess.isValid) {
-                                                        val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected.operationId)
+                                                        val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected)
                                                         if (remaining != afterSuccess.entries) {
                                                             store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()
                                                         }
@@ -577,7 +577,7 @@ private suspend fun syncPendingMemories(
             // Re-read after the network call: a newer local mutation may have replaced this one.
             val latest = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
             if (!latest.isValid) return@withLock
-            val remaining = acknowledgeMemoryMutation(latest.entries, entry.operationId)
+            val remaining = acknowledgeMemoryMutation(latest.entries, entry)
             if (remaining != latest.entries &&
                 !store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()) {
                 return@withLock
