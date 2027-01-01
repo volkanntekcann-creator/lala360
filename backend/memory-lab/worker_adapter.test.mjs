@@ -12,7 +12,8 @@ const env = {
   LAB_BEARER_TOKEN: jwt("synthetic-account-a"),
   LAB_BEARER_TOKEN_SECOND: jwt("synthetic-account-b"),
   LAB_INPUT_USD_PER_MILLION_TOKENS: "1",
-  LAB_OUTPUT_USD_PER_MILLION_TOKENS: "2"
+  LAB_OUTPUT_USD_PER_MILLION_TOKENS: "2",
+  LAB_EMBEDDING_USD_PER_MILLION_TOKENS: "0.1"
 };
 
 function dataset() {
