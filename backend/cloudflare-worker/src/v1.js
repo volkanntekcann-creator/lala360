@@ -213,8 +213,14 @@ async function requireMemoryWriteConsent(env, userId, requestId) {
     const consent = await env.DB.prepare(
       "SELECT enabled FROM memory_consent WHERE user_id = ?"
     ).bind(userId).first();
-    if (consent?.enabled === 1) return null;
-    return fail("MEMORY_CONSENT_REQUIRED", "Hafıza oluşturmak veya güncellemek için sunucu izni etkin olmalıdır.", 403, requestId);
+    if (!consent) {
+      return fail("MEMORY_CONSENT_REQUIRED", "Hafıza oluşturmak veya güncellemek için sunucu izni etkin olmalıdır.", 403, requestId);
+    }
+    if (consent.enabled === 1) return null;
+    if (consent.enabled === 0) {
+      return fail("MEMORY_CONSENT_REQUIRED", "Hafıza oluşturmak veya güncellemek için sunucu izni etkin olmalıdır.", 403, requestId);
+    }
+    return fail("MEMORY_CONSENT_UNAVAILABLE", "Hafıza izni kaydı geçersiz; işlem yapılmadı.", 503, requestId);
   } catch {
     return fail("MEMORY_CONSENT_UNAVAILABLE", "Hafıza izni şu anda doğrulanamıyor; işlem yapılmadı.", 503, requestId);
   }
