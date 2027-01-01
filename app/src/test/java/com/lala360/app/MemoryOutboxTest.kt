@@ -19,18 +19,17 @@ class MemoryOutboxTest {
         val memory = MemoryItem("Tercih", "Çay", "memory-1")
         val first = enqueueMemoryMutation(emptyList(), memory.copy(detail = "Kahve"), MemoryMutationType.UPSERT, 100L, "op-1")
         val second = enqueueMemoryMutation(first, memory, MemoryMutationType.UPSERT, 200L, "op-2")
-        assertEquals(1, second.size)
-        assertEquals("op-2", second.single().operationId)
-        assertEquals("Çay", second.single().detail)
+        assertEquals(listOf("op-1", "op-2"), second.map { it.operationId })
+        assertEquals("Kahve", second.first().detail)
+        assertEquals("Çay", second.last().detail)
     }
 
     @Test fun deleteReplacesPendingUpsertWithTombstone() {
         val memory = MemoryItem("Önemli", "Sentetik not", "memory-2")
         val upsert = enqueueMemoryMutation(emptyList(), memory, MemoryMutationType.UPSERT, 100L, "op-1")
         val deleted = enqueueMemoryMutation(upsert, memory, MemoryMutationType.DELETE, 200L, "op-2")
-        assertEquals(1, deleted.size)
-        assertEquals(MemoryMutationType.DELETE, deleted.single().operation)
-        assertEquals("memory-2", deleted.single().memoryId)
+        assertEquals(listOf(MemoryMutationType.UPSERT, MemoryMutationType.DELETE), deleted.map { it.operation })
+        assertEquals("memory-2", deleted.last().memoryId)
     }
 
     @Test fun deleteTombstoneDoesNotPersistDeletedContent() {

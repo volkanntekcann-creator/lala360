@@ -67,7 +67,13 @@ internal fun enqueueMemoryMutation(
     )
     // Ownerless legacy entries are immutable history: never deduplicate or rewrite them.
     // New ownerless operations remain local and are appended without claiming old entries.
-    if (resolvedOwner.isBlank()) return current + next
+    if (resolvedOwner.isBlank()) {
+        // Preserve all legacy ownerless records. An existing ownerless tombstone remains terminal.
+        val hasOwnerlessDelete = current.any {
+            sameMemoryScope(it, "", item.id) && it.operation == MemoryMutationType.DELETE
+        }
+        return if (hasOwnerlessDelete) current else current + next
+    }
     val scoped = current.filter { sameMemoryScope(it, resolvedOwner, item.id) }
     val existingDelete = scoped.filter { it.operation == MemoryMutationType.DELETE }
         .maxWithOrNull(memoryOutboxOrder)
