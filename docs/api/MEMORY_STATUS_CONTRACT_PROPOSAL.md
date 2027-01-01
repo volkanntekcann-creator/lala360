@@ -7,7 +7,7 @@
 
 ## 1. Önerilen en küçük yanıt sözleşmesi
 
-Mevcut `/v1/chat` başarılı yanıtı `{ data: { reply, memory_source }, request_id }` biçimindedir. `data` içine yalnızca iki alan eklenmesi önerilir:
+Mevcut `/v1/chat` başarılı yanıtı `{ data: { reply, memory_source }, request_id }` biçimindedir. `data` içine yalnızca bir yeni alan — `memory_status` — eklenmesi önerilir. Mevcut `memory_source` alanı notun gerçekten modele verilip verilmediğini belirtmeye devam eder:
 
 ```json
 {
@@ -15,26 +15,24 @@ Mevcut `/v1/chat` başarılı yanıtı `{ data: { reply, memory_source }, reques
     "reply": "Yanıt metni",
     "memory_source": "model",
     "memory_status": "active",
-    "memory_used": true
-  },
+   },
   "request_id": "..."
 }
 ```
 
 - `memory_status`: `active | disabled | unavailable`
-- `memory_used`: boolean; yalnızca bu yanıtın model girdisine en az bir doğrulanmış hafıza notunun gerçekten eklendiğini belirtir.
 - Alan adları API'nin mevcut snake_case biçimini izler. Android tarafındaki model adı `memoryStatus` olabilir.
-- `memory_used=true` yalnızca `memory_status=active` iken mümkündür. `disabled` ve `unavailable` durumlarında daima `false` olmalıdır.
+- Mevcut `memory_source` alanının anlamı sabitlenir: `model), en az bir doğrulanmış notun model girdisine eklendiğini; `none), hiçbir notun eklenmediğini belirtir. `disabled` ve `unavailable` durumlarında `memory_source=none) olmalıdır; `memory_source=model) yalnızca `active` ile birlikte dönebilir.
 - Hafıza sayısı, kayıt kimliği, başlık, içerik, arama skoru, eşleşme metni veya kullanıcı kimliği dönülmez.
 
-**Neden iki alan?** `active` tek başına yalnızca iki izin kapısının açık ve hafıza okuma yolunun kullanılabilir olduğunu anlatır; o yanıtta ilgili bir not bulunduğunu/bağlama eklendiğini kanıtlamaz. `memory_used` bu farkı tek bir boolean ile çözer. Dört-beş ayrı enum veya ayrıntılı neden kodları gereksiz alan/karmaşıklık yaratır.
+**Neden yeni boolean yok?** `active` izin kapılarının açık ve hafıza okuma yolunun kullanılabilir olduğunu anlatır; ilgili notun modele eklenip eklenmediğini mevcut `memory_source` zaten ayırt eder. Bu alanın `model/none` anlamı /v1 sözleşmesinde açıkça korunursa yeni boolean gereksizdir.
 
 ## 2. Durumların kesin anlamı ve öncelik sırası
 
-| `memory_status` | Kesin anlam | `memory_used` |
+| `memory_status` | Kesin anlam | Mevcut `memory_source` |
 |---|---|---|
-| `active` | İstek düzeyindeki istemci izni açık, sunucu izin kaydı geçerli biçimde açık ve hafıza okuma yolu bu yanıt için kullanılabilir. İlgili bir not bulunmuş olması şart değildir. | Gerçekten en az bir doğrulanmış not model girdisine eklendiyse `true`; aksi hâlde `false`. |
-| `disabled` | İstemci izni `false`/eksik/geçersizdir veya sunucu izin kaydı yoktur ya da `enabled=0`'dır. Güvenli varsayılan kapalıdır. | Daima `false`. |
+| `active` | İstek düzeyindeki istemci izni açık, sunucu izin kaydı geçerli biçimde açık ve hafıza okuma yolu bu yanıt için kullanılabilir. İlgili bir not bulunmuş olması şart değildir. | En az bir doğrulanmış not model girdisine eklendiyse `model`; aksi hâlde `none`. |
+| `disabled` | İstemci izni `false`/eksik/geçersizdir veya sunucu izin kaydı yoktur ya da `enabled=0`'dır. Güvenli varsayılan kapalıdır. | Daima `none`. |
 | `unavailable` | İzin/okuma durumu güvenilir biçimde belirlenememiştir: D1 yok/erişilemiyor, izin okuması hata veriyor veya `enabled` beklenen 0/1 dışında bozuk bir değerdir. Hafıza güvenle kullanılamaz. | Daima `false`. |
 
 Değerlendirme sırası:
@@ -43,8 +41,8 @@ Değerlendirme sırası:
 2. İstemci izni `true` ise sunucu izni okunur. Kayıt yok veya `enabled=0` ise `disabled`; `enabled=1` ise devam edilir.
 3. Sunucu izni okunamıyorsa, D1 yapılandırılmamışsa veya değer bozuksa `unavailable` döndürülür.
 4. İki izin açık olsa bile hafıza arama/okuma yolu güvenilir biçimde tamamlanamazsa ve güvenle kullanılabilecek doğrulanmış bir not yoksa `unavailable` döndürülür.
-5. İzin ve okuma yolu sağlıklıysa `active` döndürülür. İlgili not bulunmaması `disabled` değildir; `active + memory_used=false` olarak temsil edilir.
-6. En az bir doğrulanmış not gerçekten model girdisine eklendiyse `active + memory_used=true` döndürülür. Örneğin vektör araması hata verse de D1'den doğrulanmış ve güvenle kullanılabilir istemci-seçimli notlar modele eklenmişse bu yanıt için `active/true` doğrudur.
+5. İzin ve okuma yolu sağlıklıysa `active` döndürülür. İlgili not bulunmaması `disabled) değildir; `active + memory_source=none) olarak temsil edilir.
+6. En az bir doğrulanmış not gerçekten model girdisine eklendiyse `active + memory_source=model` döndürülür. Örneğin vektör araması hata verse de D1'den doğrulanmış ve güvenle kullanılabilir istemci-seçimli notlar modele eklenmişse bu yanıt için `active/model` doğrudur.
 
 **Önemli mevcut kod farkı:** `handleChat` şu anda D1 izin okuma hatasını `serverConsentEnabled=false` yaparak `disabled` gibi ele alıyor; bozuk `enabled` değeri de `=== 1` kontrolünden geçmediği için aynı şekilde kapalıya düşüyor. Bu öneride bunlar, istemci izni açıkken `unavailable` olarak ayrıştırılmalıdır. Bu, mevcut davranışın belgelendiği iddiası değil, önerilen sözleşmenin uygulanması için gereken davranış değişikliğidir.
 
@@ -81,7 +79,7 @@ Mevcut Android `AuthenticatedGatewayClient.chat`, `data.reply` ve `data.memory_s
 Uygulama PR'ından önce iki kanıt birlikte istenmelidir:
 
 1. **Kod incelemesi:** `unwrapGatewayResponse` ve eski/legacy parser'ların bilinmeyen alanları reddetmediği, zorunlu alanları aynı şekilde okuduğu doğrulanır.
-2. **Otomatik regresyon testi:** Mevcut `reply` ve `memory_source` alanlarına `memory_status`/`memory_used` eklendiğinde eski parser'ın aynı yanıt metnini ve kaynak bilgisini ürettiği test edilir. Alan yokken ve bilinmeyen enum değeri varken yeni parser'ın güvenli `unknown` durumuna düştüğü de test edilir.
+2. **Otomatik regresyon testi:** Mevcut `reply` ve `memory_source` alanlarına ``memory_status` eklendiğinde eski parser'ın aynı yanıt metnini ve kaynak bilgisini ürettiği test edilir. Alan yokken ve bilinmeyen enum değeri varken yeni parser'ın güvenli `unknown` durumuna düştüğü de test edilir.
 
 Bunlara ek olarak Android unit testleri ve tam CI/APK derlemesi gerekir. Fiziksel cihaz testi, eski kurulu uygulamayı silmeden/yeniden kurmadan ayrı bir güncelleme-uyumluluk kontrolü olarak yapılabilir; bu sözleşme önerisi cihaz testi yapılmış sayılmaz.
 
@@ -91,13 +89,13 @@ Teknik HTTP kodu, D1, SQL, JWT, `MEMORY_CONSENT_UNAVAILABLE` veya sağlayıcı h
 
 | Durum | Kullanıcıya gösterilecek tek cümle |
 |---|---|
-| `active` + `memory_used=true` | “Bu yanıtta kayıtlı hafıza notların kullanıldı.” |
-| `active` + `memory_used=false` | “Hafıza iznin açık; bu soruyla ilgili kullanılabilir bir kayıtlı not bulunmadı.” |
+| `active` + `memory_source=model` | “Bu yanıtta kayıtlı hafıza notların kullanıldı.” |
+| `active`  | “Hafıza iznin açık; bu soruyla ilgili kullanılabilir bir kayıtlı not bulunmadı.” |
 | `disabled` | “Hafıza izni etkin olmadığı için bu yanıtta kayıtlı notların kullanılmadı.” |
 | `unavailable` | “Hafıza şu anda doğrulanamadığı için bu yanıtta kayıtlı notların kullanılmadı.” |
 | Alan eksik/bilinmeyen değer | “Bu yanıt için hafıza durumu bildirilemedi.” |
 
-Mesajlar yanıt balonuna bağlı küçük bir durum satırı/badge olarak gösterilebilir. `memory_source` ile karıştırılmamalıdır: mevcut `memory_source` yanıt metninin hafıza kaynağı/provenans bilgisidir; `memory_status` izin ve hafıza kullanılabilirliği, `memory_used` ise bu yanıtta gerçek kullanım bilgisidir.
+Mesajlar yanıt balonuna bağlı küçük bir durum satırı/badge olarak gösterilebilir. `memory_source` ile karıştırılmamalıdır: mevcut `memory_source` yanıt metninin hafıza kaynağı/provenans bilgisidir; `memory_status` izin ve hafıza kullanılabilirliği, `memory_source` ise bu yanıtta gerçek kullanım bilgisidir.
 
 ## 8. Gizlilik ve bilgi minimizasyonu
 
@@ -112,12 +110,12 @@ Mesajlar yanıt balonuna bağlı küçük bir durum satırı/badge olarak göste
 
 Uygulama PR'ında en az şu testler istenir:
 
-1. İstemci izni `false): `disabled/false`; model girdisinde hafıza yok.
+1. İstemci izni `false): `disabled/none`; model girdisinde hafıza yok.
 2. İstemci izni eksik veya boolean dışı: `disabled/false); fail-closed.
 3. Sunucu izin satırı yok: `disabled/false); varsayılan kapalı.
-4. Sunucu `enabled=0): `disabled/false`.
-5. İstemci izni açık, sunucu `enabled=1), ilgili kayıt başarıyla bulunup modele eklenmiş: `active/true`.
-6. İki izin açık, retrieval başarıyla tamamlanmış ama ilgili not bulunamamış: `active/false`.
+4. Sunucu `enabled=0): `disabled/none`.
+5. İstemci izni açık, sunucu `enabled=1), ilgili kayıt başarıyla bulunup modele eklenmiş: `active/model`.
+6. İki izin açık, retrieval başarıyla tamamlanmış ama ilgili not bulunamamış: `active/none`.
 7. İstemci izni açıkken D1 izin okuması hata veriyor: sohbet `200), `unavailable/false), user-only geçmiş; model girdisinde hafıza yok.
 8. İstemci izni açıkken sunucu `enabled` değeri bozuk: sohbet `200), `unavailable/false), hafıza yok.
 9. D1 seçili hafıza sorgusu hata veriyor: uygulama PR'ında hata yakalanır; sohbet `200), `unavailable/false), user-only geçmiş.
@@ -141,6 +139,6 @@ Uygulama PR'ında en az şu testler istenir:
 
 ## 10. Açık kararlar ve uygulama sınırı
 
-Bu önerideki tercih: **`memory_status` + `memory_used` iki alanı, yalnızca `/v1/chat` başarılı yanıtına eklemek.** Daha ayrıntılı `disabled_reason`, hafıza sayısı veya arıza kodu alanları önerilmez.
+Bu önerideki tercih: **`memory_status` tek yeni alanı, yalnızca `/v1/chat` başarılı yanıtına eklemek.** Daha ayrıntılı `disabled_reason`, hafıza sayısı veya arıza kodu alanları önerilmez.
 
 İnceleme sırasında bu eşleme veya mesajlar değiştirilirse karar kaydına işlenmelidir. Onay verilse bile bu belge tek başına kod değişikliği yetkisi vermez. Uygulama için ayrıca açık onay alınır; onay öncesinde Worker, Android, API, şema, migration, D1/Vectorize veya canlı ortam değiştirilmez.
