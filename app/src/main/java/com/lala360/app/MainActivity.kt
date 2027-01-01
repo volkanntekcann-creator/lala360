@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
             var isSending by remember { mutableStateOf(false) }
 
             LaunchedEffect(session?.userId, gatewayUrl) {
+                pendingTransferPreview = null
                 val active = session
                 if (active == null || !gatewayUrl.startsWith("https://", ignoreCase = true)) {
                     memoryTransferEnabled = false
@@ -319,7 +320,9 @@ class MainActivity : ComponentActivity() {
                 onReviewPendingTransfers = {
                     val current = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
                     pendingTransferPreview = if (current.isValid) createMemoryTransferPreview(current.entries, session?.userId.orEmpty()) else null
+                    if (pendingTransferPreview == null) Toast.makeText(this@MainActivity, "Bu hesap için aktarılmayı bekleyen not yok.", Toast.LENGTH_SHORT).show()
                 },
+                onDismissPendingTransferPreview = { pendingTransferPreview = null },
                 onCancelPendingTransfer = { operationId ->
                     val current = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
                     if (current.isValid) {
@@ -380,7 +383,7 @@ class MainActivity : ComponentActivity() {
                                 val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
                                 syncPendingMemories(
                                     store, api, activeSession.userId,
-                                    allowUpserts = memoryTransferEnabled && !consentLoading
+                                    allowUpserts = false
                                 )
                             }
                         }
@@ -591,6 +594,7 @@ private fun LalaApp(
     isSigningIn: Boolean,
     signInError: String?,
     consentLoading: Boolean,
+    pendingTransferPreview: MemoryTransferPreview?,
     onGoogleSignIn: () -> Unit,
     onGoogleSignOut: () -> Unit,
     onSend: (String, Boolean) -> Unit,
@@ -599,6 +603,10 @@ private fun LalaApp(
     onStopSpeak: () -> Unit,
     onSaveSettings: (String, String) -> Boolean,
     onMemoryTransferChanged: (Boolean) -> Unit,
+    onReviewPendingTransfers: () -> Unit,
+    onConfirmPendingTransfers: (MemoryTransferPreview) -> Unit,
+    onCancelPendingTransfer: (String) -> Unit,
+    onDismissPendingTransferPreview: () -> Unit,
     onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit,
     onClear: () -> Unit
@@ -711,7 +719,9 @@ private fun LalaApp(
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(
                         gatewayUrl, clientToken, memoryTransferEnabled, onSaveSettings, onMemoryTransferChanged,
-                        sessionUserId, isSigningIn, signInError, onGoogleSignIn, onGoogleSignOut, consentLoading
+                        sessionUserId, isSigningIn, signInError, onGoogleSignIn, onGoogleSignOut, consentLoading,
+                        pendingTransferPreview, onReviewPendingTransfers, onConfirmPendingTransfers,
+                        onCancelPendingTransfer, onDismissPendingTransferPreview
                     )
                 }
             }
@@ -1133,7 +1143,12 @@ private fun GatewaySettingsScreen(
     signInError: String?,
     onGoogleSignIn: () -> Unit,
     onGoogleSignOut: () -> Unit,
-    consentLoading: Boolean
+    consentLoading: Boolean,
+    pendingTransferPreview: MemoryTransferPreview?,
+    onReviewPendingTransfers: () -> Unit,
+    onConfirmPendingTransfers: (MemoryTransferPreview) -> Unit,
+    onCancelPendingTransfer: (String) -> Unit,
+    onDismissPendingTransferPreview: () -> Unit
 ) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
@@ -1231,13 +1246,14 @@ private fun GatewaySettingsScreen(
         pendingTransferPreview?.let { preview ->
             val dateFormat = remember { SimpleDateFormat("dd.MM.yyyy", Locale("tr", "TR")) }
             AlertDialog(
-                onDismissRequest = { /* Closing the preview leaves every outbox entry untouched. */ },
+                onDismissRequest = onDismissPendingTransferPreview,
                 title = { Text("Hafıza aktarımını incele") },
                 text = {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("${preview.entries.size} not aktarılmak üzere seçili.")
                         Text("Tarih aralığı: ${dateFormat.format(Date(preview.oldestCreatedAtMillis))} – ${dateFormat.format(Date(preview.newestCreatedAtMillis))}",
                             style = MaterialTheme.typography.bodySmall)
+                        Text("Aktarımı iptal etmek bu notu telefondan silmez. Daha önce buluta gönderilmiş eski bir sürüm varsa sunucuda kalır.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             preview.entries.forEach { entry ->
@@ -1259,7 +1275,7 @@ private fun GatewaySettingsScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { onReviewPendingTransfers() }) { Text("Şimdi değil") }
+                    TextButton(onClick = onDismissPendingTransferPreview) { Text("Şimdi değil") }
                 }
             )
         }
