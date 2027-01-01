@@ -184,8 +184,8 @@ test("API failure is not converted into a successful baseline and cleanup is sti
 test("fixed per-case cost is not required; token estimate and configured rates are reported", async () => {
   const mock = fakeWorker();
   const result = await runWorkerEval(dataset(), { env, fetchImpl: mock.fetchImpl, vectorizeVerifier: verifier, runId: "cost-run" });
-  assert.equal(result.manifest.usage_source, "estimated_from_character_length_divided_by_four");
-  assert.equal(result.manifest.cost_source, "estimated_from_token_heuristic_and_configured_rates");
+  assert.equal(result.manifest.usage_source, "estimated_chat_and_embedding_tokens_from_character_length");
+  assert.equal(result.manifest.cost_source, "estimated_chat_and_embedding_tokens_from_character_length");
   assert.ok(result.manifest.estimated_cost_usd > 0);
   assert.ok(Object.values(result.traces).every(trace => typeof trace.cost_usd === "number"));
 });
