@@ -633,10 +633,15 @@ test("one user's JWT cannot list, read, update, or delete another user's memory"
   const createdResponse = await worker.fetch(request("/v1/memories", {
     method: "POST", headers: ownerHeaders, body: JSON.stringify({ content: "private note" })
   }), apiEnv({ DB }));
+  assert.equal(createdResponse.status, 201);
   const created = (await createdResponse.json()).data;
 
   const otherList = await worker.fetch(request("/v1/memories?user_id=owner", { headers: otherHeaders }), apiEnv({ DB }));
   assert.deepEqual((await otherList.json()).data, []);
+
+  const otherRead = await worker.fetch(request("/v1/memories/" + created.id, { headers: otherHeaders }), apiEnv({ DB }));
+  assert.equal(otherRead.status, 404);
+  await assertErrorContract(otherRead, "MEMORY_NOT_FOUND");
 
   const otherUpdate = await worker.fetch(request("/v1/memories/" + created.id, {
     method: "PUT", headers: otherHeaders, body: JSON.stringify({ content: "stolen" })
