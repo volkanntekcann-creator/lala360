@@ -188,7 +188,7 @@ async function handleMemoryCleanup(request, env, url, userId, requestId) {
   if (url.pathname === "/v1/memory-cleanup" && request.method === "GET") {
     const result = await env.DB.prepare(
       "SELECT memory_id, status, attempts, next_attempt_at, last_error_code, created_at FROM memory_vector_cleanup WHERE user_id = ? AND status = 'failed' ORDER BY created_at DESC LIMIT 25"
-    ).bind(userId).all();
+    ).bind("owner").all();
     return json(result.results || [], 200, requestId);
   }
   const prefix = "/v1/memory-cleanup/";
