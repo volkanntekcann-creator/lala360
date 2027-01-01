@@ -7,7 +7,7 @@
 
 ## Karar
 
-Hafıza yazma işlemi, sunucu tarafındaki izin veya gerekli D1 izin okuması doğrulanamadığında **503 Service Unavailable ile durur**. Aynı durumda sohbet, güvenli biçimde hafızasız devam eder: kullanıcı geçmişi korunabilir; izin koşulu sağlanmayan assistant geçmişi ve hafıza notları modele aktarılmaz.
+Hafıza yazma işlemi, izin durumunun bozuk olması veya gerekli D1 izin okumasının başarısız olması nedeniyle izin doğrulanamadığında **503 Service Unavailable ile durur**. İzin kaydının açıkça bulunmaması ya da kapalı olması ise ayrı bir ret durumudur ve mevcut sözleşmede **403** döndürür; 503 ile karıştırılmamalıdır. Bu hata koşullarında sohbet endpoint'i güvenli biçimde hafızasız devam eder: kullanıcı geçmişi korunabilir; izin koşulu sağlanmayan assistant geçmişi ve hafıza notları modele aktarılmaz.
 
 Bu karar, yazma işlemini sessizce başarılı göstermemeyi ve hafıza katmanındaki belirsizliği sohbetin tamamını kullanılamaz hâle getirmeden sınırlandırmayı amaçlar.
 
@@ -29,7 +29,7 @@ Kullanıcı, hafıza yazımı başarısız olduğunda konuşmanın devam etmesin
 |---|---|---|
 | D1 izin kaydı okunamazsa sohbet 200 ile devam eder ve yalnızca izinli user geçmişi modele aktarılır. | **Testle kanıtlandı — sentetik** | PR #199 birleşik Worker regresyonu; fake-D1 izin okuma hatası enjekte edilir. Gerçek Cloudflare D1 arızası testi değildir. |
 | Aynı D1 izin okuma hatasında hafıza POST işlemi 503 `MEMORY_CONSENT_UNAVAILABLE` döndürür ve kayıt oluşmaz. | **Testle kanıtlandı — sentetik** | PR #199 birleşik Worker regresyonu; fake-D1 hata enjeksiyonu. |
-| İzin kapalıysa veya geçersizse hafıza yazımı fail-closed reddedilir; atomik INSERT/UPDATE izin koşulları yazma anında izni yeniden kontrol eder. | **Testle kanıtlandı — sentetik + kod incelemesi** | PR #199 POST/PUT izin ve yarış regresyonları; fake-D1 interleaving. Gerçek D1 eşzamanlılık testi yapılmış değildir. |
+| İzin açıkça kapalı/eksikse yazma 403 ile; izin değeri bozuksa veya D1 izin okuması başarısızsa 503 ile fail-closed reddedilir. Atomik INSERT/UPDATE koşulları yazma anında izni yeniden kontrol eder. | **Testle kanıtlandı — sentetik + kod incelemesi** | PR #199 POST/PUT izin ve yarış regresyonları; fake-D1 interleaving. Gerçek D1 eşzamanlılık testi yapılmış değildir. |
 | Sunucu izin okuması başarısız olduğunda assistant geçmişi düşürülür; user geçmişiyle sohbet devam eder. | **Testle kanıtlandı — sentetik** | PR #199 birleşik regresyonları ve PR #201 geçmiş/izin regresyonları. |
 | Yazmanın durdurulması, tutarsız/yarım hafıza riskini azaltır; hafızasız sohbetin sürmesi temel sohbet değerini korur. | **Tasarım kararı / gerekçe** | Test sonucu değil; ürün ve güvenlik tercihidir. |
 | Sessiz hafıza kaybı algısı kullanıcı güvenini zedeleyebilir. | **Ürün riski — henüz kullanıcı araştırmasıyla ölçülmedi** | Nitel risk değerlendirmesidir; nicel kullanıcı araştırması sonucu değildir. |
