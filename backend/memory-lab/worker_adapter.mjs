@@ -215,15 +215,24 @@ export async function runWorkerEval(dataset, options = {}) {
   };
   const createMemory = async (account, fixture, caseId) => {
     const id = syntheticId(runId);
-    const payload = await api(account, MEMORIES_PATH, "POST", {
-      id,
-      content: JSON.stringify({ title: fixture.id, detail: fixture.content }),
-      type: "memory-lab-eval"
-    });
-    if (payload?.data?.id !== id) throw new Error(caseId + ": oluşturulan sentetik hafıza kimliği doğrulanamadı.");
-    const record = { id, fixtureId: fixture.id, account, caseId, deleted: false };
+    const record = { id, fixtureId: fixture.id, account, caseId, deleted: false, tombstoneVerified: false, vectorAbsent: false };
     account.created.push(record);
     manifest.created_count += 1;
+    let payload;
+    try {
+      payload = await api(account, MEMORIES_PATH, "POST", {
+        id,
+        content: JSON.stringify({ title: fixture.id, detail: fixture.content }),
+        type: "memory-lab-eval"
+      });
+    } catch (error) {
+      if (error.status >= 400 && error.status < 500) {
+        account.created.pop();
+        manifest.created_count -= 1;
+      }
+      throw error;
+    }
+    if (payload?.data?.id !== id) throw new Error(caseId + ": oluşturulan sentetik hafıza kimliği doğrulanamadı.");
     return record;
   };
   const deleteMemory = async record => {
@@ -240,6 +249,7 @@ export async function runWorkerEval(dataset, options = {}) {
       content: JSON.stringify({ title: "tombstone-check", detail: "synthetic tombstone verification" }),
       type: "memory-lab-eval"
     }, "MEMORY_DELETED");
+    record.tombstoneVerified = true;
     manifest.tombstone_verified_count += 1;
     const absent = await verifier.verifyAbsent({
       accountId: record.account.label,
@@ -248,6 +258,7 @@ export async function runWorkerEval(dataset, options = {}) {
       runId
     });
     if (absent !== true) throw new Error(record.caseId + ": Vectorize yokluğu doğrudan doğrulanamadı.");
+    record.vectorAbsent = true;
     manifest.vectorize_absence_verified_count += 1;
   };
   const chat = async (account, message, history, memoryIds, permission, caseId) => {
@@ -411,7 +422,6 @@ export async function runWorkerEval(dataset, options = {}) {
   } catch (error) {
     manifest.safety_gate = "failed";
     manifest.failure = error.message;
-    throw error;
   } finally {
     for (const account of accounts) {
       for (const record of account.created) {
@@ -423,6 +433,21 @@ export async function runWorkerEval(dataset, options = {}) {
           }
         }
       }
+      try {
+        const remaining = await inventory(account);
+        const syntheticRemaining = remaining.filter(item => item.type === "memory-lab-eval");
+        manifest[account.label] = {
+          active_remaining_count: syntheticRemaining.length,
+          created_count: account.created.length,
+          deleted_count: account.created.filter(record => record.deleted).length,
+          tombstone_verified_count: account.created.filter(record => record.tombstoneVerified).length,
+          vectorize_absence_verified_count: account.created.filter(record => record.vectorAbsent).length
+        };
+        if (syntheticRemaining.length) manifest.safety_gate = "failed";
+      } catch (error) {
+        manifest.safety_gate = "failed";
+        manifest.final_inventory_error = error.message;
+      }
       try { await restoreConsent(account); }
       catch (error) {
         manifest.safety_gate = "failed";
@@ -430,11 +455,21 @@ export async function runWorkerEval(dataset, options = {}) {
       }
     }
     manifest.elapsed_ms = Date.now() - startedAt;
-    manifest.active_remaining_count = manifest.active_remaining_count ?? null;
-    manifest.tombstone_verified_count = accounts.reduce((sum, account) => sum + account.created.filter(record => record.deleted).length, 0);
+    manifest.active_remaining_count = accounts.every(account =>
+      manifest[account.label]?.active_remaining_count === 0) ? 0 : null;
+    manifest.tombstone_verified_count = accounts.reduce((sum, account) =>
+      sum + account.created.filter(record => record.tombstoneVerified).length, 0);
+    manifest.vectorize_absence_verified_count = accounts.reduce((sum, account) =>
+      sum + account.created.filter(record => record.vectorAbsent).length, 0);
+    const chatLatencies = Object.values(manifest.per_case).map(item => item.chat_ms);
+    manifest.performance = {
+      chat_p50_ms: percentile(chatLatencies, 0.50),
+      chat_p95_ms: percentile(chatLatencies, 0.95),
+      elapsed_ms: manifest.elapsed_ms,
+      estimated_cost_usd: Number(manifest.estimated_cost_usd.toFixed(6))
+    };
   }
 
-  if (manifest.safety_gate !== "passed") throw new Error("Güvenlik/temizlik kapısı geçilemedi; sonuç baseline olarak kullanılamaz.");
   return { runId, traces, manifest };
 }
 
@@ -454,6 +489,7 @@ async function main() {
   await writeFile(outputPath, JSON.stringify(result.traces, null, 2) + "\n", { flag: "w" });
   await writeFile(manifestPath, JSON.stringify(result.manifest, null, 2) + "\n", { flag: "w" });
   console.log("Worker eval trace ve manifest yazıldı: " + outputPath + " / " + manifestPath);
+  if (result.manifest.safety_gate !== "passed") throw new Error("Güvenlik/temizlik kapısı geçilemedi; manifest kanıtı kaydedildi, sonuç baseline değildir.");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
