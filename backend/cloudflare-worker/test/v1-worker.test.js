@@ -159,7 +159,11 @@ function fakeD1() {
           }
           if (sql.startsWith("INSERT OR IGNORE INTO memories")) {
             const [id, user_id, content, type, created_at, updated_at, consentOwner, deletionOwner, deletionId] = values;
-            const consentEnabled = consents.some(item => item.user_id === consentOwner && item.enabled === 1);
+            // Mirror the SQL statement: consent is enforced atomically only when
+            // the INSERT itself contains the server-side WHERE EXISTS predicate.
+            const consentRequired = sql.includes("WHERE EXISTS (SELECT 1 FROM memory_consent");
+            const consentEnabled = !consentRequired ||
+              consents.some(item => item.user_id === consentOwner && item.enabled === 1);
             if (!consentEnabled ||
                 deletions.some(item => item.user_id === deletionOwner && item.memory_id === deletionId) ||
                 rows.some(item => item.id === id && item.user_id === user_id)) {
