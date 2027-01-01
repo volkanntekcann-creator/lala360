@@ -18,7 +18,7 @@ Google oturumlu sürüm pilot kullanıcılara ulaştırılıp Google giriş, otu
 
 - L-01 teknik kanıt denetimi kullanıcı tarafından tamamlandı kabul edildi.
 - Bu dokümantasyon değişikliği yalnızca `README.md` ve bu dosyanın güncel üst referans bölümünü kapsar; eski tarihsel kayıtlar silinmez.
-- Dokümantasyon PR'ı açılınca diff, yukarıdaki referans ve kullanıcı tarafından onaylanan ifadelerle karşılaştırılacaktır. PR merge edilmediği sürece L-01 dokümantasyon kapanışı tamamlanmış sayılmayacaktır.
+- PR #200 diff'i, kullanıcı tarafından onaylanan mimari referans ve ifade hassasiyetleriyle karşılaştırıldı; kapsam yalnızca `README.md` ve `DURUM.md` üst referans bölümüdür. Bu diff incelemesiyle L-01 dokümantasyon işi kapanış adayıdır; PR merge kararı ayrı kullanıcı onay kapısıdır.
 
 ## Takip kayıtları
 
