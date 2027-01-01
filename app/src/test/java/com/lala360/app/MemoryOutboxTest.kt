@@ -283,8 +283,16 @@ class MemoryTransferApprovalTest {
 
     @Test fun failedTransferRetainsOutboxUntilExactServerAcknowledgement() {
         val current = listOf(entry("one"), entry("two"))
-        val afterFailure = current
-        assertEquals(current, afterFailure)
-        assertEquals(listOf("two"), acknowledgeMemoryMutation(afterFailure, "one").map { it.operationId })
+        assertEquals(current, acknowledgeMemoryMutation(current, "failed-operation"))
+        assertEquals(listOf("two"), acknowledgeMemoryMutation(current, "one").map { it.operationId })
+    }
+
+    @Test fun sequentialApprovalKeepsRemainingSnapshotItemsValidAfterExactAcknowledgement() {
+        val original = listOf(entry("one"), entry("two"))
+        val preview = createMemoryTransferPreview(original, "account-a")!!
+        val afterFirstAck = acknowledgeMemoryMutation(original, "one")
+        val secondOnly = preview.copy(operationIds = listOf("two"), entries = listOf(preview.entries[1]))
+        val selected = validateMemoryTransferApproval(afterFirstAck, secondOnly, "account-a")
+        assertEquals(listOf("two"), selected?.map { it.operationId })
     }
 }
