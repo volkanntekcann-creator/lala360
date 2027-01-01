@@ -134,7 +134,8 @@ export async function runWorkerEval(dataset, options = {}) {
   const verifier = options.vectorizeVerifier;
   if (!verifier || typeof verifier.verifyAbsent !== "function" ||
       typeof verifier.source !== "string" || !verifier.source.trim() ||
-      typeof verifier.method !== "string" || !verifier.method.trim()) {
+      typeof verifier.method !== "string" || !verifier.method.trim() ||
+      typeof verifier.vectorIdSource !== "string" || !verifier.vectorIdSource.trim()) {
     throw new Error("VECTORIZE_ABSENCE_VERIFIER_REQUIRED: doğrudan Vectorize yokluk doğrulayıcısı olmadan hiçbir sentetik kayıt oluşturulmaz.");
   }
 
@@ -163,7 +164,7 @@ export async function runWorkerEval(dataset, options = {}) {
     active_remaining_count: null,
     tombstone_verified_count: 0,
     vectorize_absence_verified_count: 0,
-    vectorize_verifier: { source: verifier.source, method: verifier.method },
+    vectorize_verifier: { source: verifier.source, method: verifier.method, vector_id_source: verifier.vectorIdSource },
     vectorize_absence_status: "pending",
     per_case: {},
     usage_source: "token_estimate_from_text_length",
@@ -270,9 +271,12 @@ export async function runWorkerEval(dataset, options = {}) {
     const inputTokens = tokenEstimate(JSON.stringify(prompt));
     const outputTokens = tokenEstimate(payload.data.reply);
     const usage = payload.data.usage;
-    const actualInput = Number(usage?.input_tokens ?? usage?.prompt_tokens);
-    const actualOutput = Number(usage?.output_tokens ?? usage?.completion_tokens);
-    const hasActualUsage = Number.isFinite(actualInput) && actualInput >= 0 && Number.isFinite(actualOutput) && actualOutput >= 0;
+    const rawInput = usage?.input_tokens ?? usage?.prompt_tokens;
+    const rawOutput = usage?.output_tokens ?? usage?.completion_tokens;
+    const actualInput = Number(rawInput);
+    const actualOutput = Number(rawOutput);
+    const hasActualUsage = typeof rawInput === "number" && Number.isFinite(actualInput) && actualInput >= 0 &&
+      typeof rawOutput === "number" && Number.isFinite(actualOutput) && actualOutput >= 0;
     const tokensIn = hasActualUsage ? actualInput : inputTokens;
     const tokensOut = hasActualUsage ? actualOutput : outputTokens;
     const cost = (tokensIn * inputRate + tokensOut * outputRate) / 1_000_000;
@@ -348,7 +352,11 @@ export async function runWorkerEval(dataset, options = {}) {
         retrieval_strategy: result.trace.retrieval_strategy || "none",
         retrieval_model: result.trace.retrieval_model || null,
         retrieval_scores: (result.trace.retrieval_scores || []).map(entry => ({
-          id: serverToFixture.get(entry.id) || entry.id,
+          id: (() => {
+            const mapped = serverToFixture.get(entry.id);
+            if (!mapped) throw new Error(item.id + ": retrieval score içinde bilinmeyen hafıza kimliği görüldü.");
+            return mapped;
+          })(),
           score: typeof entry.score === "number" ? entry.score : null
         })),
         context_source: result.trace.context_source,
@@ -371,8 +379,8 @@ export async function runWorkerEval(dataset, options = {}) {
       };
       for (const record of records) await deleteMemory(record);
       const remaining = await inventory(account);
-      if (remaining.some(memory => records.some(record => record.id === memory.id))) {
-        throw new Error(item.id + ": vaka temizliği sonrasında aktif sentetik kayıt kaldı.");
+      if (remaining.length) {
+        throw new Error(item.id + ": vaka temizliği sonrasında test hesabında aktif kayıt kaldı; deney durduruldu.");
       }
       assertWithinBudget();
     }
@@ -436,14 +444,16 @@ export async function runWorkerEval(dataset, options = {}) {
       try {
         const remaining = await inventory(account);
         const syntheticRemaining = remaining.filter(item => item.type === "memory-lab-eval");
+        const unexpectedActive = remaining.filter(item => item.type !== "memory-lab-eval");
         manifest[account.label] = {
           active_remaining_count: syntheticRemaining.length,
+          unexpected_active_count: unexpectedActive.length,
           created_count: account.created.length,
           deleted_count: account.created.filter(record => record.deleted).length,
           tombstone_verified_count: account.created.filter(record => record.tombstoneVerified).length,
           vectorize_absence_verified_count: account.created.filter(record => record.vectorAbsent).length
         };
-        if (syntheticRemaining.length) manifest.safety_gate = "failed";
+        if (syntheticRemaining.length || unexpectedActive.length) manifest.safety_gate = "failed";
       } catch (error) {
         manifest.safety_gate = "failed";
         manifest.final_inventory_error = error.message;
@@ -465,6 +475,7 @@ export async function runWorkerEval(dataset, options = {}) {
     manifest.performance = {
       chat_p50_ms: percentile(chatLatencies, 0.50),
       chat_p95_ms: percentile(chatLatencies, 0.95),
+      pooled_chat_p95_ms: percentile(chatLatencies, 0.95),
       elapsed_ms: manifest.elapsed_ms,
       estimated_cost_usd: Number(manifest.estimated_cost_usd.toFixed(6))
     };
