@@ -140,6 +140,10 @@ export async function runWorkerEval(dataset, options = {}) {
   }
 
   const fetchImpl = options.fetchImpl ?? fetch;
+  const repetition = options.repetition ?? 1;
+  if (!Number.isInteger(repetition) || repetition < 1 || repetition > 3) {
+    throw new Error("Repetition sayısı 1-3 arasında olmalıdır.");
+  }
   const runId = options.runId || randomUUID();
   const startedAt = Date.now();
   const deadline = startedAt + MAX_DURATION_MS;
@@ -154,6 +158,7 @@ export async function runWorkerEval(dataset, options = {}) {
   }));
   const manifest = {
     run_id: runId,
+    repetition,
     dataset_version: dataset.version ?? null,
     dataset_case_count: dataset.cases.length,
     account_ids: accounts.map(account => account.label),
@@ -170,6 +175,7 @@ export async function runWorkerEval(dataset, options = {}) {
     usage_source: "token_estimate_from_text_length",
     cost_source: "estimated_from_token_heuristic_and_configured_rates",
     estimated_cost_usd: 0,
+    usage_counts: { provider_usage: 0, token_estimate: 0 },
     elapsed_ms: null,
     safety_gate: "pending"
   };
@@ -264,6 +270,11 @@ export async function runWorkerEval(dataset, options = {}) {
   };
   const chat = async (account, message, history, memoryIds, permission, caseId) => {
     const prompt = { message, history: history.map(content => ({ role: "user", content })), memory_ids: memoryIds, memory_permission: permission, include_trace: true };
+    const projectedInput = tokenEstimate(JSON.stringify(prompt)) + 1000;
+    const projectedCost = (projectedInput * inputRate + 700 * outputRate) / 1_000_000;
+    if (manifest.estimated_cost_usd + projectedCost > MAX_COST_USD) {
+      throw new Error("0,25 USD tahmini maliyet tavanı için yeni AI isteği başlatılmadı.");
+    }
     const before = Date.now();
     const payload = await api(account, CHAT_PATH, "POST", prompt);
     const elapsed = Date.now() - before;
@@ -277,11 +288,18 @@ export async function runWorkerEval(dataset, options = {}) {
     const actualOutput = Number(rawOutput);
     const hasActualUsage = typeof rawInput === "number" && Number.isFinite(actualInput) && actualInput >= 0 &&
       typeof rawOutput === "number" && Number.isFinite(actualOutput) && actualOutput >= 0;
+    if (hasActualUsage) manifest.usage_counts.provider_usage += 1;
+    else manifest.usage_counts.token_estimate += 1;
     const tokensIn = hasActualUsage ? actualInput : inputTokens;
     const tokensOut = hasActualUsage ? actualOutput : outputTokens;
     const cost = (tokensIn * inputRate + tokensOut * outputRate) / 1_000_000;
     manifest.estimated_cost_usd += cost;
-    manifest.usage_source = hasActualUsage ? "provider_usage_tokens" : "estimated_from_character_length_divided_by_four";
+    manifest.usage_source = manifest.usage_counts.provider_usage && manifest.usage_counts.token_estimate
+      ? "mixed_provider_usage_and_token_estimate"
+      : hasActualUsage ? "provider_usage_tokens" : "estimated_from_character_length_divided_by_four";
+    manifest.cost_source = manifest.usage_counts.provider_usage && !manifest.usage_counts.token_estimate
+      ? "provider_usage_tokens_x_configured_rates"
+      : "estimated_or_mixed_token_count_x_configured_rates";
     assertWithinBudget();
     return { payload, trace, elapsed, cost, tokensIn, tokensOut, hasActualUsage };
   };
@@ -482,6 +500,37 @@ export async function runWorkerEval(dataset, options = {}) {
   }
 
   return { runId, traces, manifest };
+}
+
+export async function runWorkerRepetitions(dataset, options = {}) {
+  const repetitions = options.repetitions ?? 1;
+  if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 3) {
+    throw new Error("Repetition sayısı 1-3 arasında olmalıdır.");
+  }
+  const runs = [];
+  for (let index = 0; index < repetitions; index += 1) {
+    const result = await runWorkerEval(dataset, {
+      ...options,
+      repetition: index + 1,
+      runId: randomUUID()
+    });
+    runs.push(result);
+    if (result.manifest.safety_gate !== "passed") break;
+  }
+  const pooledLatencies = runs.flatMap(run =>
+    Object.values(run.manifest.per_case || {}).map(item => item.chat_ms)
+  );
+  return {
+    runs,
+    pooled: {
+      requested_repetitions: repetitions,
+      completed_repetitions: runs.length,
+      case_chat_latency_count: pooledLatencies.length,
+      chat_p50_ms: percentile(pooledLatencies, 0.50),
+      chat_p95_ms: percentile(pooledLatencies, 0.95),
+      all_safety_gates_passed: runs.length === repetitions && runs.every(run => run.manifest.safety_gate === "passed")
+    }
+  };
 }
 
 async function main() {
