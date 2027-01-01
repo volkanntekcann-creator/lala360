@@ -252,6 +252,6 @@ test("unverified Vectorize absence fails the safety gate and preserves cleanup e
   assert.equal(result.manifest.safety_gate, "failed");
   assert.match(result.manifest.failure, /Vectorize yokluğu doğrudan doğrulanamadı/);
   assert.equal(result.manifest.active_remaining_count, 0);
-  assert.equal(result.manifest.tombstone_verified_count, 1);
+  assert.equal(result.manifest.tombstone_verified_count, 2);
   assert.equal(result.manifest.vectorize_absence_verified_count, 0);
 });
