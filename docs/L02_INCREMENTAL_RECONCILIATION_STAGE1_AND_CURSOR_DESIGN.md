@@ -128,7 +128,7 @@ Aşama 2 yalnız tasarımdır. Aşağıdaki tablo/alanlar öneridir; migration, 
 
 ### Önerilen state kaydı
 
-Önerilen additive tablo (nihai migration SQL'i değil):
+Önerilen additive tablo (nihai migration SQL'i değil; yalnızca tasarım örneği):
 
 ```sql
 CREATE TABLE memory_reconcile_state (
@@ -136,73 +136,177 @@ CREATE TABLE memory_reconcile_state (
   cycle_id TEXT,
   cycle_max_user_id TEXT,
   last_user_id TEXT,
+  cycle_started_at TEXT,
+  cycle_completed_at TEXT,
   lease_token TEXT,
   lease_until TEXT,
   lease_heartbeat_at TEXT,
-  cycle_started_at TEXT,
   users_scanned INTEGER NOT NULL DEFAULT 0,
   users_succeeded INTEGER NOT NULL DEFAULT 0,
   users_failed INTEGER NOT NULL DEFAULT 0,
+  users_skipped INTEGER NOT NULL DEFAULT 0,
   last_cycle_completed_at TEXT,
   updated_at TEXT NOT NULL
 );
 ```
 
 - Tek state key: `global`.
-- `cycle_id` her yeni tarama turunda benzersizdir.
+- `cycle_id` her tur için benzersizdir. `cycle_completed_at IS NULL` turu aktif, dolu olması tamamlanmış turu belirtir.
 - `cycle_max_user_id` tur başında sabitlenir; aynı turda üst sınır değişmez.
-- `last_user_id` BINARY leksikografik sıralama ile ilerler; sorgu ve karşılaştırma aynı collation kullanır.
-- Lease alanları aynı worker çalışmasının sahibi ve süresini tutar.
-- Tur sayaçları ve son tamamlanan tur zamanı gözlemlenebilirlik içindir.
-- Kullanıcı hafıza içeriği, memory ID veya ham hata metni bu tabloda tutulmaz.
+- `last_user_id` BINARY leksikografik sıralamayla ilerler; seçim ve karşılaştırma aynı collation kullanır.
+- Lease alanları worker sahipliğini ve zaman sınırını tutar. Bütün zamanlar sabit biçimli UTC ISO-8601 metni olmalıdır; metinsel karşılaştırma bu biçime dayanır.
+- `users_scanned = users_succeeded + users_failed + users_skipped` olmalıdır. Bu sayaçlar yalnız lease-fenced cursor update içinde birlikte değiştirilir.
+- Kullanıcı hafıza içeriği, memory ID veya ham hata metni bu tabloda tutulmaz. `last_user_id` ve `cycle_max_user_id` yalnız cursor sınırlarıdır.
+- Tablo, alanlar ve SQL örnekleri Aşama 2 tasarımıdır; migration onayı değildir.
 
-### Tur başlangıcı ve sabit üst sınır
+### Tur başlangıcı ve uygulanabilir seçim sorguları
 
-1. Lease alındıktan sonra yeni tur başlatılacaksa, o anda `memory_consent.enabled = 1` olan ve en az bir tombstone olmayan hafıza kaydı bulunan kullanıcıların en büyük `user_id` değeri `cycle_max_user_id` olarak yakalanır.
-2. Tur boyunca sayfa sorgusu yalnızca `last_user_id < user_id <= cycle_max_user_id` aralığını tarar. Kullanıcı kimliği sıralaması BINARY collation ile tutarlı olmalıdır.
-3. `cycle_max_user_id` sonradan gelen kullanıcılarla büyütülmez. Üst sınırdan büyük yeni kullanıcılar bir sonraki tura kalır.
-4. Tur başladıktan sonra eklenen ve ID'si mevcut cursor ile üst sınır arasında kalan kullanıcı, cursor henüz o ID'yi geçmediyse bu tura dahil olabilir. Cursor gerisinde kalan yeni kullanıcı bir sonraki tura kalır. Bu davranış tasarımda açıkça kabul edilir.
-5. Cursor üst sınıra ulaşıp başka uygun kullanıcı kalmadığında tur tamamlanır; `last_cycle_completed_at` yazılır ve sonraki tur için cursor sıfırlanır.
+Lease sahibi worker, yeni tur başlatırken aşağıdaki sorguyla o anda izinli ve en az bir tombstone olmayan notu bulunan kullanıcıların üst sınırını yakalar:
+
+```sql
+SELECT MAX(mc.user_id COLLATE BINARY) AS cycle_max_user_id
+FROM memory_consent mc
+WHERE mc.enabled = 1
+  AND EXISTS (
+    SELECT 1
+    FROM memories m
+    WHERE m.user_id = mc.user_id
+      AND NOT EXISTS (
+        SELECT 1
+        FROM memory_deletions d
+        WHERE d.user_id = m.user_id
+          AND d.memory_id = m.id
+      )
+  );
+```
+
+Her sayfa için consent koşulu sorgunun içindedir; yalnızca `enabled=1` hesaplar seçilir:
+
+```sql
+SELECT mc.user_id
+FROM memory_consent mc
+WHERE mc.enabled = 1
+  AND (? IS NULL OR mc.user_id COLLATE BINARY > ?)
+  AND mc.user_id COLLATE BINARY <= ?
+  AND EXISTS (
+    SELECT 1
+    FROM memories m
+    WHERE m.user_id = mc.user_id
+      AND NOT EXISTS (
+        SELECT 1
+        FROM memory_deletions d
+        WHERE d.user_id = m.user_id
+          AND d.memory_id = m.id
+      )
+  )
+ORDER BY mc.user_id COLLATE BINARY ASC
+LIMIT ?;
+```
+
+Parametreler sırasıyla `last_user_id` (ilk sayfada NULL), `last_user_id`, sabit `cycle_max_user_id`, `PAGE_SIZE` şeklindedir. Sorgu yalnız user ID döndürür; kullanıcı hafızaları mevcut `syncUserMemories` fonksiyonuna tek tek verilir.
+
+1. Lease alındıktan sonra `cycle_completed_at` doluysa yeni `cycle_id`, yeni `cycle_max_user_id`, NULL `last_user_id), sıfırlanmış sayaçlar ve yeni `cycle_started_at` ile tur başlatılır. Bu state update'i de lease token ve süresiyle fenced olmalıdır.
+2. `cycle_max_user_id` NULL ise o anda uygun kullanıcı yoktur; tur boş olarak tamamlanır.
+3. Tur boyunca sayfa sorgusu yalnız `last_user_id < user_id <= cycle_max_user_id` aralığını tarar. Kullanıcı kimliği sıralaması BINARY collation ile tutarlı olmalıdır.
+4. `cycle_max_user_id) sonradan gelen kullanıcılarla büyütülmez. Üst sınırdan büyük yeni kullanıcılar bir sonraki tura kalır.
+5. Tur başladıktan sonra eklenen ve ID'si mevcut cursor ile üst sınır arasında kalan kullanıcı, cursor henüz o ID'yi geçmediyse bu tura dahil olabilir. Cursor gerisinde kalan yeni kullanıcı bir sonraki tura kalır.
+6. Sayfa sorgusu boş döndüğünde tur tamamlanır; `cycle_completed_at` ve `last_cycle_completed_at` yazılır. Yeni tur bir sonraki scheduler çalışmasında başlar. Boş sayfa sorgusuyla tamamlama arasında eklenen kullanıcı bir sonraki turda yakalanır.
 
 ### Consent ve kullanıcı yaşam döngüsü
 
-- Sayfa seçimi yalnızca `memory_consent.enabled = 1` hesaplarıyla join yapar.
-- Her kullanıcı işlenmeden hemen önce izin D1'den yeniden okunur. İzin kaydı eksik, bozuk veya kapalıysa o kullanıcıya senkronizasyon yapılmaz; skip sayılır ve cursor ilerler.
-- Sayfaya alındıktan sonra kullanıcı silinmişse veya artık uygun hafıza kaydı yoksa kullanıcı başarılı/işlenecek kayıt yok şeklinde tamamlanır; cursor kilitlenmez.
-- Kullanıcı başka bir hesapla karıştırılmaz; her sync çağrısı tek bir user ID ve o kullanıcıdan türetilen tenant ile çalışır.
+- Consent, sayfa seçim SQL'inde `memory_consent.enabled = 1` koşuluyla filtrelenir.
+- Her kullanıcı işlenmeden hemen önce consent D1'den yeniden okunur. İzin kaydı eksik, bozuk veya kapalıysa o kullanıcıya senkronizasyon yapılmaz; `users_skipped` artırılır ve cursor ilerler.
+- Sayfaya alındıktan sonra kullanıcı silinmişse veya artık uygun hafıza kaydı yoksa kullanıcı skip olarak tamamlanır; cursor kilitlenmez.
+- Her sync çağrısı tek bir user ID ve o kullanıcıdan türetilen tenant ile çalışır. Başka kullanıcıya ait kayıtlar sayfaya veya sync fonksiyonuna taşınmaz.
 
-### Atomik lease, TTL, yenileme ve fencing
+### Atomik lease, TTL, heartbeat ve fencing SQL'i
 
-1. State satırı migration ile önceden oluşturulur. Lease alma tek atomik koşullu D1 UPDATE/UPSERT işlemidir: lease boş veya süresi dolmuşsa yeni benzersiz `lease_token` yazılır; etkilenen satır sayısı 1 değilse worker çıkar.
-2. Başlangıç TTL'si için geçici tasarım değeri 120 saniye, heartbeat 30 saniyedir. Bunlar üretim ayarı değildir; sentetik yük testleri ve ölçülen p99 kullanıcı işleme süresine göre kod PR'ında kesinleştirilmelidir.
-3. Lease yenileme yalnız aynı `lease_token` ve henüz dolmamış lease koşuluyla yapılır. Eski token lease'i yenileyemez.
-4. Her cursor ilerletme ve tur tamamlama yazımı `WHERE lease_token = ? AND lease_until > now` koşuluyla atomik yapılır. Etkilenen satır sayısı 1 değilse lease kaybedilmiştir.
-5. Lease kaybeden eski worker yeni kullanıcı işlemeye başlamaz ve cursor ilerletemez. O sırada devam eden harici Vectorize isteği anında geri alınamayabilir; post-upsert D1/tombstone kontrolü ve idempotent sync güvenlik ağı olarak korunur.
-6. Testler aynı anda iki lease isteği, lease TTL dolumu, heartbeat, eski token yenileme denemesi ve eski worker'ın cursor update girişimini kapsamalıdır.
+Başlangıç tasarım parametreleri: **TTL 120 saniye**, **heartbeat 30 saniye**. Bunlar production ayarı değildir; p99 kullanıcı işleme süresi ve gerçek worker süresi sentetik yük altında ölçülerek Aşama 2 uygulamasında kesinleştirilmelidir.
 
-### Hata, retry ve kapasite politikası
+Lease alma tek atomik D1 UPSERT'tir. `lease_token` her denemede yeni UUID, `lease_until` UTC now + 120 saniye, heartbeat ve updated alanları aynı now değeridir:
+
+```sql
+INSERT INTO memory_reconcile_state
+  (state_key, lease_token, lease_until, lease_heartbeat_at, updated_at)
+VALUES
+  ('global', ?, ?, ?, ?)
+ON CONFLICT(state_key) DO UPDATE SET
+  lease_token = excluded.lease_token,
+  lease_until = excluded.lease_until,
+  lease_heartbeat_at = excluded.lease_heartbeat_at,
+  updated_at = excluded.updated_at
+WHERE memory_reconcile_state.lease_until IS NULL
+   OR memory_reconcile_state.lease_until <= ?;
+```
+
+D1 sonucu `meta.changes = 1) değilse worker lease alamamıştır ve çıkar. Süresi dolmamış lease başka worker tarafından ele geçirilemez.
+
+Heartbeat her 30 saniyede bir, yalnız aynı token ve henüz geçerli lease ile yenilenir:
+
+```sql
+UPDATE memory_reconcile_state
+SET lease_until = ?, lease_heartbeat_at = ?, updated_at = ?
+WHERE state_key = 'global'
+  AND lease_token = ?
+  AND lease_until > ?;
+```
+
+Her kullanıcı tamamlandıktan sonra cursor ve sayaçlar tek atomik işlemde ilerler:
+
+```sql
+UPDATE memory_reconcile_state
+SET last_user_id = ?,
+    users_scanned = users_scanned + 1,
+    users_succeeded = users_succeeded + ?,
+    users_failed = users_failed + ?,
+    users_skipped = users_skipped + ?,
+    updated_at = ?
+WHERE state_key = 'global'
+  AND cycle_id = ?
+  AND lease_token = ?
+  AND lease_until > ?;
+```
+
+Başarı/hata/skip parametreleri her kullanıcı için toplamda tam olarak 1 olmalıdır. `meta.changes != 1) ise worker lease/cycle sahipliğini kaybetmiştir; yeni kullanıcı işlemez ve sayaç/cursor yazmayı bırakır.
+
+Sayfa sorgusu boş döndüğünde tamamlanma yazımı da fenced olur:
+
+```sql
+UPDATE memory_reconcile_state
+SET cycle_completed_at = ?,
+    last_cycle_completed_at = ?,
+    updated_at = ?
+WHERE state_key = 'global'
+  AND cycle_id = ?
+  AND lease_token = ?
+  AND lease_until > ?;
+```
+
+1. Cursor ilerletme, tur sayaçları, tur başlatma, heartbeat ve tamamlanma yazımlarının tamamı hem `lease_token) hem `lease_until > now) koşulunu taşır. Yeni worker lease'i devralırsa eski token hiçbir state yazımını geçiremez.
+2. Lease kaybeden eski worker bir sonraki kullanıcıya başlamaz. O sırada devam eden harici Vectorize isteği anında geri alınamayabilir; D1 post-upsert tombstone/içerik kontrolü ve idempotent sync korunur.
+3. Lease kaybedildikten sonra biten harici işlem eski worker tarafından sayaçlara yazılamaz. Son cursor noktasından yeni worker tekrar işleyebilir; vektör varlığı/hash/model/tenant kontrolü gereksiz yazımı önlemelidir.
+4. TTL/heartbeat ölçümleri worker p99 süresine göre ayarlanır. Heartbeat 30 saniyede bir; lease 120 saniyede dolar. Worker süresi TTL'yi aşabilecekse batch küçültülür veya heartbeat güvenli şekilde sıklaştırılır; lease süresini körlemesine büyütmek çözüm kabul edilmez.
+5. Testler eşzamanlı iki lease isteği, lease TTL dolumu, heartbeat, eski token yenileme, lease kaybı sonrası eski cursor/sayaç update girişimi ve aynı anda tur tamamlama girişimini kapsar.
+
+### Hata, cursor ilerleme, retry ve sürekli hata politikası
 
 - Bir kullanıcı için tur başına en fazla bir sync denemesi yapılır.
-- Başarılı, izin nedeniyle atlanan veya hatayla biten her kullanıcıdan sonra cursor ilerletilir; hata tüm turu durdurmaz.
-- Hata alan kullanıcı aynı tur içinde tekrar denenmez. Yeniden deneme, bir sonraki tam tarama turunda yapılır; retry aralığı “bir tam tur”dur ve gerçek süre kullanıcı sayısı/işlem süresine bağlı olarak ölçülür.
-- Böylece sürekli hata veren tek hesap cursor'ı kilitlemez veya diğer hesapların kapasitesini tüketmez. `users_failed` tur sayacında görünür; hata veren hesap diğer hesaplar taranırken bir sonraki turu bekler.
-- Per-user kalıcı backoff/dead-letter defteri bu minimal tasarımda yoktur. Hesap başına hata geçmişi veya artan backoff istenirse ayrı tablo ve ayrı şema onayı gerekir; ham hata metni saklanmaz.
-- Lease kaybı, worker çökmesi veya tur yarıda kalması durumunda son lease-fenced cursor'dan devam edilir. Tekrar işleme hash/model/tenant/vector-presence kontrolüyle idempotent olmalıdır.
+- Başarılı sync sonrası `users_succeeded) artırılır; izin/uygunluk nedeniyle işlem yapılmayan kullanıcıda `users_skipped) artırılır; beklenmeyen sync hatasında `users_failed) artırılır. Her üç durumda da lease hâlâ geçerliyse cursor o kullanıcının ID'sine ilerler.
+- Kullanıcı hatası tüm turu durdurmaz. Aynı kullanıcı aynı tur içinde yeniden denenmez; yeniden deneme bir sonraki tam tarama turunda yapılır.
+- Sürekli hata veren hesap her yeni turda bir kez yeniden denenir; diğer hesapların taranmasını bloke etmez. Bu minimal tasarımda per-user kalıcı backoff veya dead-letter yoktur; otomatik olarak sonsuza dek atlanmaz. Operasyonel izleme toplam `users_failed) ve başarısızlık oranını izler. Kalıcı hata geçmişi, eşik tabanlı susturma veya per-user backoff istenirse ayrı şema/ürün kararı gerekir.
+- Worker çökmesi veya lease kaybı sonrası son fenced cursor'dan devam edilir. Cursor update gerçekleşmeden önce işlem tamamlandıysa kullanıcı yeniden işlenebilir; sync idempotent olmalıdır.
+- Lease kaybeden worker'ın cursor veya tur metriği update'i `changes=0) ile reddedilir. Bu nedenle eski worker yeni tur metriklerini bozmaz.
 
-### Tur kimliği ve ölçüm
+### Tur kimliği, sayaçlar ve tamamlanma tanımı
 
-Her tur için en az şu değerler tutulur:
+Her tur için aşağıdaki alanlar tutulur:
 
-- `cycle_id`
-- `cycle_max_user_id`
-- `users_scanned`
-- `users_succeeded`
-- `users_failed`
-- `cycle_started_at`
-- `last_cycle_completed_at`
-- `lease_heartbeat_at`
+- Kimlik/sınır: `cycle_id`, `cycle_max_user_id`, `last_user_id`.
+- Sayaçlar: `users_scanned`, `users_succeeded`, `users_failed`, `users_skipped`.
+- Zamanlar: `cycle_started_at`, `cycle_completed_at`, `last_cycle_completed_at`, `lease_heartbeat_at`, `updated_at`.
+- Lease: `lease_token`, `lease_until`.
 
-Tur tamamlanma koşulu ve sayaçların transaction sınırı testle kanıtlanmalıdır. Kullanıcı kimlikleri, içerik veya ham hata ayrıntısı metriklere eklenmemelidir.
+Tur, sabit üst sınır dahilinde sayfa sorgusu artık uygun kullanıcı döndürmediğinde ve lease-fenced tamamlanma update'i tek satırı değiştirdiğinde tamamlanmış sayılır. `users_scanned = users_succeeded + users_failed + users_skipped) eşitliği tamamlanmada doğrulanır. Sonuç sayaçları tamamlanmış tur boyunca korunur; sonraki tur başlatılırken sıfırlanır. Cursor user ID değerleri log veya aggregate analitik olaylarına kopyalanmaz.
 
 ### Aşama 2 kabul kanıtı
 
