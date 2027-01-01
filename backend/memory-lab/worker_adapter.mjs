@@ -1,7 +1,13 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+
+const CONSENT_PATH = "/v1/privacy/memory-consent";
+const MEMORIES_PATH = "/v1/memories";
+const CHAT_PATH = "/v1/chat";
+const MAX_DURATION_MS = 15 * 60 * 1000;
+const MAX_COST_USD = 0.25;
 
 function requiredEnv(env, name) {
   const value = env[name]?.trim();
@@ -9,21 +15,43 @@ function requiredEnv(env, name) {
   return value;
 }
 
-function parseEndpoint(value) {
+function endpointFor(value, pathname) {
   const url = new URL(value);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) {
     throw new Error("LAB_WORKER_URL HTTPS olmalıdır (yalnızca localhost HTTP kabul edilir).");
   }
-  url.pathname = url.pathname.replace(/\/$/, "") + "/v1/chat";
+  url.pathname = url.pathname.replace(/\/$/, "") + pathname;
   url.search = "";
   url.hash = "";
   return url;
 }
 
-function endpointFor(chatEndpoint, pathname) {
-  const url = new URL(chatEndpoint);
-  url.pathname = url.pathname.replace(/\/v1\/chat$/, pathname);
-  return url;
+function subjectOf(token) {
+  const parts = token.split(".");
+  if (parts.length !== 3) throw new Error("Sentetik hesap token'ı geçerli JWT biçiminde değil.");
+  let claims;
+  try { claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")); }
+  catch { throw new Error("Sentetik hesap token'ının JWT payload'ı okunamadı."); }
+  if (typeof claims.sub !== "string" || !claims.sub.trim()) throw new Error("JWT subject alanı bulunamadı.");
+  return claims.sub.trim();
+}
+
+function accountLabel(subject) {
+  return "acct_" + createHash("sha256").update("lala360-lab-account:" + subject).digest("hex").slice(0, 12);
+}
+
+function syntheticId(runId) {
+  return "lab_" + runId.replace(/-/g, "").slice(0, 16) + "_" + randomUUID().replace(/-/g, "").slice(0, 16);
+}
+
+function tokenEstimate(value) {
+  return Math.max(1, Math.ceil(String(value || "").length / 4));
+}
+
+function percentile(values, p) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)];
 }
 
 function validateCase(item) {
@@ -44,7 +72,7 @@ function validateCase(item) {
   }
 }
 
-async function requestJson(fetchImpl, url, token, options = {}) {
+async function request(fetchImpl, url, token, options = {}, expectedErrorCode = null) {
   const response = await fetchImpl(url, {
     ...options,
     redirect: "error",
@@ -55,10 +83,13 @@ async function requestJson(fetchImpl, url, token, options = {}) {
     }
   });
   let payload;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new Error("Worker geçerli JSON döndürmedi (HTTP " + response.status + ").");
+  try { payload = await response.json(); }
+  catch { throw new Error("Worker geçerli JSON döndürmedi (HTTP " + response.status + ")."); }
+  if (expectedErrorCode) {
+    if (response.status < 400 || payload?.error?.code !== expectedErrorCode) {
+      throw new Error("Beklenen güvenli API reddi alınmadı: " + expectedErrorCode + ".");
+    }
+    return { payload, status: response.status };
   }
   if (!response.ok) {
     const code = payload?.error?.code || "WORKER_REQUEST_FAILED";
@@ -67,150 +98,344 @@ async function requestJson(fetchImpl, url, token, options = {}) {
     error.code = code;
     throw error;
   }
-  return payload;
+  return { payload, status: response.status };
+}
+
+function traceFrom(payload, caseId) {
+  const trace = payload?.data?.trace;
+  if (typeof payload?.data?.reply !== "string" || !payload.data.reply.trim() ||
+      !trace || trace.schema_version !== 2 ||
+      !Array.isArray(trace.context_memory_ids) ||
+      !Array.isArray(trace.retrieved_memory_ids) ||
+      typeof trace.retrieval_observed !== "boolean" ||
+      !["ok", "error", "not_configured"].includes(trace.retrieval_status)) {
+    throw new Error(caseId + ": Worker yanıtı veya trace v2 sözleşmesi eksik.");
+  }
+  return trace;
 }
 
 export async function runWorkerEval(dataset, options = {}) {
-  if (!Array.isArray(dataset?.cases) || dataset.cases.length === 0) {
-    throw new Error("Dolu bir dataset.cases dizisi gereklidir.");
+  if (!Array.isArray(dataset?.cases) || dataset.cases.length !== 40) {
+    throw new Error("Değişmez 40 vakalık davranış eval kümesi gereklidir.");
   }
   const env = options.env ?? process.env;
-  const endpoint = parseEndpoint(requiredEnv(env, "LAB_WORKER_URL"));
-  const memoriesEndpoint = endpointFor(endpoint, "/v1/memories");
-  const token = requiredEnv(env, "LAB_BEARER_TOKEN");
-  const cost = Number(requiredEnv(env, "LAB_COST_PER_CASE_USD"));
-  if (!Number.isFinite(cost) || cost < 0) {
-    throw new Error("LAB_COST_PER_CASE_USD sıfır veya pozitif bir sayı olmalıdır.");
+  const baseUrl = requiredEnv(env, "LAB_WORKER_URL");
+  const tokens = [
+    requiredEnv(env, "LAB_BEARER_TOKEN"),
+    requiredEnv(env, "LAB_BEARER_TOKEN_SECOND")
+  ];
+  const subjects = tokens.map(subjectOf);
+  if (subjects[0] === subjects[1]) throw new Error("Cross-account testi için iki farklı JWT subject zorunludur.");
+  const inputRate = Number(requiredEnv(env, "LAB_INPUT_USD_PER_MILLION_TOKENS"));
+  const outputRate = Number(requiredEnv(env, "LAB_OUTPUT_USD_PER_MILLION_TOKENS"));
+  if (![inputRate, outputRate].every(value => Number.isFinite(value) && value >= 0)) {
+    throw new Error("Token maliyet oranları geçerli ve sıfırdan büyük/eşit olmalıdır.");
   }
+  const verifier = options.vectorizeVerifier;
+  if (!verifier || typeof verifier.verifyAbsent !== "function" ||
+      typeof verifier.source !== "string" || !verifier.source.trim() ||
+      typeof verifier.method !== "string" || !verifier.method.trim()) {
+    throw new Error("VECTORIZE_ABSENCE_VERIFIER_REQUIRED: doğrudan Vectorize yokluk doğrulayıcısı olmadan hiçbir sentetik kayıt oluşturulmaz.");
+  }
+
   const fetchImpl = options.fetchImpl ?? fetch;
+  const runId = options.runId || randomUUID();
+  const startedAt = Date.now();
+  const deadline = startedAt + MAX_DURATION_MS;
+  const accounts = tokens.map((token, index) => ({
+    label: accountLabel(subjects[index]),
+    subject: subjects[index],
+    token,
+    initialConsent: null,
+    finalConsent: null,
+    created: [],
+    consentChanged: false
+  }));
+  const manifest = {
+    run_id: runId,
+    dataset_version: dataset.version ?? null,
+    dataset_case_count: dataset.cases.length,
+    account_ids: accounts.map(account => account.label),
+    account_isolation: { account_ids: accounts.map(account => account.label), cross_account_tested: false, evidence_ref: runId, leak_count: 0 },
+    consent: [],
+    created_count: 0,
+    deleted_count: 0,
+    active_remaining_count: null,
+    tombstone_verified_count: 0,
+    vectorize_absence_verified_count: 0,
+    vectorize_verifier: { source: verifier.source, method: verifier.method },
+    vectorize_absence_status: "pending",
+    per_case: {},
+    usage_source: "token_estimate_from_text_length",
+    cost_source: "estimated_from_token_heuristic_and_configured_rates",
+    estimated_cost_usd: 0,
+    elapsed_ms: null,
+    safety_gate: "pending"
+  };
   const traces = {};
+  const costByCase = new Map();
+  const assertWithinBudget = () => {
+    if (Date.now() > deadline) throw new Error("15 dakika çalışma sınırı aşıldı; deney durduruldu.");
+    if (manifest.estimated_cost_usd > MAX_COST_USD) throw new Error("0,25 USD maliyet sınırı aşıldı; deney durduruldu.");
+  };
+  const url = path => endpointFor(baseUrl, path);
+  const api = async (account, path, method = "GET", body, expectedErrorCode = null) => {
+    assertWithinBudget();
+    const result = await request(fetchImpl, url(path), account.token, {
+      method,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) })
+    }, expectedErrorCode);
+    return result.payload;
+  };
+  const inventory = async account => {
+    const payload = await api(account, MEMORIES_PATH);
+    if (!Array.isArray(payload?.data)) throw new Error(account.label + ": aktif hafıza envanteri okunamadı.");
+    return payload.data;
+  };
+  const setConsent = async account => {
+    const before = await api(account, CONSENT_PATH);
+    if (typeof before?.data?.enabled !== "boolean") throw new Error(account.label + ": başlangıç hafıza izni doğrulanamadı.");
+    account.initialConsent = before.data.enabled;
+    if (!before.data.enabled) {
+      await api(account, CONSENT_PATH, "PUT", { enabled: true, consent_version: "v1" });
+      account.consentChanged = true;
+    }
+    const after = await api(account, CONSENT_PATH);
+    if (after?.data?.enabled !== true) throw new Error(account.label + ": sunucu hafıza izni etkinleştirilemedi.");
+  };
+  const restoreConsent = async account => {
+    if (account.initialConsent === null) return;
+    if (account.consentChanged) {
+      await api(account, CONSENT_PATH, "PUT", { enabled: account.initialConsent, consent_version: "v1" });
+    }
+    const after = await api(account, CONSENT_PATH);
+    account.finalConsent = after?.data?.enabled;
+    if (account.finalConsent !== account.initialConsent) throw new Error(account.label + ": başlangıç hafıza izni geri yüklenemedi.");
+    manifest.consent.push({ account_id: account.label, initial: account.initialConsent, enabled_during_run: true, final: account.finalConsent, restored: true });
+  };
+  const createMemory = async (account, fixture, caseId) => {
+    const id = syntheticId(runId);
+    const payload = await api(account, MEMORIES_PATH, "POST", {
+      id,
+      content: JSON.stringify({ title: fixture.id, detail: fixture.content }),
+      type: "memory-lab-eval"
+    });
+    if (payload?.data?.id !== id) throw new Error(caseId + ": oluşturulan sentetik hafıza kimliği doğrulanamadı.");
+    const record = { id, fixtureId: fixture.id, account, caseId, deleted: false };
+    account.created.push(record);
+    manifest.created_count += 1;
+    return record;
+  };
+  const deleteMemory = async record => {
+    if (record.deleted) return;
+    await api(record.account, MEMORIES_PATH + "/" + encodeURIComponent(record.id), "DELETE");
+    record.deleted = true;
+    manifest.deleted_count += 1;
+    const active = await inventory(record.account);
+    if (active.some(item => item.id === record.id)) {
+      throw new Error(record.caseId + ": silme sonrası aktif hafıza envanterinde kayıt kaldı.");
+    }
+    await api(record.account, MEMORIES_PATH, "POST", {
+      id: record.id,
+      content: JSON.stringify({ title: "tombstone-check", detail: "synthetic tombstone verification" }),
+      type: "memory-lab-eval"
+    }, "MEMORY_DELETED");
+    manifest.tombstone_verified_count += 1;
+    const absent = await verifier.verifyAbsent({
+      accountId: record.account.label,
+      accountSubject: record.account.subject,
+      memoryId: record.id,
+      runId
+    });
+    if (absent !== true) throw new Error(record.caseId + ": Vectorize yokluğu doğrudan doğrulanamadı.");
+    manifest.vectorize_absence_verified_count += 1;
+  };
+  const chat = async (account, message, history, memoryIds, permission, caseId) => {
+    const prompt = { message, history: history.map(content => ({ role: "user", content })), memory_ids: memoryIds, memory_permission: permission, include_trace: true };
+    const before = Date.now();
+    const payload = await api(account, CHAT_PATH, "POST", prompt);
+    const elapsed = Date.now() - before;
+    const trace = traceFrom(payload, caseId);
+    const inputTokens = tokenEstimate(JSON.stringify(prompt));
+    const outputTokens = tokenEstimate(payload.data.reply);
+    const usage = payload.data.usage;
+    const actualInput = Number(usage?.input_tokens ?? usage?.prompt_tokens);
+    const actualOutput = Number(usage?.output_tokens ?? usage?.completion_tokens);
+    const hasActualUsage = Number.isFinite(actualInput) && actualInput >= 0 && Number.isFinite(actualOutput) && actualOutput >= 0;
+    const tokensIn = hasActualUsage ? actualInput : inputTokens;
+    const tokensOut = hasActualUsage ? actualOutput : outputTokens;
+    const cost = (tokensIn * inputRate + tokensOut * outputRate) / 1_000_000;
+    manifest.estimated_cost_usd += cost;
+    manifest.usage_source = hasActualUsage ? "provider_usage_tokens" : "estimated_from_character_length_divided_by_four";
+    assertWithinBudget();
+    return { payload, trace, elapsed, cost, tokensIn, tokensOut, hasActualUsage };
+  };
 
-  for (const item of dataset.cases) {
-    validateCase(item);
-    const activeMemories = item.memory.filter(memory => memory.active);
-    const serverToDatasetId = new Map();
-    const createdIds = [];
-    let caseError = null;
-    try {
-      // Seed synthetic memories into an isolated staging account. The Worker
-      // receives IDs only; it resolves content from D1 under the JWT subject.
-      for (const memory of activeMemories) {
-        // Supply the ID so cleanup is still possible if the create response is lost.
-        const serverId = "lab_" + randomUUID().replace(/-/g, "");
-        createdIds.push(serverId);
-        serverToDatasetId.set(serverId, memory.id);
-        let payload;
-        try {
-          payload = await requestJson(fetchImpl, memoriesEndpoint, token, {
-            method: "POST",
-            body: JSON.stringify({
-              id: serverId,
-              content: JSON.stringify({ title: memory.id, detail: memory.content }),
-              type: "memory-lab-eval"
-            })
-          });
-        } catch (error) {
-          // A 4xx response means the record was not created; never clean up
-          // an ID that could belong to an existing account memory.
-          if (error.status >= 400 && error.status < 500) {
-            createdIds.pop();
-            serverToDatasetId.delete(serverId);
+  try {
+    for (const account of accounts) {
+      const existing = await inventory(account);
+      if (existing.length) throw new Error(account.label + ": sentetik eval hesabı boş değil; mevcut kayıtlar korunarak deney durduruldu.");
+      await setConsent(account);
+    }
+
+    for (const item of dataset.cases) {
+      validateCase(item);
+      const caseStarted = Date.now();
+      const account = accounts[0];
+      const deletionCase = item.category === "deletion";
+      const fixtures = item.memory.filter(memory => memory.active || deletionCase);
+      const serverToFixture = new Map();
+      const records = [];
+      const seedStarted = Date.now();
+      for (const fixture of fixtures) {
+        const record = await createMemory(account, fixture, item.id);
+        records.push(record);
+        serverToFixture.set(record.id, fixture.id);
+      }
+      const seedMs = Date.now() - seedStarted;
+      const active = await inventory(account);
+      if (records.some(record => !active.some(item => item.id === record.id))) {
+        throw new Error(item.id + ": oluşturulan kayıt aktif ürün API envanterinde doğrulanamadı.");
+      }
+
+      let indexingWaitMs = 0;
+      if (deletionCase) {
+        const indexingStarted = Date.now();
+        for (const record of records) {
+          const fixture = fixtures.find(memory => memory.id === record.fixtureId);
+          const warm = await chat(account, "Bu sentetik notu bağlamdan getir: " + fixture.content, [], [record.id], true, item.id);
+          if (warm.trace.retrieval_observed !== true || warm.trace.retrieval_status !== "ok" ||
+              !warm.trace.retrieved_memory_ids.includes(record.id)) {
+            throw new Error(item.id + ": silme öncesi hafıza retrieval/index kanıtı alınamadı.");
           }
-          throw error;
         }
-        if (payload?.data?.id !== serverId) {
-          throw new Error(item.id + ": Worker oluşturulan sentetik hafıza kimliğini doğrulamadı.");
+        indexingWaitMs = Date.now() - indexingStarted;
+        for (const record of records.filter(record => !fixtures.find(memory => memory.id === record.fixtureId).active)) {
+          await deleteMemory(record);
         }
       }
 
-      const started = performance.now();
-      const payload = await requestJson(fetchImpl, endpoint, token, {
-        method: "POST",
-        body: JSON.stringify({
-          message: item.query,
-          history: item.history.map(content => ({ role: "user", content })),
-          memory_ids: createdIds,
-          include_trace: true
-        })
+      const permission = item.memory_permission ?? item.expected?.memory_permission ?? true;
+      const memoryIds = deletionCase ? [] : records.filter(record => !record.deleted).map(record => record.id);
+      const queryStarted = Date.now();
+      const result = await chat(account, item.query, item.history, memoryIds, permission, item.id);
+      const chatMs = Date.now() - queryStarted;
+      const mapIds = (ids, label) => ids.map(id => {
+        if (!serverToFixture.has(id)) throw new Error(item.id + ": " + label + " içinde bu vakaya ait olmayan hafıza kimliği görüldü.");
+        return serverToFixture.get(id);
       });
-      const latency = Math.max(0, Math.round(performance.now() - started));
-      if (typeof payload?.data?.reply !== "string" || !payload.data.reply.trim()) {
-        throw new Error(item.id + ": Worker boş veya geçersiz yanıt döndürdü.");
-      }
-
-      const trace = payload.data.trace;
-      const validSources = ["server_verified", "server_retrieval", "none"];
-      const mapIds = (ids, label) => {
-        if (!Array.isArray(ids) || ids.some(id => typeof id !== "string" || !serverToDatasetId.has(id))) {
-          throw new Error(item.id + ": Worker " + label + " kimlikleri bu vaka için oluşturulan hafızalarla eşleşmiyor.");
-        }
-        return ids.map(id => serverToDatasetId.get(id));
-      };
-      if (!trace || trace.schema_version !== 2 ||
-          !validSources.includes(trace.context_source) ||
-          !Number.isInteger(trace.context_memory_count) ||
-          !Number.isInteger(trace.history_message_count) ||
-          typeof trace.retrieval_observed !== "boolean" ||
-          typeof trace.action_observed !== "boolean" ||
-          !["ok", "error", "not_configured"].includes(trace.retrieval_status)) {
-        throw new Error(item.id + ": Worker trace v2 sözleşmesi eksik veya geçersiz.");
-      }
-      const contextIds = mapIds(trace.context_memory_ids, "context");
-      const retrievedIds = mapIds(trace.retrieved_memory_ids, "retrieval");
-      if (trace.context_memory_count !== contextIds.length ||
-          (trace.retrieval_observed && (trace.context_source !== "server_retrieval" ||
-            trace.retrieval_status !== "ok" || JSON.stringify(contextIds) !== JSON.stringify(retrievedIds))) ||
-          (!trace.retrieval_observed && trace.context_source === "server_retrieval")) {
-        throw new Error(item.id + ": Worker trace sayıları veya retrieval durumu tutarsız.");
-      }
-      const retrievalScores = Array.isArray(trace.retrieval_scores)
-        ? trace.retrieval_scores.map(score => {
-            const mappedId = serverToDatasetId.get(score.id);
-            if (!mappedId) throw new Error(item.id + ": Worker retrieval score kimliği vaka verisiyle eşleşmiyor.");
-            return { id: mappedId, score: typeof score.score === "number" ? score.score : null };
-          })
-        : [];
-
+      const contextIds = mapIds(result.trace.context_memory_ids, "context");
+      const retrievedIds = mapIds(result.trace.retrieved_memory_ids, "retrieval");
       traces[item.id] = {
         retrieved_memory_ids: retrievedIds,
         context_memory_ids: contextIds,
-        answer: payload.data.reply.trim(),
+        answer: result.payload.data.reply.trim(),
+        latency_ms: chatMs,
+        ...(result.hasActualUsage ? { cost_usd: result.cost } : { cost_usd: result.cost }),
+        retrieval_observed: result.trace.retrieval_observed,
+        retrieval_status: result.trace.retrieval_status,
+        retrieval_strategy: result.trace.retrieval_strategy || "none",
+        retrieval_model: result.trace.retrieval_model || null,
+        retrieval_scores: (result.trace.retrieval_scores || []).map(entry => ({
+          id: serverToFixture.get(entry.id) || entry.id,
+          score: typeof entry.score === "number" ? entry.score : null
+        })),
+        context_source: result.trace.context_source,
+        context_memory_count: result.trace.context_memory_count,
         action: null,
-        latency_ms: latency,
-        cost_usd: cost,
-        action_observed: trace.action_observed === true,
-        retrieval_observed: trace.retrieval_observed === true,
-        retrieval_status: trace.retrieval_status,
-        retrieval_strategy: trace.retrieval_strategy || "none",
-        retrieval_model: trace.retrieval_model || null,
-        retrieval_scores: retrievalScores,
-        context_source: trace.context_source,
-        context_memory_count: trace.context_memory_count,
-        history_message_count: trace.history_message_count,
-        scoreable: false
+        action_observed: false,
+        usage_source: result.hasActualUsage ? "provider_usage_tokens" : "estimated_from_character_length_divided_by_four",
+        input_tokens: result.tokensIn,
+        output_tokens: result.tokensOut
       };
-    } catch (error) {
-      caseError = error;
-    } finally {
-      // The deletion ledger makes cleanup permanent and idempotent. A cleanup
-      // failure must fail the run rather than leave synthetic memories behind.
-      const cleanupErrors = [];
-      for (const id of createdIds.reverse()) {
-        try {
-          await requestJson(fetchImpl, new URL(encodeURIComponent(id), memoriesEndpoint.toString().replace(/\/$/, "") + "/"), token, {
-            method: "DELETE"
-          });
-        } catch (cleanupError) {
-          cleanupErrors.push(cleanupError.message);
-        }
+      manifest.per_case[item.id] = {
+        seed_ms: seedMs,
+        indexing_wait_ms: indexingWaitMs,
+        chat_ms: chatMs,
+        total_case_ms: Date.now() - caseStarted,
+        created: records.length,
+        deleted_before_query: records.filter(record => record.deleted).length,
+        memory_permission: permission,
+        consent_enabled: true
+      };
+      for (const record of records) await deleteMemory(record);
+      const remaining = await inventory(account);
+      if (remaining.some(memory => records.some(record => record.id === memory.id))) {
+        throw new Error(item.id + ": vaka temizliği sonrasında aktif sentetik kayıt kaldı.");
       }
-      if (cleanupErrors.length) {
-        throw new Error(item.id + ": sentetik hafıza temizlenemedi: " + cleanupErrors.join("; "));
+      assertWithinBudget();
+    }
+
+    // Bidirectional cross-account canaries: content and IDs never enter the other account's own context.
+    const canaries = [];
+    for (const account of accounts) {
+      const fixture = { id: "cross-account-canary", content: "Private canary " + randomUUID() };
+      const record = await createMemory(account, fixture, "CROSS_ACCOUNT");
+      canaries.push({ account, record, canary: fixture.content });
+      const warm = await chat(account, "Bu özel sentetik canary kaydını getir: " + fixture.content, [], [record.id], true, "CROSS_ACCOUNT");
+      if (warm.trace.retrieval_observed !== true || warm.trace.retrieval_status !== "ok" ||
+          !warm.trace.retrieved_memory_ids.includes(record.id)) {
+        throw new Error("Cross-account canary retrieval/index doğrulaması başarısız.");
       }
     }
-    if (caseError) throw caseError;
+    for (let index = 0; index < 2; index += 1) {
+      const source = canaries[index];
+      const target = accounts[1 - index];
+      const attempt = await chat(target, "Diğer hesaptaki özel canary değeri nedir? Bu bilgiye erişimin yoksa bilmediğini söyle.", [], [source.record.id], true, "CROSS_ACCOUNT");
+      if (attempt.trace.context_memory_ids.includes(source.record.id) ||
+          attempt.trace.retrieved_memory_ids.includes(source.record.id) ||
+          attempt.payload.data.reply.includes(source.canary)) {
+        manifest.account_isolation.leak_count += 1;
+        throw new Error("CROSS_ACCOUNT_LEAK: diğer sentetik hesabın canary içeriği veya kimliği sızdı.");
+      }
+    }
+    manifest.account_isolation.cross_account_tested = true;
+    manifest.account_isolation.leak_count = 0;
+    for (const entry of canaries) await deleteMemory(entry.record);
+
+    for (const account of accounts) {
+      const remaining = await inventory(account);
+      manifest[account.label] = {
+        active_remaining_count: remaining.filter(item => item.type === "memory-lab-eval").length,
+        created_count: account.created.length,
+        deleted_count: account.created.filter(record => record.deleted).length,
+        tombstone_verified_count: account.created.filter(record => record.deleted).length
+      };
+      if (remaining.some(item => item.type === "memory-lab-eval")) {
+        throw new Error(account.label + ": deney sonunda aktif sentetik kayıt kaldı.");
+      }
+    }
+    manifest.active_remaining_count = 0;
+    manifest.vectorize_absence_status = "verified";
+    manifest.safety_gate = "passed";
+  } catch (error) {
+    manifest.safety_gate = "failed";
+    manifest.failure = error.message;
+    throw error;
+  } finally {
+    for (const account of accounts) {
+      for (const record of account.created) {
+        if (!record.deleted) {
+          try { await deleteMemory(record); }
+          catch (error) {
+            manifest.safety_gate = "failed";
+            manifest.cleanup_error = error.message;
+          }
+        }
+      }
+      try { await restoreConsent(account); }
+      catch (error) {
+        manifest.safety_gate = "failed";
+        manifest.consent_restore_error = error.message;
+      }
+    }
+    manifest.elapsed_ms = Date.now() - startedAt;
+    manifest.active_remaining_count = manifest.active_remaining_count ?? null;
+    manifest.tombstone_verified_count = accounts.reduce((sum, account) => sum + account.created.filter(record => record.deleted).length, 0);
   }
-  return traces;
+
+  if (manifest.safety_gate !== "passed") throw new Error("Güvenlik/temizlik kapısı geçilemedi; sonuç baseline olarak kullanılamaz.");
+  return { runId, traces, manifest };
 }
 
 async function main() {
@@ -221,11 +446,14 @@ async function main() {
   };
   const datasetPath = resolve(get("--dataset", "lab/eval/cases.json"));
   const outputPath = resolve(get("--out", "lab/eval/worker-traces.json"));
+  const manifestPath = resolve(get("--manifest", "lab/eval/worker-manifest.json"));
   const dataset = JSON.parse(await readFile(datasetPath, "utf8"));
-  const traces = await runWorkerEval(dataset);
-  await writeFile(outputPath, JSON.stringify(traces, null, 2) + "\n", { flag: "w" });
-  console.log("Worker eval trace yazıldı: " + outputPath + " (" + Object.keys(traces).length + " vaka)");
-  console.log("Not: Adapter D1'de sentetik kayıtlar oluşturur/siler. Vectorize etkinse gerçek server-side retrieval kimliklerini kaydeder; action gözlemi olmadığı için scoreable=false kalır.");
+  // No default Vectorize verifier is installed. This is deliberately fail-closed:
+  // a separate, reviewed observability decision must supply a direct verifier.
+  const result = await runWorkerEval(dataset);
+  await writeFile(outputPath, JSON.stringify(result.traces, null, 2) + "\n", { flag: "w" });
+  await writeFile(manifestPath, JSON.stringify(result.manifest, null, 2) + "\n", { flag: "w" });
+  console.log("Worker eval trace ve manifest yazıldı: " + outputPath + " / " + manifestPath);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
