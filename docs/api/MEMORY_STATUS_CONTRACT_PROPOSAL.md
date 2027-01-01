@@ -113,11 +113,12 @@ Mesaj, yanıt balonuna bağlı tek satırlık durum göstergesi olabilir. memory
 6. İstemci true iken bozuk enabled: sohbet 200, unavailable/none.
 7. Seçilmiş memory_ids D1 sorgusu hata veriyor: hata yakalanır, sohbet 200, unavailable/none, user-only geçmiş.
 8. Vector retrieval hatası ve doğrulanmış fallback yok: unavailable/none; sohbet sürer.
-9. Vector retrieval hatası ama doğrulanmış D1 fallback modele eklendi: active/model.
-10. Yazma uçları mevcut 403/503 sözleşmesini korur.
-11. Legacy /chat yanıt biçimi değişmez, memory_status eklenmez ve hafıza kullanılmaz.
-12. Yanıt hafıza içeriği/ID/sayı/kullanıcı kimliği sızdırmaz.
-13. Eski parser yeni alanı yok sayar; yeni parser eksik/bilinmeyen değeri unknown kabul eder.
+9. Retrieval yapılandırılmamış (ör. Vectorize/embedding yolu yok) ve doğrulanmış D1 fallback da yok: unavailable/none; sistem ilgili not bulunmadığını iddia etmez.
+10. Vector retrieval hatası ama doğrulanmış D1 fallback modele eklendi: active/model.
+11. Yazma uçları mevcut 403/503 sözleşmesini korur.
+12. Legacy /chat yanıt biçimi değişmez, memory_status eklenmez ve hafıza kullanılmaz.
+13. Yanıt hafıza içeriği/ID/sayı/kullanıcı kimliği sızdırmaz.
+14. Eski parser yeni alanı yok sayar; yeni parser eksik/bilinmeyen değeri unknown kabul eder.
 
 Kabul ölçütleri:
 - Her başarılı /v1/chat yanıtında memory_status bulunur.
