@@ -99,6 +99,27 @@ internal fun pendingMemoryMutationsForUser(
 }
 
 
+/** Returns one exact, account-owned pending operation; DELETE wins over any stale UPSERT for that memory. */
+internal fun findPendingMemoryMutation(
+    entries: List<MemoryOutboxEntry>,
+    operationId: String,
+    activeUserId: String,
+    expectedOperation: MemoryMutationType
+): MemoryOutboxEntry? {
+    if (operationId.isBlank() || activeUserId.isBlank()) return null
+    val selected = entries.singleOrNull {
+        it.operationId == operationId &&
+            it.ownerUserId == activeUserId &&
+            it.operation == expectedOperation
+    } ?: return null
+    if (expectedOperation == MemoryMutationType.UPSERT && entries.any {
+            it.ownerUserId == activeUserId &&
+                it.memoryId == selected.memoryId &&
+                it.operation == MemoryMutationType.DELETE
+        }) return null
+    return selected
+}
+
 /** Immutable account-scoped snapshot shown before any pending UPSERT is transferred. */
 internal data class MemoryTransferPreview(
     val ownerUserId: String,
@@ -115,8 +136,13 @@ internal fun createMemoryTransferPreview(
     activeUserId: String
 ): MemoryTransferPreview? {
     if (activeUserId.isBlank()) return null
+    val deletedMemoryIds = entries.filter {
+        it.ownerUserId == activeUserId && it.operation == MemoryMutationType.DELETE
+    }.mapTo(mutableSetOf()) { it.memoryId }
     val pending = entries.filter {
-        it.ownerUserId == activeUserId && it.operation == MemoryMutationType.UPSERT
+        it.ownerUserId == activeUserId &&
+            it.operation == MemoryMutationType.UPSERT &&
+            it.memoryId !in deletedMemoryIds
     }.sortedWith(compareBy<MemoryOutboxEntry> { it.createdAtMillis }.thenBy { it.operationId })
     if (pending.isEmpty()) return null
     return MemoryTransferPreview(activeUserId, pending.map { it.operationId }, pending)
@@ -138,6 +164,7 @@ internal fun validateMemoryTransferApproval(
     val selected = preview.operationIds.map { operationId ->
         val entry = byId[operationId] ?: return null
         if (entry.ownerUserId != activeUserId || entry.operation != MemoryMutationType.UPSERT) return null
+        if (current.any { it.ownerUserId == activeUserId && it.memoryId == entry.memoryId && it.operation == MemoryMutationType.DELETE }) return null
         entry
     }
     if (selected.size != preview.entries.size) return null

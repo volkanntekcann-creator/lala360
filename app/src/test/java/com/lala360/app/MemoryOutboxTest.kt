@@ -295,4 +295,24 @@ class MemoryTransferApprovalTest {
         val selected = validateMemoryTransferApproval(afterFirstAck, secondOnly, "account-a")
         assertEquals(listOf("two"), selected?.map { it.operationId })
     }
+
+    @Test fun newNoteAutoSendSelectsOnlyItsOperationAndLeavesOlderBacklogQueued() {
+        val olderBacklog = entry("older-backlog", createdAt = 10L)
+        val newNote = entry("new-note", createdAt = 20L)
+        val queue = listOf(olderBacklog, newNote)
+        val selected = findPendingMemoryMutation(queue, "new-note", "account-a", MemoryMutationType.UPSERT)
+        assertEquals("new-note", selected?.operationId)
+        val afterSuccess = acknowledgeMemoryMutation(queue, selected!!.operationId)
+        assertEquals(listOf("older-backlog"), afterSuccess.map { it.operationId })
+    }
+
+    @Test fun pendingDeletePreventsPreviewOrApprovalOfSameMemoryUpsert() {
+        val upsert = entry("upsert", createdAt = 10L).copy(memoryId = "same-memory")
+        val delete = entry("delete", type = MemoryMutationType.DELETE, createdAt = 20L).copy(memoryId = "same-memory")
+        val queue = listOf(upsert, delete)
+        assertTrue(createMemoryTransferPreview(queue, "account-a") == null)
+        val stalePreview = MemoryTransferPreview("account-a", listOf("upsert"), listOf(upsert))
+        assertTrue(validateMemoryTransferApproval(queue, stalePreview, "account-a") == null)
+        assertTrue(findPendingMemoryMutation(queue, "upsert", "account-a", MemoryMutationType.UPSERT) == null)
+    }
 }

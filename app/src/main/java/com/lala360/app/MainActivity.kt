@@ -56,6 +56,7 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 private const val PREFS = "lala360_local_data"
 private const val CHAT = "chat_messages"
@@ -375,19 +376,44 @@ class MainActivity : ComponentActivity() {
                 onAdd = { item ->
                     val ownedItem = item.copy(ownerUserId = session?.userId.orEmpty())
                     val updatedMemories = listOf(ownedItem) + memories
-                    if (saveMemoryMutation(
-                            store, updatedMemories, ownedItem, MemoryMutationType.UPSERT,
-                            ownerUserId = ownedItem.ownerUserId
-                        )) {
+                    val operationId = saveMemoryMutation(
+                        store, updatedMemories, ownedItem, MemoryMutationType.UPSERT,
+                        ownerUserId = ownedItem.ownerUserId
+                    )
+                    if (operationId != null) {
                         memories = updatedMemories
                         val activeSession = session
                         if (activeSession != null) {
+                            val maySendNewNote = memoryTransferEnabled && !consentLoading
                             lifecycleScope.launch {
                                 val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
-                                syncPendingMemories(
-                                    store, api, activeSession.userId,
-                                    allowUpserts = false
-                                )
+                                // Existing backlog UPSERTs remain approval-gated. A newly created note
+                                // may send only its own exact operation after server consent is enabled.
+                                syncPendingMemories(store, api, activeSession.userId, allowUpserts = false)
+                                if (maySendNewNote) {
+                                    memoryOutboxSyncMutex.withLock {
+                                        val latest = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                                        if (latest.isValid && session?.userId == activeSession.userId) {
+                                            val selected = findPendingMemoryMutation(
+                                                latest.entries, operationId, activeSession.userId, MemoryMutationType.UPSERT
+                                            )
+                                            if (selected != null) {
+                                                try {
+                                                    api.syncMemoryMutation(selected)
+                                                    val afterSuccess = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                                                    if (afterSuccess.isValid) {
+                                                        val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected.operationId)
+                                                        if (remaining != afterSuccess.entries) {
+                                                            store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()
+                                                        }
+                                                    }
+                                                } catch (_: Exception) {
+                                                    // Failed new-note delivery remains queued for explicit review.
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         true
@@ -402,7 +428,7 @@ class MainActivity : ComponentActivity() {
                     if (saveMemoryMutation(
                             store, updatedMemories, item, MemoryMutationType.DELETE, scrubbedMessages,
                             ownerUserId = item.ownerUserId.takeIf { it.isNotBlank() }
-                        )) {
+                        ) != null) {
                         memories = updatedMemories
                         messages = scrubbedMessages
                         val activeSession = session
@@ -499,13 +525,15 @@ private fun saveMemoryMutation(
     operation: MemoryMutationType,
     chatMessages: List<ChatMessage>? = null,
     ownerUserId: String? = null
-): Boolean {
-    if (!decodeMemories(store.getString(MEMORY, "[]")).isValid) return false
+): String? {
+    if (!decodeMemories(store.getString(MEMORY, "[]")).isValid) return null
     val decodedOutbox = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
-    if (!decodedOutbox.isValid) return false
-    if (operation == MemoryMutationType.DELETE && chatMessages == null) return false
+    if (!decodedOutbox.isValid) return null
+    if (operation == MemoryMutationType.DELETE && chatMessages == null) return null
+    val operationId = UUID.randomUUID().toString()
     val updatedOutbox = enqueueMemoryMutation(
         decodedOutbox.entries, item, operation, System.currentTimeMillis(),
+        operationId = operationId,
         ownerUserId = ownerUserId
     )
     // The deleted memory, account-bound outbox mutation, and scrubbed local chat are persisted atomically.
@@ -516,7 +544,7 @@ private fun saveMemoryMutation(
     if (operation == MemoryMutationType.DELETE) {
         editor.putString(CHAT, encodeChatMessages(chatMessages.orEmpty()))
     }
-    return editor.commit()
+    return operationId.takeIf { editor.commit() }
 }
 
 
