@@ -751,11 +751,42 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - **PR merge edilmedi; merge onayı ayrı kapıdır.**
 
 
-# 2027-01-01 — L-02 artımlı uzlaştırma karar sınırları
+# 2027-01-01 — L-04 açık aktarım onayı ve L-02 uzlaştırma sınırları
 
-- Aşama 1 onaylı kapsamı: mevcut tablolarla içerik hash'i + embedding model + tenant karşılaştırması; 16'lık embedding batch ve 500 en güncel not sınırı; arama anı senkronizasyonu; geçici aggregate metrikler ve sentetik regresyonlar. Yeni tablo/migration veya Cron yok.
-- 500 sınırının ürün anlamı “en güncel 500”dür. Daha eski notlar D1'de kalır ancak semantik aramada indekslenmez; hafıza ekranında kullanıcıya açıkça gösterilmelidir.
-- Production Cron yokluğu pilot engelidir. Staging Cron/sonucu production tutarlılık kanıtı değildir.
-- Aşama 2 tüm hesapları dolaşan Cron uzlaştırması henüz onaylı değildir. Mevcut sync/cleanup/tombstone/consent tabloları global cursor için güvenli ve doğru bir veri tanesi sunmaz; sentinel satır yaklaşımı önerilmez.
-- Aşama 2 için önerilen çözüm ayrı, additive bir cursor/lease state tablosudur. Migration, Cron ve canlı kaynak değişikliği ayrı onaya tabidir.
-- Test planı ve cursor tasarımı: docs/L02_INCREMENTAL_RECONCILIATION_STAGE1_AND_CURSOR_DESIGN.md.
+## L-04 — Yerel hafıza aktarım politikası
+
+- Sunucu hafıza izninin açılması, önceden birikmiş yerel UPSERT kuyruğunu otomatik gönderme yetkisi değildir; eski backlog ayrı önizleme ve açık onay gerektirir. İzin açıkken yeni oluşturulan not için yalnızca o notun yeni operationId kaydı gönderilebilir; eski backlog otomatik kapsama girmez.
+- Onay ekranı yalnızca etkin Google hesabına ait, sahibi kesin olarak eşleşen bekleyen UPSERT işlemlerini gösterir; başka hesapların ve sahibi bilinmeyen eski kayıtların sayısı veya içeriği gösterilmez.
+- Onay; ekranda gösterilen operationId kümesine, not başlığı/içeriğine ve tarih aralığına bağlıdır. Gönderimden önce etkin hesap ve her onaylı işlem yeniden doğrulanır. Önizlemeden sonra eklenen işlemler o onaya dahil edilmez.
+- Hesap değişince açık önizleme kapanır ve aktarım durur. Başarılı sunucu yanıtı alınmadan outbox girdisi kaldırılmaz; hata durumunda işlem yerelde beklemeye devam eder.
+- “Şimdi değil” hiçbir outbox kaydını değiştirmez ve uygulama açılışında tekrar eden uyarı üretmez. Kullanıcı aktarımı Ayarlar ekranından kendisi başlatabilir.
+- Yerel aktarım iptali yalnızca seçilen hesaba ait bekleyen UPSERT outbox girdisini kaldırır; yerel hafıza notunu silmez ve sunucu DELETE isteği üretmez. Önceden sunucuya aktarılmış bir notun eski sürümü varsa sunucuda kalabilir. Buluttan silme, ayrı açık silme işlemidir.
+- DELETE outbox işlemleri, AI hafıza izninden bağımsız veri sahibi silme talebi olarak mevcut akışta gönderilmeye devam eder.
+- Uygulama kapsamı Android outbox ve UI ile sınırlıdır; Worker, API ve D1 şeması değiştirilmez. Merge ve kullanıcıya yayın ayrı onay kapılarıdır.
+
+- Yeni not gönderimi tam operationId ile seçilir; aynı nota ait bekleyen DELETE varsa UPSERT önizlemesi ve gönderimi reddedilir. DELETE, consent'ten bağımsız owner-scoped silme talebi olarak ayrı akar.
+- Önizleme sayısı farklı memoryId başına tek, en yeni bekleyen UPSERT kaydını gösterir; aynı memoryId için bekleyen DELETE varsa UPSERT gizlenir ve eski snapshot reddedilir. Tarih etiketi gerçek not oluşturulma tarihi değil, outbox kuyruğa alınma zamanıdır; kalıcı MemoryItem oluşturulma tarihi eklenmemiştir.
+- Yerel aktarım iptali uyarısı notun telefonda kalacağını, sunucudaki eski sürümün silinmeyeceğini ve aynı ekrandan yeniden kuyruğa alınamayacağını açıkça belirtir. Yeniden kuyruğa alma arayüzü pilot öncesi ürün engelidir.
+- Aktarım döngüsü ilk gönderim/ACK hatasında durur. Sahte gönderici testleri ilk başarılı + ikinci ağ hatası, aktarım sırasında hesap değişimi ve sunucu hata yanıtında ACK olmaması durumlarını kapsar.
+- Hiç sunucuya ulaşmamış bir UPSERT silinse bile mevcut outbox akışı DELETE tombstone'u üretir ve owner hesabı aktif olduğunda consent kapalıyken de gönderir. Tombstone başlık/ayrıntı içermez; yalnız kayıt ve işlem kimliği ile owner bilgisi taşır. Bu muhafazakâr seçim, silme anında devam eden upload veya önceki oturum/cihaz kaynaklı sunucu sürümüne karşı idempotent silme sağlar.
+- Ayarlar ekranında pasif bekleyen aktarım sayacı yoktur; kullanıcı önizlemeyi açmadan bekleyen kayıt sayısını göremez. Pasif sayaç pilot öncesi görünürlük işi olarak açık kalır; merge kapsamına dahil değildir.
+- Fiziksel emülatör/cihaz testi yapılmadı; CI APK kanıtı cihaz kullanım testi yerine geçmez. Cihaz testi merge engeli değildir; pilot/yayın öncesi sentetik hesapla emülatör veya cihaz smoke testi zorunlu kapıdır.
+
+
+
+# 2027-01-01 — L-04 merge sonrası pilot kapıları ve yinelenen outbox kayıtları
+
+- PR #206, şartlı onay koşulları sağlandıktan sonra squash merge edildi. Merge commit ve güncel main head: `0b3353386386cd0cfa1308a0e6c8d73b8500593a`.
+- Önizleme aynı memoryId için yalnızca en yeni UPSERT operationId kaydını gösterir. ACK ve yerel iptal yalnızca seçilen exact operationId kaydını kaldırır; eski yinelenen UPSERT operasyonları kuyrukta kalır. En yeni kayıt ACK/iptal edilince daha eski kayıt sonraki önizlemede görünür hale gelebilir ve eski içeriği sunucuya gönderebilir. **Bu eski yinelenen outbox kayıtlarının güvenli şekilde tekilleştirilmesi/temizlenmesi pilot öncesi zorunlu açık maddedir.** Sessizce eski içeriği yeniden aktarmaya izin verilmemelidir.
+- DELETE tombstone içerik (başlık/ayrıntı) taşımaz; ancak owner/account kimliği, memory ID ve operation ID gibi metadata'yı sunucuya iletir. **Bu metadata aktarımının veri minimizasyonu, amaç, saklama ve KVKK açıklaması pilot öncesi gizlilik incelemesinde açıkça değerlendirilmelidir.**
+- L-04 pilot/yayın kapıları: sentetik hesapla emülatör/fiziksel cihaz smoke testi; iptal edilen notu yeniden kuyruğa alma arayüzü; pasif bekleyen aktarım sayacı. Bunlar PR #206 merge'ini engellemez ancak pilot/yayın öncesi kapanmalıdır.
+- PR #206 merge'i pilot veya yayın izni değildir. Canlı D1/Vectorize, Worker deployment ve kullanıcıya yayın için ayrı onay gerekir.
+
+# 2027-01-01 — L-02 tasarım revizyonu (PR #207)
+
+- Kaynak main artık `0b3353386386cd0cfa1308a0e6c8d73b8500593a` (PR #206 merge sonrası) olarak sabitlenmiştir; PR #207'nin eski DURUM.md tabanı bu main sürümüyle uzlaştırılmıştır.
+- Aşama 1 test planı 12 senaryoya ve her senaryo için beklenen embedding/upsert/delete/error/skipped sayaçlarına genişletilmiştir. Hash+model+tenant eşzamanlı değişimi, metadata eşleşirken eksik vektör, eski tenant delete hatası, arama anı sync hatasının chat fallback etkisi ve hesap izolasyonu kapsanır.
+- Eksik vektör kararı: Worker Vectorize binding `getByIds(ids)` ile D1'den türetilen beklenen vektör ID'lerini doğrular; eksik veya metadata uyumsuz vektör yeniden embed/upsert edilir. Bu tüm indeks orphan envanteri garantisi değildir.
+- 500 sınırı için trace kullanılmayacaktır. Hafıza ekranında her zaman görünen sabit açıklama seçilmiştir: semantik arama en güncel 500 notu kullanır; daha eski notlar silinmez, saklanır ancak semantik aramada kullanılmaz. Dinamik kesin sunucu durumu için ayrı API kararı gerekir.
+- Cursor tasarımı `cycle_max_user_id`, consent filtreleme ve kullanıcı başına yeniden kontrol, atomik lease/TTL/heartbeat/fencing, tur başına tek deneme ve sonraki tam turda retry, cycle ID/sayaçlar/son tamamlanma zamanını içerir.
+- PR #207 yalnızca belge değişikliğidir. Aşama 1 kodu, şema/migration, Cron, D1/Vectorize veya deployment değişikliği içermez. Aşama 2 şema/Cron yasağı sürmektedir.

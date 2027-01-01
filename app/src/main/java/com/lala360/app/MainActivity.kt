@@ -56,6 +56,7 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 private const val PREFS = "lala360_local_data"
 private const val CHAT = "chat_messages"
@@ -121,9 +122,11 @@ class MainActivity : ComponentActivity() {
             var signInError by remember { mutableStateOf<String?>(null) }
             var memoryTransferEnabled by remember { mutableStateOf(false) }
             var consentLoading by remember { mutableStateOf(false) }
+            var pendingTransferPreview by remember { mutableStateOf<MemoryTransferPreview?>(null) }
             var isSending by remember { mutableStateOf(false) }
 
             LaunchedEffect(session?.userId, gatewayUrl) {
+                pendingTransferPreview = null
                 val active = session
                 if (active == null || !gatewayUrl.startsWith("https://", ignoreCase = true)) {
                     memoryTransferEnabled = false
@@ -139,7 +142,7 @@ class MainActivity : ComponentActivity() {
                         } else {
                             val enabled = api.loadMemoryConsent()
                             memoryTransferEnabled = enabled
-                            syncPendingMemories(store, api, active.userId, allowUpserts = enabled)
+                            syncPendingMemories(store, api, active.userId, allowUpserts = false)
                         }
                     } catch (error: Exception) {
                         memoryTransferEnabled = false
@@ -156,7 +159,7 @@ class MainActivity : ComponentActivity() {
 
             LalaApp(
                 messages, memories, gatewayUrl, clientToken, memoryTransferEnabled, isSending,
-                session?.userId, isSigningIn, signInError, consentLoading,
+                session?.userId, isSigningIn, signInError, consentLoading, pendingTransferPreview,
                 onGoogleSignIn = {
                     when {
                         gatewayUrl.isBlank() -> Toast.makeText(this@MainActivity, "Önce HTTPS Worker adresini kaydet.", Toast.LENGTH_LONG).show()
@@ -299,7 +302,7 @@ class MainActivity : ComponentActivity() {
                                 val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
                                 val enabledOnServer = api.updateMemoryConsent(true)
                                 memoryTransferEnabled = enabledOnServer
-                                syncPendingMemories(store, api, activeSession.userId, allowUpserts = enabledOnServer)
+                                syncPendingMemories(store, api, activeSession.userId, allowUpserts = false)
                                 store.edit().remove(MEMORY_CONSENT_REVOKE_PENDING_USER).apply()
                                 Toast.makeText(this@MainActivity, "Sunucu hafıza izni açıldı.", Toast.LENGTH_SHORT).show()
                             } catch (error: Exception) {
@@ -315,22 +318,113 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 },
+                onReviewPendingTransfers = {
+                    val current = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                    pendingTransferPreview = if (current.isValid) createMemoryTransferPreview(current.entries, session?.userId.orEmpty()) else null
+                    if (pendingTransferPreview == null) Toast.makeText(this@MainActivity, "Bu hesap için aktarılmayı bekleyen not yok.", Toast.LENGTH_SHORT).show()
+                },
+                onDismissPendingTransferPreview = { pendingTransferPreview = null },
+                onCancelPendingTransfer = { operationId ->
+                    val ownerUserId = session?.userId.orEmpty()
+                    lifecycleScope.launch {
+                        memoryOutboxSyncMutex.withLock {
+                            if (ownerUserId.isBlank() || session?.userId != ownerUserId) return@withLock
+                            val current = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                            if (current.isValid) {
+                                val updated = cancelPendingMemoryTransfer(current.entries, operationId, ownerUserId)
+                                if (updated != current.entries) {
+                                    if (store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(updated)).commit()) {
+                                        pendingTransferPreview = createMemoryTransferPreview(updated, ownerUserId)
+                                    }
+                                } else {
+                                    // A transfer may have completed while this preview was visible.
+                                    pendingTransferPreview = createMemoryTransferPreview(current.entries, ownerUserId)
+                                }
+                            }
+                        }
+                    }
+                },
+                onConfirmPendingTransfers = { preview ->
+                    val activeUserId = session?.userId.orEmpty()
+                    val current = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                    val approved = if (current.isValid) validateMemoryTransferApproval(current.entries, preview, activeUserId) else null
+                    if (approved == null) {
+                        pendingTransferPreview = createMemoryTransferPreview(current.entries, activeUserId)
+                        Toast.makeText(this@MainActivity, "Aktarım listesi değişti veya hesap değişti. Notları yeniden incele.", Toast.LENGTH_LONG).show()
+                    } else {
+                        pendingTransferPreview = null
+                        lifecycleScope.launch {
+                            memoryOutboxSyncMutex.withLock {
+                                val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
+                                transferApprovedMemoryMutations(
+                                    approved = approved,
+                                    ownerUserId = preview.ownerUserId,
+                                    activeUserId = { session?.userId },
+                                    revalidate = { approvedEntry ->
+                                        val latest = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                                        if (!latest.isValid) null else validateMemoryTransferApproval(
+                                            latest.entries,
+                                            preview.copy(operationIds = listOf(approvedEntry.operationId), entries = listOf(approvedEntry)),
+                                            session?.userId.orEmpty()
+                                        )?.singleOrNull()
+                                    },
+                                    send = { selected -> api.syncMemoryMutation(selected) },
+                                    acknowledge = { selected ->
+                                        val afterSuccess = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                                        if (!afterSuccess.isValid) false else {
+                                            val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected.operationId)
+                                            remaining != afterSuccess.entries &&
+                                                store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()
+                                        }
+                                    }
+                                )
+                            }
+                            val latest = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                            pendingTransferPreview = if (latest.isValid) createMemoryTransferPreview(latest.entries, session?.userId.orEmpty()) else null
+                        }
+                    }
+                },
                 onAdd = { item ->
                     val ownedItem = item.copy(ownerUserId = session?.userId.orEmpty())
                     val updatedMemories = listOf(ownedItem) + memories
-                    if (saveMemoryMutation(
-                            store, updatedMemories, ownedItem, MemoryMutationType.UPSERT,
-                            ownerUserId = ownedItem.ownerUserId
-                        )) {
+                    val operationId = saveMemoryMutation(
+                        store, updatedMemories, ownedItem, MemoryMutationType.UPSERT,
+                        ownerUserId = ownedItem.ownerUserId
+                    )
+                    if (operationId != null) {
                         memories = updatedMemories
                         val activeSession = session
                         if (activeSession != null) {
+                            val maySendNewNote = memoryTransferEnabled && !consentLoading
                             lifecycleScope.launch {
                                 val api = AuthenticatedGatewayClient(this@MainActivity, gatewayUrl, BuildConfig.GOOGLE_WEB_CLIENT_ID, sessionVault)
-                                syncPendingMemories(
-                                    store, api, activeSession.userId,
-                                    allowUpserts = memoryTransferEnabled && !consentLoading
-                                )
+                                // Existing backlog UPSERTs remain approval-gated. A newly created note
+                                // may send only its own exact operation after server consent is enabled.
+                                syncPendingMemories(store, api, activeSession.userId, allowUpserts = false)
+                                if (maySendNewNote) {
+                                    memoryOutboxSyncMutex.withLock {
+                                        val latest = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                                        if (latest.isValid && session?.userId == activeSession.userId) {
+                                            val selected = findPendingMemoryMutation(
+                                                latest.entries, operationId, activeSession.userId, MemoryMutationType.UPSERT
+                                            )
+                                            if (selected != null) {
+                                                try {
+                                                    api.syncMemoryMutation(selected)
+                                                    val afterSuccess = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
+                                                    if (afterSuccess.isValid) {
+                                                        val remaining = acknowledgeMemoryMutation(afterSuccess.entries, selected.operationId)
+                                                        if (remaining != afterSuccess.entries) {
+                                                            store.edit().putString(MEMORY_OUTBOX, encodeMemoryOutbox(remaining)).commit()
+                                                        }
+                                                    }
+                                                } catch (_: Exception) {
+                                                    // Failed new-note delivery remains queued for explicit review.
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         true
@@ -345,7 +439,7 @@ class MainActivity : ComponentActivity() {
                     if (saveMemoryMutation(
                             store, updatedMemories, item, MemoryMutationType.DELETE, scrubbedMessages,
                             ownerUserId = item.ownerUserId.takeIf { it.isNotBlank() }
-                        )) {
+                        ) != null) {
                         memories = updatedMemories
                         messages = scrubbedMessages
                         val activeSession = session
@@ -356,7 +450,7 @@ class MainActivity : ComponentActivity() {
                                 // The outbox filters by exact owner and sends DELETE only when UPSERT is disabled.
                                 syncPendingMemories(
                                     store, api, activeSession.userId,
-                                    allowUpserts = memoryTransferEnabled && !consentLoading
+                                    allowUpserts = false
                                 )
                             }
                         }
@@ -442,13 +536,15 @@ private fun saveMemoryMutation(
     operation: MemoryMutationType,
     chatMessages: List<ChatMessage>? = null,
     ownerUserId: String? = null
-): Boolean {
-    if (!decodeMemories(store.getString(MEMORY, "[]")).isValid) return false
+): String? {
+    if (!decodeMemories(store.getString(MEMORY, "[]")).isValid) return null
     val decodedOutbox = decodeMemoryOutbox(store.getString(MEMORY_OUTBOX, "[]"))
-    if (!decodedOutbox.isValid) return false
-    if (operation == MemoryMutationType.DELETE && chatMessages == null) return false
+    if (!decodedOutbox.isValid) return null
+    if (operation == MemoryMutationType.DELETE && chatMessages == null) return null
+    val operationId = UUID.randomUUID().toString()
     val updatedOutbox = enqueueMemoryMutation(
         decodedOutbox.entries, item, operation, System.currentTimeMillis(),
+        operationId = operationId,
         ownerUserId = ownerUserId
     )
     // The deleted memory, account-bound outbox mutation, and scrubbed local chat are persisted atomically.
@@ -459,7 +555,7 @@ private fun saveMemoryMutation(
     if (operation == MemoryMutationType.DELETE) {
         editor.putString(CHAT, encodeChatMessages(chatMessages.orEmpty()))
     }
-    return editor.commit()
+    return operationId.takeIf { editor.commit() }
 }
 
 
@@ -540,6 +636,7 @@ private fun LalaApp(
     isSigningIn: Boolean,
     signInError: String?,
     consentLoading: Boolean,
+    pendingTransferPreview: MemoryTransferPreview?,
     onGoogleSignIn: () -> Unit,
     onGoogleSignOut: () -> Unit,
     onSend: (String, Boolean) -> Unit,
@@ -548,6 +645,10 @@ private fun LalaApp(
     onStopSpeak: () -> Unit,
     onSaveSettings: (String, String) -> Boolean,
     onMemoryTransferChanged: (Boolean) -> Unit,
+    onReviewPendingTransfers: () -> Unit,
+    onConfirmPendingTransfers: (MemoryTransferPreview) -> Unit,
+    onCancelPendingTransfer: (String) -> Unit,
+    onDismissPendingTransferPreview: () -> Unit,
     onAdd: (MemoryItem) -> Boolean,
     onDelete: (MemoryItem) -> Unit,
     onClear: () -> Unit
@@ -660,7 +761,9 @@ private fun LalaApp(
                     Tab.Memory -> MemoryScreen(memories, onAdd, onDelete)
                     Tab.Settings -> GatewaySettingsScreen(
                         gatewayUrl, clientToken, memoryTransferEnabled, onSaveSettings, onMemoryTransferChanged,
-                        sessionUserId, isSigningIn, signInError, onGoogleSignIn, onGoogleSignOut, consentLoading
+                        sessionUserId, isSigningIn, signInError, onGoogleSignIn, onGoogleSignOut, consentLoading,
+                        pendingTransferPreview, onReviewPendingTransfers, onConfirmPendingTransfers,
+                        onCancelPendingTransfer, onDismissPendingTransferPreview
                     )
                 }
             }
@@ -1082,7 +1185,12 @@ private fun GatewaySettingsScreen(
     signInError: String?,
     onGoogleSignIn: () -> Unit,
     onGoogleSignOut: () -> Unit,
-    consentLoading: Boolean
+    consentLoading: Boolean,
+    pendingTransferPreview: MemoryTransferPreview?,
+    onReviewPendingTransfers: () -> Unit,
+    onConfirmPendingTransfers: (MemoryTransferPreview) -> Unit,
+    onCancelPendingTransfer: (String) -> Unit,
+    onDismissPendingTransferPreview: () -> Unit
 ) {
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var token by remember(currentToken) { mutableStateOf(currentToken) }
@@ -1167,6 +1275,52 @@ private fun GatewaySettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+        Text("Bekleyen hafıza aktarımları", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Yerel notlar izin yeniden açıldığında kendiliğinden gönderilmez. Aktarmak istediğin notları burada inceleyip ayrıca onaylayabilirsin.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = onReviewPendingTransfers, enabled = sessionUserId != null && !consentLoading && !isSigningIn,
+                    modifier = Modifier.fillMaxWidth()) { Text("Bekleyen notları incele") }
+            }
+        }
+        pendingTransferPreview?.let { preview ->
+            val dateFormat = remember { SimpleDateFormat("dd.MM.yyyy", Locale("tr", "TR")) }
+            AlertDialog(
+                onDismissRequest = onDismissPendingTransferPreview,
+                title = { Text("Hafıza aktarımını incele") },
+                text = {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${preview.entries.size} farklı not için bekleyen aktarım kaydı seçili.")
+                        Text("Kuyruğa alınma aralığı: ${dateFormat.format(Date(preview.oldestCreatedAtMillis))} – ${dateFormat.format(Date(preview.newestCreatedAtMillis))}",
+                            style = MaterialTheme.typography.bodySmall)
+                        Text("İptal, notu telefonda bırakır; varsa sunucudaki eski sürümü silmez. Bu ekrandan yeniden kuyruğa alamazsın.",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            preview.entries.forEach { entry ->
+                                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(entry.title, fontWeight = FontWeight.SemiBold)
+                                        Text(entry.detail, style = MaterialTheme.typography.bodySmall)
+                                        Text("Kuyruğa alınma: ${dateFormat.format(Date(entry.createdAtMillis))}", style = MaterialTheme.typography.labelSmall)
+                                        TextButton(onClick = { onCancelPendingTransfer(entry.operationId) }) { Text("Bekleyen aktarımı iptal et") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = { onConfirmPendingTransfers(preview) }, enabled = memoryTransferEnabled && !consentLoading && !isSigningIn) {
+                        Text("Aktarımı onayla")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismissPendingTransferPreview) { Text("Şimdi değil") }
+                }
+            )
         }
         Text("Bağlantı ayarları", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Cloudflare Worker HTTPS adresini kaydet. Google hesabıyla kimlik doğrulama için özel test anahtarı gerekmez; oturum açılmadığında eski özel test bağlantısı isteğe bağlıdır.")

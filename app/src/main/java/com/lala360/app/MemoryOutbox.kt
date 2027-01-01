@@ -97,3 +97,139 @@ internal fun pendingMemoryMutationsForUser(
         it.ownerUserId == userId && (allowUpserts || it.operation == MemoryMutationType.DELETE)
     }.sortedBy { it.createdAtMillis }
 }
+
+
+/** Returns one exact, account-owned pending operation; DELETE wins over any stale UPSERT for that memory. */
+internal fun findPendingMemoryMutation(
+    entries: List<MemoryOutboxEntry>,
+    operationId: String,
+    activeUserId: String,
+    expectedOperation: MemoryMutationType
+): MemoryOutboxEntry? {
+    if (operationId.isBlank() || activeUserId.isBlank()) return null
+    val selected = entries.singleOrNull {
+        it.operationId == operationId &&
+            it.ownerUserId == activeUserId &&
+            it.operation == expectedOperation
+    } ?: return null
+    if (expectedOperation == MemoryMutationType.UPSERT && entries.any {
+            it.ownerUserId == activeUserId &&
+                it.memoryId == selected.memoryId &&
+                it.operation == MemoryMutationType.DELETE
+        }) return null
+    return selected
+}
+
+/** Immutable account-scoped snapshot shown before any pending UPSERT is transferred. */
+internal data class MemoryTransferPreview(
+    val ownerUserId: String,
+    val operationIds: List<String>,
+    val entries: List<MemoryOutboxEntry>
+) {
+    val oldestCreatedAtMillis: Long get() = entries.minOf { it.createdAtMillis }
+    val newestCreatedAtMillis: Long get() = entries.maxOf { it.createdAtMillis }
+}
+
+/** Only active-account UPSERTs are visible in the transfer preview. */
+internal fun createMemoryTransferPreview(
+    entries: List<MemoryOutboxEntry>,
+    activeUserId: String
+): MemoryTransferPreview? {
+    if (activeUserId.isBlank()) return null
+    val deletedMemoryIds = entries.filter {
+        it.ownerUserId == activeUserId && it.operation == MemoryMutationType.DELETE
+    }.mapTo(mutableSetOf()) { it.memoryId }
+    // Legacy/corrupt queues may contain multiple UPSERTs for one memory. Show only
+    // the newest operation; any pending DELETE suppresses every UPSERT for that memory.
+    val pending = entries.filter {
+        it.ownerUserId == activeUserId && it.operation == MemoryMutationType.UPSERT
+    }.groupBy { it.memoryId }.values.mapNotNull { sameMemory ->
+        if (sameMemory.any { it.memoryId in deletedMemoryIds }) null
+        else sameMemory.maxWithOrNull(compareBy<MemoryOutboxEntry> { it.createdAtMillis }.thenBy { it.operationId })
+    }.sortedWith(compareBy<MemoryOutboxEntry> { it.createdAtMillis }.thenBy { it.operationId })
+    if (pending.isEmpty()) return null
+    return MemoryTransferPreview(activeUserId, pending.map { it.operationId }, pending)
+}
+
+/**
+ * Revalidates the preview against current local state. New operations are deliberately
+ * excluded; every operation the user approved must still exist unchanged and be owned
+ * by the same active account.
+ */
+internal fun validateMemoryTransferApproval(
+    current: List<MemoryOutboxEntry>,
+    preview: MemoryTransferPreview,
+    activeUserId: String
+): List<MemoryOutboxEntry>? {
+    if (activeUserId.isBlank() || activeUserId != preview.ownerUserId) return null
+    if (preview.operationIds.isEmpty() || preview.operationIds.distinct().size != preview.operationIds.size) return null
+    val deletedMemoryIds = current.filter {
+        it.ownerUserId == activeUserId && it.operation == MemoryMutationType.DELETE
+    }.mapTo(mutableSetOf()) { it.memoryId }
+    val currentLatestOperationIds = current.filter {
+        it.ownerUserId == activeUserId && it.operation == MemoryMutationType.UPSERT
+    }.groupBy { it.memoryId }.values.mapNotNull { sameMemory ->
+        if (sameMemory.any { it.memoryId in deletedMemoryIds }) null
+        else sameMemory.maxWithOrNull(compareBy<MemoryOutboxEntry> { it.createdAtMillis }.thenBy { it.operationId })?.operationId
+    }.toSet()
+    val byId = current.associateBy { it.operationId }
+    val selected = preview.operationIds.map { operationId ->
+        val entry = byId[operationId] ?: return null
+        if (entry.ownerUserId != activeUserId || entry.operation != MemoryMutationType.UPSERT) return null
+        if (entry.operationId !in currentLatestOperationIds) return null
+        entry
+    }
+    if (selected.size != preview.entries.size) return null
+    if (selected.zip(preview.entries).any { (currentEntry, approvedEntry) ->
+            currentEntry.operationId != approvedEntry.operationId ||
+                currentEntry.memoryId != approvedEntry.memoryId ||
+                currentEntry.title != approvedEntry.title ||
+                currentEntry.detail != approvedEntry.detail ||
+                currentEntry.createdAtMillis != approvedEntry.createdAtMillis
+        }) return null
+    return selected
+}
+
+/** Local cancellation only: remove the selected pending UPSERT; never enqueue DELETE. */
+internal fun cancelPendingMemoryTransfer(
+    current: List<MemoryOutboxEntry>,
+    operationId: String,
+    activeUserId: String
+): List<MemoryOutboxEntry> {
+    if (operationId.isBlank() || activeUserId.isBlank()) return current
+    return current.filterNot {
+        it.operationId == operationId &&
+            it.ownerUserId == activeUserId &&
+            it.operation == MemoryMutationType.UPSERT
+    }
+}
+
+internal data class MemoryTransferLoopResult(
+    val acknowledgedOperationIds: List<String>,
+    val failedOperationId: String? = null,
+    val stoppedForAccountChange: Boolean = false
+)
+
+/** Sends the approved snapshot only; stops on the first send/ACK failure. */
+internal suspend fun transferApprovedMemoryMutations(
+    approved: List<MemoryOutboxEntry>,
+    ownerUserId: String,
+    activeUserId: () -> String?,
+    revalidate: (MemoryOutboxEntry) -> MemoryOutboxEntry?,
+    send: suspend (MemoryOutboxEntry) -> Unit,
+    acknowledge: (MemoryOutboxEntry) -> Boolean
+): MemoryTransferLoopResult {
+    val acknowledged = mutableListOf<String>()
+    for (approvedEntry in approved) {
+        if (activeUserId() != ownerUserId) return MemoryTransferLoopResult(acknowledged, stoppedForAccountChange = true)
+        val selected = revalidate(approvedEntry) ?: break
+        try {
+            send(selected)
+        } catch (_: Exception) {
+            return MemoryTransferLoopResult(acknowledged, failedOperationId = selected.operationId)
+        }
+        if (!acknowledge(selected)) return MemoryTransferLoopResult(acknowledged, failedOperationId = selected.operationId)
+        acknowledged += selected.operationId
+    }
+    return MemoryTransferLoopResult(acknowledged)
+}
