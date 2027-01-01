@@ -81,7 +81,7 @@ test("legacy chat never accepts saved memory notes without user-bound server con
   assert.deepEqual(await response.json(), { reply: "Bunu doğrulayamıyorum.", memory_source: "none" });
 });
 
-test("legacy chat preserves explicit conversation history but always discards memory notes", async () => {
+test("legacy L1 keeps user history only and discards assistant history and memory notes", async () => {
   let received;
   const response = await worker.fetch(authorized({
     message: "Devam edelim",
@@ -93,8 +93,8 @@ test("legacy chat preserves explicit conversation history but always discards me
     AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit yanıt." }; } }
   });
   assert.equal(response.status, 200);
-  assert.ok(received.some(item => item.content === "Önceki soru"));
-  assert.ok(received.some(item => item.content === "Önceki yanıt"));
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Önceki soru")));
+  assert.equal(received.some(item => item.content.includes("Önceki yanıt")), false);
   assert.equal(received.some(item => item.content.includes("SYNTHETIC_LEGACY_MEMORY_88B2")), false);
   assert.deepEqual(await response.json(), { reply: "Sabit yanıt.", memory_source: "none" });
 });
@@ -166,8 +166,11 @@ test("history is restricted to the latest 12 valid user and assistant messages",
     AI: { run: async (_model, input) => { received = input.messages; return { response: "ok" }; } }
   });
   assert.equal(response.status, 200);
-  assert.equal(received.length, 14);
-  assert.equal(received[1].content, "m3");
+  assert.equal(received.length, 2);
+  assert.ok(received[1].content.startsWith("m3\n\nm4"));
+  assert.ok(received[1].content.includes("m14"));
+  assert.equal(received[1].content.includes("m2"), false);
+  assert.ok(received[1].content.endsWith("final"));
   assert.equal(received.at(-1).content, "final");
 });
 
@@ -198,7 +201,7 @@ test("provider error details are not exposed to the client", async () => {
 });
 
 
-test("missing or invalid memory permission discards notes and all assistant history before AI", async () => {
+test("legacy L1 keeps user history for missing or invalid permission and drops assistant history", async () => {
   for (const permissionField of [{}, { memory_permission: "true" }]) {
     let received;
     const response = await worker.fetch(authorized({
@@ -212,12 +215,13 @@ test("missing or invalid memory permission discards notes and all assistant hist
     });
     assert.equal(response.status, 200);
     assert.equal(received.some(item => item.content.includes("Ece'nin favori rengi mor.")), false);
-    assert.equal(received.some(item => item.content === "Eski kullanıcı mesajı" || item.content === "Eski asistan cevabı"), false);
+    assert.ok(received.some(item => item.role === "user" && item.content.includes("Eski kullanıcı mesajı")));
+    assert.equal(received.some(item => item.content.includes("Eski asistan cevabı")), false);
     assert.deepEqual(await response.json(), { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
   }
 });
 
-test("false memory permission preserves supplied clean history but discards all notes", async () => {
+test("legacy L1 drops assistant history even when client permission is false", async () => {
   let received;
   const response = await worker.fetch(authorized({
     message: "Devam edelim",
@@ -229,8 +233,8 @@ test("false memory permission preserves supplied clean history but discards all 
     AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit sahte AI yanıtı." }; } }
   });
   assert.equal(response.status, 200);
-  assert.ok(received.some(item => item.content === "Ece toplantıyı hatırlattı."));
-  assert.ok(received.some(item => item.content === "Saat 14.00 olarak not ettim."));
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Ece toplantıyı hatırlattı.")));
+  assert.equal(received.some(item => item.content.includes("Saat 14.00 olarak not ettim.")), false);
   assert.equal(received.some(item => item.content.includes("Ece'nin favori rengi mor.")), false);
   assert.deepEqual(await response.json(), { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
 });
@@ -248,6 +252,6 @@ test("true client memory permission still cannot send saved notes through the le
   });
   assert.equal(response.status, 200);
   assert.equal(received.some(item => item.content.includes("Ece'nin favori rengi mor.")), false);
-  assert.ok(received.some(item => item.content === "Bunu daha önce konuşmuştuk."));
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Bunu daha önce konuşmuştuk.")));
   assert.deepEqual(await response.json(), { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
 });
