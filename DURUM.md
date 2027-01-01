@@ -640,3 +640,33 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Staging yapılandırması ayrı D1/Vectorize binding'leri ve `*/5 * * * *` Cron tanımlar. Production `wrangler.toml` içinde D1, Vectorize ve cleanup Cron tanımı yok. Cloudflare Dashboard'da ek binding bulunup bulunmadığı bilinmiyor.
 - Hiçbir GitHub secret, Cloudflare kaynağı, D1/Vectorize verisi, migration, Worker, deployment veya Android uygulaması değiştirilmedi. Canlı staging/production hazır kabul edilmez.
 - Sıradaki görev: staging dalının neden main'den ayrıştığını ve staging Worker'ın hangi commit'ten dağıtıldığını salt okunur deployment kayıtlarıyla doğrulamak. Dal senkronizasyonu, migration veya deploy için ayrı açık onay gerekir.
+
+
+## 2027-01-01 — L-05 sunucu tarafı sohbet geçmişi güvenlik kararı
+
+- L-05 Soru 1 kapalı: legacy `/chat` sabit boş hafıza listesi kullanır; istek gövdesindeki `memories` alanını okumaz. `/v1` içindeki `memories` değişkeni ayrı kapsamda ve yalnızca sunucu tarafından doğrulanan notlarla doldurulur.
+- L-05 Soru 2 için tehdit modeli netleştirildi: istemciden gelen `memorySource` etiketi güvenlik kanıtı değildir ve sunucu filtresi olarak kullanılmaz. Bu PR, istemcinin kendi beyanına güvenmek yerine yapısal rol filtresi uygular.
+- Legacy `/chat` kimliksiz ortak uygulama token'ı kullandığından L1 seçildi: `memory_permission` değeri ne olursa olsun geçmişten yalnızca geçerli `user` mesajları alınır; tüm `assistant` geçmişi düşürülür.
+- `/v1/chat` için asistan geçmişi yalnızca istemci izni Boolean `true` ve D1 sunucu izni açık/okunabilir olduğunda korunur. İzinlerden biri kapalı, eksik, geçersiz veya D1 okuması başarısızsa yalnızca `user` geçmişi kalır; D1 okuma hatasında sohbet devam eder.
+- Her iki Worker yolunda yalnızca `user` ve izin etkinse `assistant` rolleri kabul edilir. İstemciden gelen `system`, `tool` ve bilinmeyen roller sessizce düşürülür. Geçmiş, rol/izin filtresinden sonra en son 12 geçerli öğeyle sınırlandırılır; öğe başına içerik 4.000 karakterle kesilir.
+- Ardışık aynı rol mesajları sıraları korunarak çift satır sonuyla birleştirilir. Yeni kullanıcı mesajı da son geçmiş rolü `user` ise aynı kullanıcı turuna eklenir. Böylece izin kapalıyken filtre sonrası ardışık kullanıcı mesajları deterministik tek modele iletimine dönüşür.
+- Bu PR yalnızca Worker kaynak kodu, Worker testleri ve bu durum kaydını kapsar. Android, API sözleşmesi, D1/Vectorize şeması, `memoryStatus`, PR #199, PR #200, canlı kaynaklar ve deployment kapsam dışıdır.
+- Mevcut testlerin bir bölümü önceki davranış olan izin kapalıyken assistant geçmişini korumayı doğruluyordu. Bu testler bilinçli güvenlik davranışı değişikliği nedeniyle güncellendi; yeni testler client/server izin kombinasyonlarını, D1 okuma hatasını, legacy L1, geçersiz roller ve ardışık kullanıcı mesajlarını kapsar.
+- Test/CI/APK sonuçları bu dalın güncel head'i için ayrıca kaydedilecek. PR açma, merge, staging/production değişikliği ve yayın yapılmadı.
+
+- Model girdisi için birleştirme sınırı ayrıca tanımlandı: ardışık aynı rol geçmiş mesajları birleştirildikten sonra tur başına en fazla 4.000 karakter tutulur; kesme en yeni içeriği korur. Son kullanıcı mesajı ile birleştirilen model girdisi toplamda en fazla 8.000 karakterdir ve bütçe önce yeni mesajı koruyacak şekilde ayrılır. Bu işlem yalnızca modele giden geçici payload üzerinde yapılır; uygulamanın sakladığı özgün mesajlar/kimlikler değiştirilmez.
+- Bu toplam sınır için Worker regresyon testi eklendi.
+- Karakter bütçesi regresyon testi sıkılaştırıldı: tek bir uzun kullanıcı mesajının karakter ortasından en yeni son eki korunur; `\\n\\n` ayırıcıları hem 4.000 karakterlik birleştirilmiş geçmiş hem 8.000 karakterlik model kullanıcı turu bütçesine dahildir. Beklenen tam uzunluk ve içerik eşitliği testte sabitlendi.
+ PR açıklamasında bu sınır ve model-girdisi/kayıt ayrımı açıkça belirtilecek.
+
+- 2027-01-01 doğrulama notu: Önceki çalışma dalı 10+ eski commit içerdiği için PR kapsamı temiz tutulmak üzere yalnızca L-05 değişiklikleri main SHA `7af05bd82c04b03a7cd233ffa4f3e75f59027b3c` tabanlı yeni `feature/l05-history-gating-clean-20270101` dalına alındı. Main karşılaştırması 6 commit ileri, 0 geri ve yalnızca şu 6 dosyayı gösteriyor: `DURUM.md`, `backend/cloudflare-worker/src/chat_history.js`, `backend/cloudflare-worker/src/index.js`, `backend/cloudflare-worker/src/v1.js`, `backend/cloudflare-worker/test/v1-worker.test.js`, `backend/cloudflare-worker/test/worker.test.js`. PR #199/#200 dosyaları veya Android kaynakları bu diff'te yok.
+- CI #1428 (run `53086325977`) önceki L-05 kod başı `3545dee1efe4b751c9c06bf33e509bc0b9e81db8` üzerinde tüm adımları başarıyla tamamladı. Sonradan eklenen 8.000 karakter model girdisi sınırı ve regresyon testi yeni temiz dalın başında yer aldığı için bu eski CI sonucu yeni head için kanıt sayılmayacak.
+- Yeni temiz dalın head'i `9a20706838e3eb235f1d957dfceacc82539c972a`. Bu SHA için GitHub Actions push ve pull_request run sorguları henüz çalıştırma döndürmedi. Workflow dosyasında push `feature/**`, pull_request `main` ve `feature/**` ile workflow_dispatch tanımlı; workflow_dispatch aracı mevcut bağlantıda sunulmadı. Bu nedenle PR açılmadı ve yeni head test edilmeden doğrulandı denmeyecek.
+
+
+## 2027-01-01 — L-05 PR #201 tetikleme ve sınır testi güncellemesi
+- Draft PR #201 açıldı: https://github.com/volkanntekcann-creator/lala360/pull/201. İlk PR head SHA `3266576036485e025ee2a8574b4ca81dc894fc0e` için `pull_request` olayıyla Android CI run #1443 ve Maintenance Watchdog run #386 oluşturuldu; bu, PR açılışının tetikleme sağladığını doğruladı.
+- Karakter sınırı testi güçlendirildi: tek bir uzun mesajın karakter ortasından en yeni son eki korunur; `\n\n` ayırıcılarının 4.000 ve 8.000 karakter bütçelerine dahil olduğu tam içerik ve uzunluk eşitliğiyle doğrulanır.
+- Test/DURUM güncellemesi sonrasında head değişti. Önceki SHA üzerindeki CI yeni head için kanıt değildir; son head için yeni CI, APK ve imza doğrulaması beklenir.
+- PR kapsamı hâlâ altı dosya ile sınırlıdır; Android kaynakları, API sözleşmesi ve DB şeması değişmedi. PR #199/#200 içerikleri bu dala taşınmadı.
+- Merge, canlı veri/migration, deployment ve yayın yapılmadı.
