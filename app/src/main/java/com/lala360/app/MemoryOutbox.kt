@@ -58,6 +58,16 @@ internal fun enqueueMemoryMutation(
     // An offline mutation may inherit an owner only when the note has exactly one
     // existing owner. Ambiguous legacy/account collisions stay unowned and isolated.
     val resolvedOwner = explicitOwner ?: existingOwners.singleOrNull().orEmpty()
+    val next = MemoryOutboxEntry(
+        operationId, item.id, operation,
+        if (operation == MemoryMutationType.DELETE) "" else item.title,
+        if (operation == MemoryMutationType.DELETE) "" else item.detail,
+        createdAtMillis,
+        resolvedOwner
+    )
+    // Ownerless legacy entries are immutable history: never deduplicate or rewrite them.
+    // New ownerless operations remain local and are appended without claiming old entries.
+    if (resolvedOwner.isBlank()) return current + next
     val scoped = current.filter { sameMemoryScope(it, resolvedOwner, item.id) }
     val existingDelete = scoped.filter { it.operation == MemoryMutationType.DELETE }
         .maxWithOrNull(memoryOutboxOrder)
@@ -66,13 +76,6 @@ internal fun enqueueMemoryMutation(
     if (existingDelete != null) {
         return current.filterNot { sameMemoryScope(it, resolvedOwner, item.id) } + existingDelete
     }
-    val next = MemoryOutboxEntry(
-        operationId, item.id, operation,
-        if (operation == MemoryMutationType.DELETE) "" else item.title,
-        if (operation == MemoryMutationType.DELETE) "" else item.detail,
-        createdAtMillis,
-        resolvedOwner
-    )
     return current.filterNot { sameMemoryScope(it, resolvedOwner, item.id) } + next
 }
 

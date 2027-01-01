@@ -460,4 +460,40 @@ class MemoryTransferApprovalTest {
         assertEquals("one", result.failedOperationId)
         assertEquals(listOf("one", "two"), queued.map { it.operationId })
     }
+
+    @Test fun cancelOfOlderPreviewPreservesNewerUpsertForSameMemory() {
+        val older = MemoryOutboxEntry("old-preview", "same-memory", MemoryMutationType.UPSERT, "old", "old", 10L, "account-a")
+        val newer = MemoryOutboxEntry("newer-mutation", "same-memory", MemoryMutationType.UPSERT, "new", "new", 20L, "account-a")
+        val stalePreview = createMemoryTransferPreview(listOf(older), "account-a")!!
+        val remaining = cancelPendingMemoryTransfer(
+            listOf(older, newer), stalePreview.operationIds.single(), "account-a"
+        )
+        assertEquals(listOf("newer-mutation"), remaining.map { it.operationId })
+    }
+
+    @Test fun deleteAcknowledgementPreservesNewerUpsertForSameMemory() {
+        val older = MemoryOutboxEntry("old-upsert", "same-memory", MemoryMutationType.UPSERT, "old", "old", 10L, "account-a")
+        val delete = MemoryOutboxEntry("delete-op", "same-memory", MemoryMutationType.DELETE, "", "", 20L, "account-a")
+        val newer = MemoryOutboxEntry("new-upsert", "same-memory", MemoryMutationType.UPSERT, "new", "new", 30L, "account-a")
+        val remaining = acknowledgeMemoryMutation(listOf(older, delete, newer), delete)
+        assertEquals(listOf("new-upsert"), remaining.map { it.operationId })
+    }
+
+    @Test fun ownerlessEntriesRemainUnchangedAcrossEnqueueAcknowledgementAndCancellation() {
+        val legacy = MemoryOutboxEntry("legacy-unowned", "same-memory", MemoryMutationType.UPSERT, "legacy", "legacy", 1L, "")
+        val owned = MemoryOutboxEntry("owned-ack", "same-memory", MemoryMutationType.UPSERT, "owned", "owned", 2L, "account-a")
+        val ownerlessItem = MemoryItem("Offline", "Local only", "same-memory")
+        val afterEnqueue = enqueueMemoryMutation(
+            listOf(legacy, owned), ownerlessItem, MemoryMutationType.UPSERT, 3L, "new-unowned"
+        )
+        assertEquals(legacy, afterEnqueue.first())
+        assertEquals("new-unowned", afterEnqueue.last().operationId)
+        val afterAck = acknowledgeMemoryMutation(afterEnqueue, owned)
+        assertTrue(afterAck.contains(legacy))
+        assertTrue(afterAck.any { it.operationId == "new-unowned" && it.ownerUserId.isBlank() })
+        val cancellable = MemoryOutboxEntry("owned-cancel", "same-memory", MemoryMutationType.UPSERT, "owned", "owned", 4L, "account-a")
+        val afterCancel = cancelPendingMemoryTransfer(afterAck + cancellable, "owned-cancel", "account-a")
+        assertTrue(afterCancel.contains(legacy))
+        assertTrue(afterCancel.any { it.operationId == "new-unowned" && it.ownerUserId.isBlank() })
+    }
 }
