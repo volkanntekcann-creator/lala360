@@ -60,7 +60,7 @@ Hepsi `disabled` olur. Ayrı `disabled_reason`, kaynak enum'u veya kullanıcıya
 
 ## 4. D1 hatası, bozuk izin ve 503 yazma hatası
 
-- **Sohbet okuma yolu:** İstemci izni açıkken D1 izin okuması hata verirse veya izin değeri bozuksa önerilen sonuç `HTTP 200` sohbet yanıtı + `memory_status=unavailable` + `memory_used=false)'dır. Model girdisine hafıza notu eklenmez; izin verilen kullanıcı geçmişiyle sohbet devam eder.
+- **Sohbet okuma yolu:** İstemci izni açıkken D1 izin okuması hata verirse veya izin değeri bozuksa önerilen sonuç `HTTP 200` sohbet yanıtı + `memory_status=unavailable` + `memory_source=none`'dir. Model girdisine hafıza notu eklenmez; izin verilen kullanıcı geçmişiyle sohbet devam eder.
 - **Hafıza POST/PUT yazma yolu:** Mevcut L-05 kararı değişmez. Açıkça kapalı/eksik izin `403 MEMORY_CONSENT_REQUIRED`; bozuk izin veya D1 izin okuma/yazma hatası `503 MEMORY_CONSENT_UNAVAILABLE` ile reddedilir. Bunlar hafıza yazma isteğinin hata yanıtlarıdır; sohbet yanıtı değildir.
 - **İki yol birbirine karıştırılmamalı:** Bir hafıza POST/PUT isteğinin 503 dönmesi tek başına sonraki sohbet yanıtının `unavailable` olmasını gerektirmez. Sohbet isteği sırasında izin/okuma yolu sağlıklıysa durum `active) olabilir; yalnızca o yanıtta hafıza kullanılamıyorsa `unavailable) olur. Tersine, D1 arızası sohbet sırasında da sürüyorsa sohbet 200 ile hafızasız devam eder ve `unavailable) döndürür.
 - **Kodda kapatılması gereken hata boşluğu:** İstemci tarafından gönderilmiş `memory_ids` için D1 kayıt sorgusu şu anda `handleChat` içinde yakalanmadan hata verebilir. Uygulama aşamasında bu hata da yakalanmalı, hafıza bağlamı atılmalı ve sohbetin 200 ile devam etmesi sağlanmalıdır. Bu davranış henüz test edilmiş/uygulanmış değildir.
@@ -130,7 +130,7 @@ Uygulama PR'ında en az şu testler istenir:
 **Kabul ölçütleri:**
 
 - Her başarılı `/v1/chat` yanıtında iki alan da bulunur ve yukarıdaki invariant'lara uyar.
-- `memory_used=true) yalnızca modele gerçekten eklenmiş doğrulanmış not varsa döner.
+- `memory_source=model` yalnızca modele gerçekten eklenmiş doğrulanmış not varsa döner.
 - `disabled) ve `unavailable) durumlarında modele hafıza notu eklenmez; izin verilen kullanıcı geçmişiyle sohbet sürer.
 - Hafıza okuma/izin altyapısı arızası, geçerli sohbet isteğini gereksiz yere 500/503'e düşürmez; sohbet 200 ile devam eder.
 - Yazma endpoint'inin mevcut 403/503 sözleşmesi değişmez.
