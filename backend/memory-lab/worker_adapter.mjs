@@ -20,6 +20,9 @@ function endpointFor(value, pathname) {
   if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) {
     throw new Error("LAB_WORKER_URL HTTPS olmalıdır (yalnızca localhost HTTP kabul edilir).");
   }
+  if (!url.hostname.startsWith("lala360-staging.")) {
+    throw new Error("STAGING_ONLY: Worker host adı lala360-staging ile başlamalıdır; production hedefi reddedildi.");
+  }
   url.pathname = url.pathname.replace(/\/$/, "") + pathname;
   url.search = "";
   url.hash = "";
@@ -121,6 +124,12 @@ export async function runWorkerEval(dataset, options = {}) {
   }
   const env = options.env ?? process.env;
   const baseUrl = requiredEnv(env, "LAB_WORKER_URL");
+  if (requiredEnv(env, "LAB_WORKER_ENVIRONMENT") !== "staging" ||
+      requiredEnv(env, "LAB_WORKER_NAME") !== "lala360-staging" ||
+      requiredEnv(env, "LAB_D1_DATABASE_NAME") !== "lala360-memory-staging" ||
+      requiredEnv(env, "LAB_VECTORIZE_INDEX_NAME") !== "lala360-memory-staging") {
+    throw new Error("STAGING_ONLY: Worker, D1 ve Vectorize adları staging kaynaklarıyla eşleşmiyor.");
+  }
   const tokens = [
     requiredEnv(env, "LAB_BEARER_TOKEN"),
     requiredEnv(env, "LAB_BEARER_TOKEN_SECOND")
@@ -188,6 +197,13 @@ export async function runWorkerEval(dataset, options = {}) {
       sum + item.memory.filter(memory => memory.active || item.category === "deletion").length, 0) + 2,
     max_created_records_total_for_three_repetitions: (dataset.cases.reduce((sum, item) =>
       sum + item.memory.filter(memory => memory.active || item.category === "deletion").length, 0) + 2) * 3,
+    target: {
+      environment: "staging",
+      worker_name: "lala360-staging",
+      d1_database_name: "lala360-memory-staging",
+      vectorize_index_name: "lala360-memory-staging",
+      worker_url_host: new URL(baseUrl).hostname
+    },
     account_ids: accounts.map(account => account.label),
     account_isolation: { account_ids: accounts.map(account => account.label), cross_account_tested: false, evidence_ref: runId, leak_count: 0 },
     consent: [],
