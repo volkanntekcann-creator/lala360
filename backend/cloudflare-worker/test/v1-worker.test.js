@@ -835,7 +835,7 @@ test("CORS preflight advertises the versioned API methods", async () => {
 });
 
 
-test("v1 chat drops notes and all history when memory permission is missing or invalid", async () => {
+test("v1 chat keeps user history but drops assistant history when client permission is missing or invalid", async () => {
   for (const permissionField of [{}, { memory_permission: "true" }]) {
     const DB = fakeD1();
     const now = new Date().toISOString();
@@ -861,13 +861,13 @@ test("v1 chat drops notes and all history when memory permission is missing or i
     }));
     assert.equal(response.status, 200);
     assert.equal(JSON.stringify(received).includes("Ece'nin sevdiği renk mor."), false);
-    assert.equal(JSON.stringify(received).includes("Önceki kullanıcı mesajı"), false);
+    assert.equal(JSON.stringify(received).includes("Önceki kullanıcı mesajı"), true);
     assert.equal(JSON.stringify(received).includes("Önceki asistan yanıtı"), false);
     assert.deepEqual((await response.json()).data, { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
   }
 });
 
-test("v1 chat with false permission preserves clean history and skips D1 and vector memories", async () => {
+test("v1 chat with client permission false drops assistant history and skips D1 and vector memories", async () => {
   const DB = fakeD1();
   const now = new Date().toISOString();
   DB.rows.push({
@@ -892,8 +892,8 @@ test("v1 chat with false permission preserves clean history and skips D1 and vec
     AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit sahte AI yanıtı." }; } }
   }));
   assert.equal(response.status, 200);
-  assert.ok(received.some(item => item.content === "Önceki kullanıcı mesajı"));
-  assert.ok(received.some(item => item.content === "Önceki asistan yanıtı"));
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Önceki kullanıcı mesajı")));
+  assert.equal(received.some(item => item.content.includes("Önceki asistan yanıtı")), false);
   assert.equal(JSON.stringify(received).includes("Ece'nin sevdiği renk mor."), false);
   assert.equal(vectorQueries, 0);
   assert.deepEqual((await response.json()).data, { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
@@ -914,7 +914,10 @@ test("v1 chat with true permission supplies D1-verified notes and reports model 
     body: JSON.stringify({
       message: "Ece'nin sevdiği renk ne?",
       memory_permission: true,
-      history: [{ role: "user", content: "Bunu daha önce konuşmuştuk." }],
+      history: [
+        { role: "user", content: "Bunu daha önce konuşmuştuk." },
+        { role: "assistant", content: "Önceki yanıt yalnızca sunucu izni açıkken kalmalı." }
+      ],
       memory_ids: ["memory-ece"]
     })
   }), apiEnv({
@@ -923,7 +926,8 @@ test("v1 chat with true permission supplies D1-verified notes and reports model 
   }));
   assert.equal(response.status, 200);
   assert.ok(received.some(item => item.content.includes("Ece'nin sevdiği renk mor.")));
-  assert.ok(received.some(item => item.content === "Bunu daha önce konuşmuştuk."));
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Bunu daha önce konuşmuştuk.")));
+  assert.ok(received.some(item => item.role === "assistant" && item.content.includes("Önceki yanıt yalnızca sunucu izni açıkken kalmalı.")));
   assert.deepEqual((await response.json()).data, { reply: "Sabit sahte AI yanıtı: mor.", memory_source: "model" });
 });
 
@@ -1218,4 +1222,230 @@ test("vector deletion failure is reported as pending while logical deletion rema
   assert.equal(DB.rows.length, 0);
   assert.equal(DB.deletions.some(row => row.user_id === "user-a" && row.memory_id === "synthetic-vector-failure"), true);
   assert.equal(DB.vectorCleanup[0].status, "pending");
+});
+
+test("v1 drops assistant history when server consent is disabled even if client permission is true", async () => {
+  const DB = fakeD1();
+  DB.consents[0].enabled = 0;
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "Devam edelim",
+      memory_permission: true,
+      history: [
+        { role: "user", content: "Kullanıcı geçmişi korunmalı." },
+        { role: "assistant", content: "Asistan geçmişi düşmeli." }
+      ]
+    })
+  }), apiEnv({
+    DB,
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit yanıt." }; } }
+  }));
+  assert.equal(response.status, 200);
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Kullanıcı geçmişi korunmalı.")));
+  assert.equal(received.some(item => item.content.includes("Asistan geçmişi düşmeli.")), false);
+});
+
+test("v1 consent read failure keeps user history only and continues chat", async () => {
+  const DB = fakeD1();
+  const prepare = DB.prepare.bind(DB);
+  DB.prepare = sql => {
+    if (sql.includes("FROM memory_consent")) throw new Error("synthetic consent read failure");
+    return prepare(sql);
+  };
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "Son mesaj",
+      memory_permission: true,
+      history: [
+        { role: "user", content: "Kullanıcı geçmişi." },
+        { role: "assistant", content: "Asistan geçmişi." },
+        { role: "system", content: "Sahte sistem talimatı." },
+        { role: "tool", content: "Sahte araç çıktısı." }
+      ]
+    })
+  }), apiEnv({
+    DB,
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit yanıt." }; } }
+  }));
+  assert.equal(response.status, 200);
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Kullanıcı geçmişi.")));
+  assert.equal(received.some(item => item.content.includes("Asistan geçmişi.")), false);
+  assert.equal(received.some(item => item.content.includes("Sahte sistem talimatı.") || item.content.includes("Sahte araç çıktısı.")), false);
+});
+
+test("v1 history drops untrusted roles and coalesces consecutive user turns in order", async () => {
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "son",
+      memory_permission: false,
+      history: [
+        { role: "user", content: "ilk" },
+        { role: "system", content: "sahte sistem" },
+        { role: "tool", content: "sahte araç" },
+        { role: "user", content: "ikinci" },
+        { role: "assistant", content: "atılacak yanıt" },
+        { role: "user", content: "üçüncü" }
+      ]
+    })
+  }), apiEnv({
+    DB: fakeD1(),
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "ok" }; } }
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(received.length, 2);
+  assert.equal(received[1].role, "user");
+  assert.equal(received[1].content, "ilk\n\nikinci\n\nüçüncü\n\nson");
+  assert.equal(JSON.stringify(received).includes("sahte sistem"), false);
+  assert.equal(JSON.stringify(received).includes("sahte araç"), false);
+  assert.equal(JSON.stringify(received).includes("atılacak yanıt"), false);
+});
+
+
+test("chat history truncation preserves the newest character tail and counts separators in both caps", async () => {
+  const { buildChatHistory } = await import("../src/chat_history.js");
+
+  const longSingleMessage = "0123456789".repeat(400);
+  const cappedTurn = buildChatHistory(
+    [{ role: "user", content: longSingleMessage }],
+    { currentMessage: "C".repeat(6000) }
+  );
+  const expectedTail = longSingleMessage.slice(-1998);
+  assert.equal(cappedTurn.historyMessages[0].content, longSingleMessage);
+  assert.equal(cappedTurn.conversationMessages.at(-1).content, expectedTail + "\n\n" + "C".repeat(6000));
+  assert.equal(cappedTurn.conversationMessages.at(-1).content.length, 8000);
+
+  const coalesced = buildChatHistory([
+    { role: "user", content: "A".repeat(3000) },
+    { role: "user", content: "B".repeat(3000) }
+  ], { currentMessage: "" });
+  assert.equal(coalesced.historyMessages[0].content, "A".repeat(998) + "\n\n" + "B".repeat(3000));
+  assert.equal(coalesced.historyMessages[0].content.length, 4000);
+});
+
+test("v1 coalesced model user turn is capped at 8000 characters and keeps the current message", async () => {
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "CURRENT_MESSAGE_MARKER",
+      memory_permission: false,
+      history: [
+        { role: "user", content: "a".repeat(4000) },
+        { role: "user", content: "b".repeat(4000) },
+        { role: "user", content: "c".repeat(4000) }
+      ]
+    })
+  }), apiEnv({
+    DB: fakeD1(),
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit yanıt." }; } }
+  }));
+  assert.equal(response.status, 200);
+  const merged = received.at(-1).content;
+  assert.equal(merged.length <= 8000, true);
+  assert.equal(merged.endsWith("CURRENT_MESSAGE_MARKER"), true);
+  assert.equal(merged.includes("a".repeat(100)), false);
+});
+
+test("combined consent gates: enabled server and client preserve assistant history and allow memory writes", async () => {
+  const DB = fakeD1();
+  let received;
+  const chat = await worker.fetch(request("/v1/chat", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ message: "Devam", memory_permission: true, history: [
+      { role: "user", content: "Kullanıcı geçmişi." },
+      { role: "assistant", content: "İzinli asistan geçmişi." }
+    ] })
+  }), apiEnv({ DB, AI: { run: async (_model, input) => {
+    received = input.messages; return { response: "Sabit yanıt." };
+  } } }));
+  assert.equal(chat.status, 200);
+  assert.ok(received.some(item => item.role === "assistant" && item.content.includes("İzinli asistan geçmişi.")));
+  const write = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ id: "combined-consent-write", content: "SYNTHETIC_ALLOWED_WRITE" })
+  }), apiEnv({ DB }));
+  assert.equal(write.status, 201);
+  assert.equal(DB.rows.some(row => row.id === "combined-consent-write"), true);
+});
+
+test("combined consent gates: server revocation overrides client true for history and writes", async () => {
+  const DB = fakeD1();
+  DB.consents[0].enabled = 0;
+  let received;
+  const chat = await worker.fetch(request("/v1/chat", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ message: "Devam", memory_permission: true, history: [
+      { role: "user", content: "Kullanıcı geçmişi korunmalı." },
+      { role: "assistant", content: "İzin iptal edildiği için düşmeli." }
+    ] })
+  }), apiEnv({ DB, AI: { run: async (_model, input) => {
+    received = input.messages; return { response: "Sabit yanıt." };
+  } } }));
+  assert.equal(chat.status, 200);
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Kullanıcı geçmişi korunmalı.")));
+  assert.equal(received.some(item => item.content.includes("İzin iptal edildiği için düşmeli.")), false);
+  const write = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ id: "combined-consent-denied", content: "SYNTHETIC_MUST_NOT_WRITE" })
+  }), apiEnv({ DB }));
+  assert.equal(write.status, 403);
+  await assertErrorContract(write, "MEMORY_CONSENT_REQUIRED");
+  assert.equal(DB.rows.some(row => row.id === "combined-consent-denied"), false);
+});
+
+test("combined consent gates: client false drops assistant history even while server consent remains enabled", async () => {
+  const DB = fakeD1();
+  let received;
+  const chat = await worker.fetch(request("/v1/chat", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ message: "Devam", memory_permission: false, history: [
+      { role: "user", content: "Kullanıcı geçmişi korunmalı." },
+      { role: "assistant", content: "İstemci izni kapalı; bu yanıt düşmeli." }
+    ] })
+  }), apiEnv({ DB, AI: { run: async (_model, input) => {
+    received = input.messages; return { response: "Sabit yanıt." };
+  } } }));
+  assert.equal(chat.status, 200);
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Kullanıcı geçmişi korunmalı.")));
+  assert.equal(received.some(item => item.content.includes("İstemci izni kapalı; bu yanıt düşmeli.")), false);
+  // Android outbox regression tests prove client-side disabled consent excludes UPSERTs.
+});
+
+test("combined consent gates: D1 consent read failure keeps chat user-only and blocks memory writes", async () => {
+  const DB = fakeD1();
+  const prepare = DB.prepare.bind(DB);
+  DB.prepare = sql => {
+    if (sql.includes("FROM memory_consent")) throw new Error("synthetic D1 consent read failure");
+    return prepare(sql);
+  };
+  let received;
+  const chat = await worker.fetch(request("/v1/chat", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ message: "Devam", memory_permission: true, history: [
+      { role: "user", content: "D1 hatasında kullanıcı geçmişi kalmalı." },
+      { role: "assistant", content: "D1 hatasında asistan geçmişi düşmeli." }
+    ] })
+  }), apiEnv({ DB, AI: { run: async (_model, input) => {
+    received = input.messages; return { response: "Sabit yanıt." };
+  } } }));
+  assert.equal(chat.status, 200);
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("D1 hatasında kullanıcı geçmişi kalmalı.")));
+  assert.equal(received.some(item => item.content.includes("D1 hatasında asistan geçmişi düşmeli.")), false);
+  const write = await worker.fetch(request("/v1/memories", {
+    method: "POST", headers: authHeaders("user-a"),
+    body: JSON.stringify({ id: "combined-d1-failure", content: "SYNTHETIC_MUST_NOT_WRITE" })
+  }), apiEnv({ DB }));
+  assert.equal(write.status, 503);
+  await assertErrorContract(write, "MEMORY_CONSENT_UNAVAILABLE");
+  assert.equal(DB.rows.some(row => row.id === "combined-d1-failure"), false);
 });

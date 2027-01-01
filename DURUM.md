@@ -1,3 +1,47 @@
+# 2027-01-01 — PR #199 main senkronizasyonu (CI beklemede)
+
+- Kullanıcı onayıyla güncel main `605cb4e4db9ad0cb5b2634df59608f3f5c56e135`, PR #199 dalındaki eski head `d8592ea9778d4b25e333c4c988d874d97cec7183` üzerine merge-commit yöntemiyle alınmıştır; rebase uygulanmamıştır.
+- Senkronizasyon merge commit'inin ebeveynleri: PR dalı `d8592ea9778d4b25e333c4c988d874d97cec7183` (1. ebeveyn) ve main `605cb4e4db9ad0cb5b2634df59608f3f5c56e135` (2. ebeveyn). PR dalındaki 13 commit korunmuştur.
+- Çakışma uzlaştırması: `backend/cloudflare-worker/src/v1.js` içinde PR #201'in iki izinli sohbet geçmişi kapısı korundu; PR #199'un fail-closed yazma izni kontrolü ve INSERT/UPDATE atomik izin koşulları aynı handler'a taşındı. `backend/cloudflare-worker/test/v1-worker.test.js` içinde iki PR'ın testleri birleştirildi; hiçbir test silinmedi veya kapsamı daraltılmadı. `DURUM.md` içinde L-01/L-05 güncel main kaydı ile PR #199 teknik ve yarış testi kayıtları birlikte korundu.
+- Birleşik sentetik regresyonlar: istemci+sunucu izinleri açıkken assistant geçmişi ve yazma; sunucu izni kapalıyken assistant geçmişinin düşmesi ve yazmanın 403 ile engellenmesi; istemci izni kapalıyken assistant geçmişinin düşmesi; D1 izin okuması hatasında user-only sohbet ve yazmanın 503 ile engellenmesi.
+- İzin iptali yarışları POST ve PUT için testle kanıtlanmıştır: atomik D1 INSERT/UPDATE koşulu yazma anında izni yeniden değerlendirir; iptal sonrası ara/kısmi kayıt oluşmaz. Canlı D1/Vectorize, migration, deployment ve gerçek kullanıcı verisi kullanılmamıştır.
+- Yeni merge head üzerinde Worker testleri, statik kontrol, SQLite migration uyumluluğu, Android unit testleri, Debug APK ve imza doğrulaması CI tarafından yeniden çalıştırılacaktır. Sonuçlar PR açıklamasında kaydedilecek; eski CI #1414/#385 geçerli kanıt sayılmayacaktır.
+- PR #199 draft ve merge edilmemiş durumda tutulur. Senkronizasyon onayı merge onayı değildir.
+
+---
+
+# 2027-01-01 — Güncel mimari referansı ve L-01 dokümantasyon kapanışı
+
+## Güncel mimari referansı
+
+- Lala360 geçiş mimarisindedir: Google JWT kullanan `/v1` akışı ve geriye dönük uyumluluk için korunan legacy `/chat` akışı depoda birlikte bulunur. Hedef, kullanıcı bazlı Google oturumu ve sunucu tarafında doğrulanan açık hafıza izniyle çalışan `/v1` akışıdır.
+- Legacy Android istek oluşturucusu hafıza notları için boş liste ve kapalı izin değeri gönderir; Worker legacy geçmişinden yalnızca `user` rolündeki mesajları modele iletir. `assistant`, `system`, `tool` ve bilinmeyen roller düşürülür; yerel notlar ve eski assistant yanıtları bu yoldan modele aktarılmaz.
+- L-05 Soru 1 ve 2 kapalıdır: legacy `/chat` yalnızca `user` geçmişini modele iletir; `/v1` assistant geçmişi hem istemci izni hem D1 sunucu izni açık/okunabilir olduğunda korunur. PR #201 kod ve regresyon testleri bu davranışı doğrular.
+- Depodaki staging yapılandırması Google JWT, kullanıcı bazlı hafıza izni, D1, Vectorize, Workers AI ve rate-limit binding tanımlarını içerir. Canlı kaynakların bu yapılandırmayla birebir aynı olduğu ayrıca doğrulanmalıdır.
+- Depodaki production `wrangler.toml` içinde D1 ve Vectorize binding tanımları yoktur. Cloudflare Dashboard'da ek binding bulunup bulunmadığı doğrulanmadı. D1 yokluğunda `/v1/chat` hafıza bağlamı olmadan sohbeti sürdürebilirken hafıza uç noktaları veritabanı kullanılamaz hatası verebilir.
+- L-05 Soru 3 açıktır: yazma yolunun izin/D1 hatasında 503 vermesi ve sohbetin hafızasız devam etmesinin gerekçesi, kullanıcı maliyeti ve yeniden değerlendirme koşulları ayrı karar notunda belgelenecek.
+- Hafıza durumu için `memoryStatus: active | disabled | unavailable` benzeri API alanı ve Android göstergesi P1 ürün şeffaflığı önerisidir. Henüz uygulanmış özellik değildir; API/uygulama değişikliği ve olası sözleşme etkileri için ayrı onay gerekir.
+
+## Legacy kapatma kriteri
+
+Google oturumlu sürüm pilot kullanıcılara ulaştırılıp Google giriş, oturumun korunması/yenilenmesi ve sohbet akışı pilot ortamında doğrulandığında legacy `/chat` uç noktasını kapatma ayrı bir kod/geçiş PR'ı olarak planlanacaktır. Bu dokümantasyon PR'ı legacy uç noktayı kaldırmaz.
+
+## L-01 durumu ve kapsam
+
+- L-01 teknik kanıt denetimi kullanıcı tarafından tamamlandı kabul edildi.
+- Bu dokümantasyon değişikliği yalnızca `README.md` ve bu dosyanın güncel üst referans bölümünü kapsar; eski tarihsel kayıtlar silinmez.
+- PR #200 diff'i, kullanıcı tarafından onaylanan mimari referans ve ifade hassasiyetleriyle karşılaştırıldı; kapsam yalnızca `README.md` ve `DURUM.md` üst referans bölümüdür. Bu diff incelemesiyle L-01 dokümantasyon kapsamı kapatıldı; PR merge kararı ayrı kullanıcı onay kapısıdır.
+
+## Takip kayıtları
+
+- **L-05 — Soru 1 ve 2:** Kapalı. Legacy `/chat` yalnızca `user` geçmişini modele iletir; `/v1` assistant geçmişi iki izin kapısına bağlıdır. PR #201 kod ve regresyon testleriyle doğrulanmıştır.
+- **L-05 — Soru 3:** Açık. Yazmanın 503 ile durması ve sohbet okumanın hafızasız sürmesinin gerekçesi, kullanıcıya maliyeti ve kararın yeniden değerlendirme koşulları belgelenecek.
+- **P1 — `memoryStatus`:** API durum alanı ve Android göstergesi önerisi açık; API sözleşmesi/uygulama değişikliği için ayrı onay bekliyor.
+- **Issue #202:** `volkan-os` Cloudflare Workers Builds hatası ayrı pilot ön koşulu olarak açık; L-05 kod/CI doğrulamasından bağımsız takip edilir.
+- **Kanıt etiketleri:** Yeni bulgular “kodda görüldü”, “testle kanıtlandı” veya “mimari varsayım” olarak etiketlenecek.
+
+---
+
 # 2026-12-31 — PR #194 sonrası staging yapılandırma denetimi (salt okunur)
 
 - PR #194 squash merge commit'i `49fdf801bec741dcb80a95dd57562aaa0072f6a1`; `main` bu commit'i gösteriyor.
@@ -640,6 +684,23 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Staging yapılandırması ayrı D1/Vectorize binding'leri ve `*/5 * * * *` Cron tanımlar. Production `wrangler.toml` içinde D1, Vectorize ve cleanup Cron tanımı yok. Cloudflare Dashboard'da ek binding bulunup bulunmadığı bilinmiyor.
 - Hiçbir GitHub secret, Cloudflare kaynağı, D1/Vectorize verisi, migration, Worker, deployment veya Android uygulaması değiştirilmedi. Canlı staging/production hazır kabul edilmez.
 - Sıradaki görev: staging dalının neden main'den ayrıştığını ve staging Worker'ın hangi commit'ten dağıtıldığını salt okunur deployment kayıtlarıyla doğrulamak. Dal senkronizasyonu, migration veya deploy için ayrı açık onay gerekir.
+
+
+## 2027-01-01 — L-05 PR #201 tetikleme ve sınır testi güncellemesi
+- Draft PR #201 açıldı: https://github.com/volkanntekcann-creator/lala360/pull/201. İlk PR head SHA `3266576036485e025ee2a8574b4ca81dc894fc0e` için `pull_request` olayıyla Android CI run #1443 ve Maintenance Watchdog run #386 oluşturuldu; bu, PR açılışının tetikleme sağladığını doğruladı.
+- Karakter sınırı testi güçlendirildi: tek bir uzun mesajın karakter ortasından en yeni son eki korunur; `\n\n` ayırıcılarının 4.000 ve 8.000 karakter bütçelerine dahil olduğu tam içerik ve uzunluk eşitliğiyle doğrulanır.
+- Test/DURUM güncellemesi sonrasında head değişti. Önceki SHA üzerindeki CI yeni head için kanıt değildir; son head için yeni CI, APK ve imza doğrulaması beklenir.
+- PR kapsamı hâlâ altı dosya ile sınırlıdır; Android kaynakları, API sözleşmesi ve DB şeması değişmedi. PR #199/#200 içerikleri bu dala taşınmadı.
+- Merge, canlı veri/migration, deployment ve yayın yapılmadı.
+
+
+## 2027-01-01 — PR #200 main senkronizasyonu
+
+- Kullanıcı onayıyla `main` dalı PR #200 dalına merge-commit yöntemiyle alındı; rebase uygulanmadı.
+- Senkronizasyon öncesi main: `e8510a83abb4852f44cf284b422ac4623b0ab4a9`; PR head: `de297d360ceccae8a08cf32ff30ad2597e8c4b2f`.
+- Yalnızca `README.md` ve `DURUM.md` uzlaştırıldı. L-05 Soru 1/2 kapalı, Soru 3 açık; `memoryStatus` P1 ve Issue #202 açık takip olarak kaydedildi.
+- PR #200 yeni head SHA için Android CI sonucu bekleniyor. Eski base üzerinde başarılı olan run ID `53085720377` yeni head için CI kanıtı değildir.
+- PR #200 merge edilmedi. PR #199'a dokunulmadı.
 
 ## 2027-01-01 — PR #199 izin yarış testleri ve güncel doğrulama
 
