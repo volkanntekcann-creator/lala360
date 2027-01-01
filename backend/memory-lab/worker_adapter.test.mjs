@@ -100,6 +100,7 @@ function fakeWorker(options = {}) {
 const verifier = {
   source: "mock-vector-index",
   method: "direct-id-absence-check",
+  vectorIdSource: "test-fixture-derived-vector-id",
   async verifyAbsent() { return true; }
 };
 
