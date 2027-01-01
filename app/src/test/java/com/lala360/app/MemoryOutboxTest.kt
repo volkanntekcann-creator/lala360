@@ -345,6 +345,24 @@ class MemoryTransferApprovalTest {
         assertEquals(listOf("other-account", "other-note", "new-a"), result.map { it.operationId })
     }
 
+    @Test fun cancelCleanupPreservesOtherAccountAndOtherMemory() {
+        val oldA = MemoryOutboxEntry("old-a", "same-memory", MemoryMutationType.UPSERT, "old", "old", 10L, "account-a")
+        val newestA = MemoryOutboxEntry("new-a", "same-memory", MemoryMutationType.UPSERT, "new", "new", 20L, "account-a")
+        val otherAccount = MemoryOutboxEntry("other-account", "same-memory", MemoryMutationType.UPSERT, "b", "b", 10L, "account-b")
+        val otherNote = MemoryOutboxEntry("other-note", "different-memory", MemoryMutationType.UPSERT, "c", "c", 10L, "account-a")
+        val remaining = cancelPendingMemoryTransfer(
+            listOf(oldA, newestA, otherAccount, otherNote), "new-a", "account-a"
+        )
+        assertEquals(listOf("other-account", "other-note"), remaining.map { it.operationId })
+    }
+
+    @Test fun acknowledgingOlderUpsertKeepsNewerMutationForSameMemory() {
+        val older = MemoryOutboxEntry("old-op", "same-memory", MemoryMutationType.UPSERT, "old", "old", 10L, "account-a")
+        val newer = MemoryOutboxEntry("new-op", "same-memory", MemoryMutationType.UPSERT, "new", "new", 20L, "account-a")
+        val remaining = acknowledgeMemoryMutation(listOf(older, newer), older)
+        assertEquals(listOf("new-op"), remaining.map { it.operationId })
+    }
+
     @Test fun sameTimestampDuplicateSelectionUsesOperationIdDeterministically() {
         val first = MemoryOutboxEntry("op-a", "same-memory", MemoryMutationType.UPSERT, "a", "a", 50L, "account-a")
         val last = MemoryOutboxEntry("op-z", "same-memory", MemoryMutationType.UPSERT, "z", "z", 50L, "account-a")
