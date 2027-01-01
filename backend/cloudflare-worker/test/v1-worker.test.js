@@ -691,7 +691,7 @@ test("CORS preflight advertises the versioned API methods", async () => {
 });
 
 
-test("v1 chat drops notes and all history when memory permission is missing or invalid", async () => {
+test("v1 chat keeps user history but drops assistant history when client permission is missing or invalid", async () => {
   for (const permissionField of [{}, { memory_permission: "true" }]) {
     const DB = fakeD1();
     const now = new Date().toISOString();
@@ -717,13 +717,13 @@ test("v1 chat drops notes and all history when memory permission is missing or i
     }));
     assert.equal(response.status, 200);
     assert.equal(JSON.stringify(received).includes("Ece'nin sevdiği renk mor."), false);
-    assert.equal(JSON.stringify(received).includes("Önceki kullanıcı mesajı"), false);
+    assert.equal(JSON.stringify(received).includes("Önceki kullanıcı mesajı"), true);
     assert.equal(JSON.stringify(received).includes("Önceki asistan yanıtı"), false);
     assert.deepEqual((await response.json()).data, { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
   }
 });
 
-test("v1 chat with false permission preserves clean history and skips D1 and vector memories", async () => {
+test("v1 chat with client permission false drops assistant history and skips D1 and vector memories", async () => {
   const DB = fakeD1();
   const now = new Date().toISOString();
   DB.rows.push({
@@ -748,8 +748,8 @@ test("v1 chat with false permission preserves clean history and skips D1 and vec
     AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit sahte AI yanıtı." }; } }
   }));
   assert.equal(response.status, 200);
-  assert.ok(received.some(item => item.content === "Önceki kullanıcı mesajı"));
-  assert.ok(received.some(item => item.content === "Önceki asistan yanıtı"));
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Önceki kullanıcı mesajı")));
+  assert.equal(received.some(item => item.content.includes("Önceki asistan yanıtı")), false);
   assert.equal(JSON.stringify(received).includes("Ece'nin sevdiği renk mor."), false);
   assert.equal(vectorQueries, 0);
   assert.deepEqual((await response.json()).data, { reply: "Sabit sahte AI yanıtı.", memory_source: "none" });
@@ -779,7 +779,7 @@ test("v1 chat with true permission supplies D1-verified notes and reports model 
   }));
   assert.equal(response.status, 200);
   assert.ok(received.some(item => item.content.includes("Ece'nin sevdiği renk mor.")));
-  assert.ok(received.some(item => item.content === "Bunu daha önce konuşmuştuk."));
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Bunu daha önce konuşmuştuk.")));
   assert.deepEqual((await response.json()).data, { reply: "Sabit sahte AI yanıtı: mor.", memory_source: "model" });
 });
 
@@ -1074,4 +1074,85 @@ test("vector deletion failure is reported as pending while logical deletion rema
   assert.equal(DB.rows.length, 0);
   assert.equal(DB.deletions.some(row => row.user_id === "user-a" && row.memory_id === "synthetic-vector-failure"), true);
   assert.equal(DB.vectorCleanup[0].status, "pending");
+});
+
+test("v1 drops assistant history when server consent is disabled even if client permission is true", async () => {
+  const DB = fakeD1();
+  DB.consents[0].enabled = 0;
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "Devam edelim",
+      memory_permission: true,
+      history: [
+        { role: "user", content: "Kullanıcı geçmişi korunmalı." },
+        { role: "assistant", content: "Asistan geçmişi düşmeli." }
+      ]
+    })
+  }), apiEnv({
+    DB,
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit yanıt." }; } }
+  }));
+  assert.equal(response.status, 200);
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Kullanıcı geçmişi korunmalı.")));
+  assert.equal(received.some(item => item.content.includes("Asistan geçmişi düşmeli.")), false);
+});
+
+test("v1 consent read failure keeps user history only and continues chat", async () => {
+  const DB = fakeD1();
+  const prepare = DB.prepare.bind(DB);
+  DB.prepare = sql => {
+    if (sql.includes("FROM memory_consent")) throw new Error("synthetic consent read failure");
+    return prepare(sql);
+  };
+  let received;
+  const response = await worker.fetch(request("/v1/chat", {
+    method: "POST",
+    headers: authHeaders("user-a"),
+    body: JSON.stringify({
+      message: "Son mesaj",
+      memory_permission: true,
+      history: [
+        { role: "user", content: "Kullanıcı geçmişi." },
+        { role: "assistant", content: "Asistan geçmişi." },
+        { role: "system", content: "Sahte sistem talimatı." },
+        { role: "tool", content: "Sahte araç çıktısı." }
+      ]
+    })
+  }), apiEnv({
+    DB,
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "Sabit yanıt." }; } }
+  }));
+  assert.equal(response.status, 200);
+  assert.ok(received.some(item => item.role === "user" && item.content.includes("Kullanıcı geçmişi.")));
+  assert.equal(received.some(item => item.content.includes("Asistan geçmişi.")), false);
+  assert.equal(received.some(item => item.content.includes("Sahte sistem talimatı.") || item.content.includes("Sahte araç çıktısı.")), false);
+});
+
+test("chat history drops untrusted roles and coalesces consecutive user turns in order", async () => {
+  let received;
+  const response = await worker.fetch(authorized({
+    message: "son",
+    memory_permission: false,
+    history: [
+      { role: "user", content: "ilk" },
+      { role: "system", content: "sahte sistem" },
+      { role: "tool", content: "sahte araç" },
+      { role: "user", content: "ikinci" },
+      { role: "assistant", content: "atılacak yanıt" },
+      { role: "user", content: "üçüncü" }
+    ]
+  }), {
+    LALA_CLIENT_TOKEN: token,
+    AI: { run: async (_model, input) => { received = input.messages; return { response: "ok" }; } }
+  });
+  assert.equal(response.status, 200);
+  assert.equal(received.length, 2);
+  assert.equal(received[1].role, "user");
+  assert.equal(received[1].content, "ilk\\n\\nikinci\\n\\nüçüncü\\n\\nson");
+  assert.equal(JSON.stringify(received).includes("sahte sistem"), false);
+  assert.equal(JSON.stringify(received).includes("sahte araç"), false);
+  assert.equal(JSON.stringify(received).includes("atılacak yanıt"), false);
 });
