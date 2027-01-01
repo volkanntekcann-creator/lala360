@@ -272,7 +272,7 @@ async function handleMemories(request, env, url, userId, requestId) {
         return fail("INVALID_MEMORY_ID", "Hafıza kimliği geçersiz.", 400, requestId);
       }
       const inserted = await env.DB.prepare(
-        "INSERT OR IGNORE INTO memories (id, user_id, content, type, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM memory_consent WHERE user_id = ? AND enabled = 1) AND NOT EXISTS (SELECT 1 FROM memory_deletions WHERE user_id = ? AND memory_id = ?)"
+        "INSERT OR IGNORE INTO memories (id, user_id, content, type, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM memory_deletions WHERE user_id = ? AND memory_id = ?)"
       ).bind(requestedId, userId, content, type, now, now, userId, userId, requestedId).run();
       if (!inserted.meta || inserted.meta.changes !== 1) {
         // A concurrent revocation must win over idempotent retry handling.
