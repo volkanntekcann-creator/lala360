@@ -146,7 +146,9 @@ export async function runWorkerEval(dataset, options = {}) {
   }
   const runId = options.runId || randomUUID();
   const startedAt = Date.now();
-  const deadline = startedAt + MAX_DURATION_MS;
+  const deadline = options.deadline ?? startedAt + MAX_DURATION_MS;
+  const maxCostUsd = options.maxCostUsd ?? MAX_COST_USD;
+  if (!Number.isFinite(maxCostUsd) || maxCostUsd <= 0) throw new Error("Kalan maliyet bütçesi sıfırdan büyük olmalıdır.");
   const accounts = tokens.map((token, index) => ({
     label: accountLabel(subjects[index]),
     subject: subjects[index],
@@ -183,7 +185,7 @@ export async function runWorkerEval(dataset, options = {}) {
   const costByCase = new Map();
   const assertWithinBudget = () => {
     if (Date.now() > deadline) throw new Error("15 dakika çalışma sınırı aşıldı; deney durduruldu.");
-    if (manifest.estimated_cost_usd > MAX_COST_USD) throw new Error("0,25 USD maliyet sınırı aşıldı; deney durduruldu.");
+    if (manifest.estimated_cost_usd > maxCostUsd) throw new Error("Kalan maliyet bütçesi aşıldı; deney durduruldu.");
   };
   const url = path => endpointFor(baseUrl, path);
   const api = async (account, path, method = "GET", body, expectedErrorCode = null) => {
@@ -272,8 +274,8 @@ export async function runWorkerEval(dataset, options = {}) {
     const prompt = { message, history: history.map(content => ({ role: "user", content })), memory_ids: memoryIds, memory_permission: permission, include_trace: true };
     const projectedInput = tokenEstimate(JSON.stringify(prompt)) + 1000;
     const projectedCost = (projectedInput * inputRate + 700 * outputRate) / 1_000_000;
-    if (manifest.estimated_cost_usd + projectedCost > MAX_COST_USD) {
-      throw new Error("0,25 USD tahmini maliyet tavanı için yeni AI isteği başlatılmadı.");
+    if (manifest.estimated_cost_usd + projectedCost > maxCostUsd) {
+      throw new Error("Kalan tahmini maliyet bütçesi için yeni AI isteği başlatılmadı.");
     }
     const before = Date.now();
     const payload = await api(account, CHAT_PATH, "POST", prompt);
@@ -508,13 +510,20 @@ export async function runWorkerRepetitions(dataset, options = {}) {
     throw new Error("Repetition sayısı 1-3 arasında olmalıdır.");
   }
   const runs = [];
+  const startedAt = Date.now();
+  const deadline = startedAt + MAX_DURATION_MS;
+  let spent = 0;
   for (let index = 0; index < repetitions; index += 1) {
+    if (Date.now() >= deadline || spent >= MAX_COST_USD) break;
     const result = await runWorkerEval(dataset, {
       ...options,
       repetition: index + 1,
-      runId: randomUUID()
+      runId: randomUUID(),
+      deadline,
+      maxCostUsd: MAX_COST_USD - spent
     });
     runs.push(result);
+    spent += Number(result.manifest.estimated_cost_usd || 0);
     if (result.manifest.safety_gate !== "passed") break;
   }
   const pooledLatencies = runs.flatMap(run =>
@@ -528,6 +537,9 @@ export async function runWorkerRepetitions(dataset, options = {}) {
       case_chat_latency_count: pooledLatencies.length,
       chat_p50_ms: percentile(pooledLatencies, 0.50),
       chat_p95_ms: percentile(pooledLatencies, 0.95),
+      estimated_cost_usd: Number(spent.toFixed(6)),
+      elapsed_ms: Date.now() - startedAt,
+      budget_within_limits: Date.now() - startedAt <= MAX_DURATION_MS && spent <= MAX_COST_USD,
       all_safety_gates_passed: runs.length === repetitions && runs.every(run => run.manifest.safety_gate === "passed")
     }
   };
