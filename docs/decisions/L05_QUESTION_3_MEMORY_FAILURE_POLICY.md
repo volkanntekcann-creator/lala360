@@ -7,7 +7,7 @@
 
 ## Karar
 
-Hafıza yazma işlemi, izin durumunun bozuk olması veya gerekli D1 izin okumasının başarısız olması nedeniyle izin doğrulanamadığında **503 Service Unavailable ile durur**. İzin kaydının açıkça bulunmaması ya da kapalı olması ise ayrı bir ret durumudur ve mevcut sözleşmede **403** döndürür; 503 ile karıştırılmamalıdır. Bu hata koşullarında sohbet endpoint'i güvenli biçimde hafızasız devam eder: kullanıcı geçmişi korunabilir; izin koşulu sağlanmayan assistant geçmişi ve hafıza notları modele aktarılmaz.
+İzin açıkça kapalıysa veya izin kaydı yoksa hafıza yazımı **403 `MEMORY_CONSENT_REQUIRED`** ile reddedilir. İzin değeri bozuksa veya D1 izin okuması başarısızsa yazma **503 `MEMORY_CONSENT_UNAVAILABLE`** ile durur. Her iki durumda da sohbet hafızasız devam eder: hafıza notları okunmaz ve yazılmaz; modele yalnızca kullanıcının (`user`) sohbet geçmişi aktarılır; sohbet yanıt üretmeyi sürdürür.
 
 Bu karar, yazma işlemini sessizce başarılı göstermemeyi ve hafıza katmanındaki belirsizliği sohbetin tamamını kullanılamaz hâle getirmeden sınırlandırmayı amaçlar.
 
