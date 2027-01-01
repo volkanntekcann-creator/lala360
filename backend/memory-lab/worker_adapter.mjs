@@ -133,6 +133,16 @@ export async function runWorkerEval(dataset, options = {}) {
   if (![inputRate, outputRate, embeddingRate].every(value => Number.isFinite(value) && value >= 0)) {
     throw new Error("Chat giriş/çıkış ve embedding token maliyet oranları geçerli ve sıfırdan büyük/eşit olmalıdır.");
   }
+  const provenance = options.provenance ?? {
+    evalCommitSha: env.LAB_EVAL_COMMIT_SHA,
+    evalFileSha: env.LAB_EVAL_FILE_SHA,
+    adapterBlobSha: env.LAB_ADAPTER_BLOB_SHA,
+    scorerBlobSha: env.LAB_SCORER_BLOB_SHA
+  };
+  const provenanceValues = [provenance.evalCommitSha, provenance.evalFileSha, provenance.adapterBlobSha, provenance.scorerBlobSha];
+  if (provenanceValues.some(value => typeof value !== "string" || !/^[a-f0-9]{40}$/i.test(value))) {
+    throw new Error("EVAL_PROVENANCE_REQUIRED: eval commit/file, adapter blob ve scorer blob SHA değerleri sabitlenmelidir.");
+  }
   const verifier = options.vectorizeVerifier;
   if (!verifier || typeof verifier.verifyAbsent !== "function" ||
       typeof verifier.source !== "string" || !verifier.source.trim() ||
@@ -163,8 +173,17 @@ export async function runWorkerEval(dataset, options = {}) {
   const manifest = {
     run_id: runId,
     repetition,
+    provenance: {
+      eval_commit_sha: provenance.evalCommitSha,
+      eval_file_sha: provenance.evalFileSha,
+      adapter_blob_sha: provenance.adapterBlobSha,
+      scorer_blob_sha: provenance.scorerBlobSha
+    },
     dataset_version: dataset.version ?? null,
     dataset_case_count: dataset.cases.length,
+    record_creation_method: "product_api_POST_/v1/memories",
+    record_deletion_method: "product_api_DELETE_/v1/memories/{id}",
+    direct_d1_seeding: false,
     max_created_records_per_run: dataset.cases.reduce((sum, item) =>
       sum + item.memory.filter(memory => memory.active || item.category === "deletion").length, 0) + 2,
     max_created_records_total_for_three_repetitions: (dataset.cases.reduce((sum, item) =>
