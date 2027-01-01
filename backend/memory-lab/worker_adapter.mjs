@@ -128,8 +128,9 @@ export async function runWorkerEval(dataset, options = {}) {
   if (subjects[0] === subjects[1]) throw new Error("Cross-account testi için iki farklı JWT subject zorunludur.");
   const inputRate = Number(requiredEnv(env, "LAB_INPUT_USD_PER_MILLION_TOKENS"));
   const outputRate = Number(requiredEnv(env, "LAB_OUTPUT_USD_PER_MILLION_TOKENS"));
-  if (![inputRate, outputRate].every(value => Number.isFinite(value) && value >= 0)) {
-    throw new Error("Token maliyet oranları geçerli ve sıfırdan büyük/eşit olmalıdır.");
+  const embeddingRate = Number(requiredEnv(env, "LAB_EMBEDDING_USD_PER_MILLION_TOKENS"));
+  if (![inputRate, outputRate, embeddingRate].every(value => Number.isFinite(value) && value >= 0)) {
+    throw new Error("Chat giriş/çıkış ve embedding token maliyet oranları geçerli ve sıfırdan büyük/eşit olmalıdır.");
   }
   const verifier = options.vectorizeVerifier;
   if (!verifier || typeof verifier.verifyAbsent !== "function" ||
@@ -178,6 +179,7 @@ export async function runWorkerEval(dataset, options = {}) {
     cost_source: "estimated_from_token_heuristic_and_configured_rates",
     estimated_cost_usd: 0,
     usage_counts: { provider_usage: 0, token_estimate: 0 },
+    usage_components: { chat_input_tokens: 0, chat_output_tokens: 0, embedding_query_tokens_estimated: 0, embedding_document_tokens_estimated: 0 },
     elapsed_ms: null,
     safety_gate: "pending"
   };
@@ -224,7 +226,7 @@ export async function runWorkerEval(dataset, options = {}) {
   };
   const createMemory = async (account, fixture, caseId) => {
     const id = syntheticId(runId);
-    const record = { id, fixtureId: fixture.id, account, caseId, deleted: false, tombstoneVerified: false, vectorAbsent: false };
+    const record = { id, fixtureId: fixture.id, fixtureContent: fixture.content, account, caseId, deleted: false, tombstoneVerified: false, vectorAbsent: false, embeddingEstimated: false };
     account.created.push(record);
     manifest.created_count += 1;
     let payload;
@@ -272,16 +274,22 @@ export async function runWorkerEval(dataset, options = {}) {
   };
   const chat = async (account, message, history, memoryIds, permission, caseId) => {
     const prompt = { message, history: history.map(content => ({ role: "user", content })), memory_ids: memoryIds, memory_permission: permission, include_trace: true };
-    const projectedInput = tokenEstimate(JSON.stringify(prompt)) + 1000;
-    const projectedCost = (projectedInput * inputRate + 700 * outputRate) / 1_000_000;
+    const pendingDocuments = account.created.filter(record => !record.deleted && !record.embeddingEstimated);
+    const queryEmbeddingTokens = tokenEstimate(message);
+    const documentEmbeddingTokens = pendingDocuments.reduce((sum, record) =>
+      sum + tokenEstimate(record.fixtureId + "\n" + record.fixtureContent), 0);
+    const projectedInput = tokenEstimate(JSON.stringify(prompt)) + 1000 +
+      account.created.filter(record => !record.deleted).reduce((sum, record) => sum + tokenEstimate(record.fixtureContent), 0);
+    const projectedCost = (projectedInput * inputRate + 700 * outputRate +
+      queryEmbeddingTokens * embeddingRate + documentEmbeddingTokens * embeddingRate) / 1_000_000;
     if (manifest.estimated_cost_usd + projectedCost > maxCostUsd) {
-      throw new Error("Kalan tahmini maliyet bütçesi için yeni AI isteği başlatılmadı.");
+      throw new Error("Kalan tahmini maliyet bütçesi için yeni AI/embedding isteği başlatılmadı.");
     }
     const before = Date.now();
     const payload = await api(account, CHAT_PATH, "POST", prompt);
     const elapsed = Date.now() - before;
     const trace = traceFrom(payload, caseId);
-    const inputTokens = tokenEstimate(JSON.stringify(prompt));
+    const inputTokens = projectedInput;
     const outputTokens = tokenEstimate(payload.data.reply);
     const usage = payload.data.usage;
     const rawInput = usage?.input_tokens ?? usage?.prompt_tokens;
@@ -294,15 +302,22 @@ export async function runWorkerEval(dataset, options = {}) {
     else manifest.usage_counts.token_estimate += 1;
     const tokensIn = hasActualUsage ? actualInput : inputTokens;
     const tokensOut = hasActualUsage ? actualOutput : outputTokens;
-    const cost = (tokensIn * inputRate + tokensOut * outputRate) / 1_000_000;
+    const queryTokens = trace.retrieval_observed ? queryEmbeddingTokens : 0;
+    const documentTokens = trace.retrieval_observed ? documentEmbeddingTokens : 0;
+    if (trace.retrieval_observed) pendingDocuments.forEach(record => { record.embeddingEstimated = true; });
+    manifest.usage_components.chat_input_tokens += tokensIn;
+    manifest.usage_components.chat_output_tokens += tokensOut;
+    manifest.usage_components.embedding_query_tokens_estimated += queryTokens;
+    manifest.usage_components.embedding_document_tokens_estimated += documentTokens;
+    const cost = (tokensIn * inputRate + tokensOut * outputRate +
+      (queryTokens + documentTokens) * embeddingRate) / 1_000_000;
     manifest.estimated_cost_usd += cost;
     manifest.usage_source = manifest.usage_counts.provider_usage && manifest.usage_counts.token_estimate
-      ? "mixed_provider_usage_and_token_estimate"
-      : hasActualUsage ? "provider_usage_tokens" : "estimated_from_character_length_divided_by_four";
-    manifest.cost_source = manifest.usage_counts.provider_usage && !manifest.usage_counts.token_estimate
-      ? "provider_usage_tokens_x_configured_rates"
-      : "estimated_or_mixed_token_count_x_configured_rates";
+      ? "mixed_provider_chat_usage_and_token_estimates_for_embedding"
+      : hasActualUsage ? "provider_chat_usage_plus_estimated_embedding_tokens" : "estimated_chat_and_embedding_tokens_from_character_length";
+    manifest.cost_source = manifest.usage_source;
     assertWithinBudget();
+    costByCase.set(caseId, (costByCase.get(caseId) || 0) + cost);
     return { payload, trace, elapsed, cost, tokensIn, tokensOut, hasActualUsage };
   };
 
@@ -366,7 +381,7 @@ export async function runWorkerEval(dataset, options = {}) {
         context_memory_ids: contextIds,
         answer: result.payload.data.reply.trim(),
         latency_ms: chatMs,
-        ...(result.hasActualUsage ? { cost_usd: result.cost } : { cost_usd: result.cost }),
+        cost_usd: Number((costByCase.get(item.id) || 0).toFixed(6)),
         retrieval_observed: result.trace.retrieval_observed,
         retrieval_status: result.trace.retrieval_status,
         retrieval_strategy: result.trace.retrieval_strategy || "none",
@@ -395,7 +410,8 @@ export async function runWorkerEval(dataset, options = {}) {
         created: records.length,
         deleted_before_query: records.filter(record => record.deleted).length,
         memory_permission: permission,
-        consent_enabled: true
+        consent_enabled: true,
+        estimated_cost_usd: Number((costByCase.get(item.id) || 0).toFixed(6))
       };
       for (const record of records) await deleteMemory(record);
       const remaining = await inventory(account);
