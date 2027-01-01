@@ -1,4 +1,20 @@
-# 2027-01-01 — PR #199 main senkronizasyonu (CI beklemede)
+# 2027-01-01 — PR #199 merge sonrası doğrulama ve takip
+
+- **PR #199:** Merge edildi. PR: https://github.com/volkanntekcann-creator/lala360/pull/199.
+- **Main merge commit:** `3ea8d78d96166127b8cbfdfa415cb25813c230a9`. Merge yöntemi merge commit'tir; ebeveyn sırası main `605cb4e4db9ad0cb5b2634df59608f3f5c56e135` (1. ebeveyn), PR head `1bcc052f5d67df159da5885ccbca12733ab525cc` (2. ebeveyn). PR dalındaki 13 özgün commit korunmuştur.
+- **Merge öncesi CI kanıtı:** Android CI #1455 ve Maintenance Watchdog #390, PR head `1bcc052f5d67df159da5885ccbca12733ab525cc` üzerinde başarılıdır. Bu kayıtlar merge commit CI'sinden ayrı tutulur.
+- **Merge sonrası CI kanıtı:** Android CI #1456, merge commit `3ea8d78d96166127b8cbfdfa415cb25813c230a9` üzerinde `completed / success` olarak doğrulandı: https://github.com/volkanntekcann-creator/lala360/actions/runs/53089746741.
+- **Açık takip — gerçek D1 eşzamanlılık testi:** Henüz gerçek Cloudflare D1 üzerinde eşzamanlı izin iptali testi yapılmadı. Mevcut POST/PUT yarış kanıtı sentetik fake-D1 testleri ve atomik SQL kod incelemesidir; canlı D1 testi olarak yorumlanmamalıdır. Pilot öncesi staging doğrulaması gerekir.
+- **Açık takip — L-04 bekleyen UPSERT davranışı:** İzin kapalıyken yerel outbox'ta kalan UPSERT kayıtlarının izin yeniden açıldığında gönderilmesi ürün/gizlilik davranışı olarak ayrıca değerlendirilecek. PR #199 bu davranışı değiştirmedi.
+- **Açık takip — Issue #202:** `volkan-os` Workers Builds hatası ayrı issue olarak takip ediliyor; PR #199'un başarılı Android/Worker CI kanıtıyla karıştırılmamalıdır.
+- **Dağıtım/yayın:** PR merge işlemi dışında deployment, canlı D1/Vectorize işlemi, migration, staging/production değişikliği veya kullanıcıya yayın yapılmadı.
+- Bu üst kayıt, aşağıdaki PR #199 senkronizasyon notunun merge öncesi durum anlatımını günceller. Tarihsel not, merge öncesi işlem ve kanıtların kaydı olarak korunur.
+
+---
+
+## Tarihsel kayıt — PR #199 main senkronizasyonu (merge öncesi)
+
+
 
 - Kullanıcı onayıyla güncel main `605cb4e4db9ad0cb5b2634df59608f3f5c56e135`, PR #199 dalındaki eski head `d8592ea9778d4b25e333c4c988d874d97cec7183` üzerine merge-commit yöntemiyle alınmıştır; rebase uygulanmamıştır.
 - Senkronizasyon merge commit'inin ebeveynleri: PR dalı `d8592ea9778d4b25e333c4c988d874d97cec7183` (1. ebeveyn) ve main `605cb4e4db9ad0cb5b2634df59608f3f5c56e135` (2. ebeveyn). PR dalındaki 13 commit korunmuştur.
