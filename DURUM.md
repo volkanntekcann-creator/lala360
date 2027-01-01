@@ -755,7 +755,7 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 
 ## L-04 — Yerel hafıza aktarım politikası
 
-- Sunucu hafıza izninin açılması, bekleyen yerel UPSERT notlarını otomatik gönderme yetkisi değildir. Her aktarım ayrı, açık kullanıcı onayı gerektirir.
+- Sunucu hafıza izninin açılması, önceden birikmiş yerel UPSERT kuyruğunu otomatik gönderme yetkisi değildir; eski backlog ayrı önizleme ve açık onay gerektirir. İzin açıkken yeni oluşturulan not için yalnızca o notun yeni operationId kaydı gönderilebilir; eski backlog otomatik kapsama girmez.
 - Onay ekranı yalnızca etkin Google hesabına ait, sahibi kesin olarak eşleşen bekleyen UPSERT işlemlerini gösterir; başka hesapların ve sahibi bilinmeyen eski kayıtların sayısı veya içeriği gösterilmez.
 - Onay; ekranda gösterilen operationId kümesine, not başlığı/içeriğine ve tarih aralığına bağlıdır. Gönderimden önce etkin hesap ve her onaylı işlem yeniden doğrulanır. Önizlemeden sonra eklenen işlemler o onaya dahil edilmez.
 - Hesap değişince açık önizleme kapanır ve aktarım durur. Başarılı sunucu yanıtı alınmadan outbox girdisi kaldırılmaz; hata durumunda işlem yerelde beklemeye devam eder.
@@ -763,4 +763,8 @@ Son güncelleme: 25 Aralık 2026 — Android Keystore token vault PR #115 doğru
 - Yerel aktarım iptali yalnızca seçilen hesaba ait bekleyen UPSERT outbox girdisini kaldırır; yerel hafıza notunu silmez ve sunucu DELETE isteği üretmez. Önceden sunucuya aktarılmış bir notun eski sürümü varsa sunucuda kalabilir. Buluttan silme, ayrı açık silme işlemidir.
 - DELETE outbox işlemleri, AI hafıza izninden bağımsız veri sahibi silme talebi olarak mevcut akışta gönderilmeye devam eder.
 - Uygulama kapsamı Android outbox ve UI ile sınırlıdır; Worker, API ve D1 şeması değiştirilmez. Merge ve kullanıcıya yayın ayrı onay kapılarıdır.
+
+- Yeni not gönderimi tam operationId ile seçilir; aynı nota ait bekleyen DELETE varsa UPSERT önizlemesi ve gönderimi reddedilir. DELETE, consent'ten bağımsız owner-scoped silme talebi olarak ayrı akar.
+- Açık inceleme notları: aktarım önizlemesindeki tarih şu anda outbox operasyon zamanı; MemoryItem'da kalıcı oluşturulma zamanı yok. Yerel iptal edilen notu yeniden kuyruğa alma için ayrı UI eylemi de henüz yok. Bu iki konu merge öncesi ürün/yerel veri modeli kararı bekler.
+- Fiziksel emülatör/cihaz testi yapılmadı; CI APK kanıtı cihaz kullanım testi yerine geçmez. Pilot/yayın öncesi sentetik hesapla emülatör veya cihaz testi zorunlu kapıdır.
 
