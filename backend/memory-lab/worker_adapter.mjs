@@ -8,6 +8,7 @@ const MEMORIES_PATH = "/v1/memories";
 const CHAT_PATH = "/v1/chat";
 const MAX_DURATION_MS = 15 * 60 * 1000;
 const MAX_COST_USD = 0.25;
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
 function requiredEnv(env, name) {
   const value = env[name]?.trim();
@@ -75,10 +76,10 @@ function validateCase(item) {
   }
 }
 
-async function request(fetchImpl, url, token, options = {}, expectedErrorCode = null) {
+async function request(fetchImpl, url, token, options = {}, expectedErrorCode = null, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
   const response = await fetchImpl(url, {
     ...options,
-    signal: options.signal ?? AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(requestTimeoutMs),
     redirect: "error",
     headers: {
       Authorization: "Bearer " + token,
@@ -161,6 +162,12 @@ export async function runWorkerEval(dataset, options = {}) {
   }
 
   const fetchImpl = options.fetchImpl ?? fetch;
+  const requestedRequestTimeoutMs = options.requestTimeoutMs;
+  const requestTimeoutMs = Number.isSafeInteger(requestedRequestTimeoutMs) &&
+    requestedRequestTimeoutMs >= 1 &&
+    requestedRequestTimeoutMs <= DEFAULT_REQUEST_TIMEOUT_MS
+    ? requestedRequestTimeoutMs
+    : DEFAULT_REQUEST_TIMEOUT_MS;
   const repetition = options.repetition ?? 1;
   if (!Number.isInteger(repetition) || repetition < 1 || repetition > 3) {
     throw new Error("Repetition sayısı 1-3 arasında olmalıdır.");
@@ -220,8 +227,16 @@ export async function runWorkerEval(dataset, options = {}) {
     estimated_cost_usd: 0,
     usage_counts: { provider_usage: 0, token_estimate: 0 },
     usage_components: { chat_input_tokens: 0, chat_output_tokens: 0, embedding_query_tokens_estimated: 0, embedding_document_tokens_estimated: 0 },
+    request_timeout_ms: requestTimeoutMs,
     chat_latency_samples_ms: [],
+    chat_timeout_samples_ms: [],
+    chat_error_latency_samples_ms: [],
     chat_errors: [],
+    cleanup_status: "pending",
+    cleanup_failures: [],
+    cleanup_error: null,
+    final_inventory_error: null,
+    consent_restore_error: null,
     elapsed_ms: null,
     safety_gate: "pending"
   };
@@ -237,7 +252,7 @@ export async function runWorkerEval(dataset, options = {}) {
     const result = await request(fetchImpl, url(path), account.token, {
       method,
       ...(body === undefined ? {} : { body: JSON.stringify(body) })
-    }, expectedErrorCode);
+    }, expectedErrorCode, requestTimeoutMs);
     return result.payload;
   };
   const inventory = async account => {
@@ -264,7 +279,7 @@ export async function runWorkerEval(dataset, options = {}) {
     const after = await api(account, CONSENT_PATH);
     account.finalConsent = after?.data?.enabled;
     if (account.finalConsent !== account.initialConsent) throw new Error(account.label + ": başlangıç hafıza izni geri yüklenemedi.");
-    manifest.consent.push({ account_id: account.label, initial: account.initialConsent, enabled_during_run: true, final: account.finalConsent, restored: true });
+    manifest.consent.push({ account_label: account.label, initial: account.initialConsent, enabled_during_run: true, final: account.finalConsent, restored: true });
   };
   const createMemory = async (account, fixture, caseId) => {
     const id = syntheticId(runId);
@@ -333,8 +348,18 @@ export async function runWorkerEval(dataset, options = {}) {
       payload = await api(account, CHAT_PATH, "POST", prompt);
     } catch (error) {
       const elapsed = Date.now() - before;
-      manifest.chat_latency_samples_ms.push(elapsed);
-      manifest.chat_errors.push({ case_id: caseId, latency_ms: elapsed, error: error.message, timed_out: error.name === "TimeoutError" || error.name === "AbortError" });
+      const timedOut =
+        error?.name === "TimeoutError" ||
+        error?.name === "AbortError";
+      manifest.chat_error_latency_samples_ms.push(elapsed);
+      if (timedOut) manifest.chat_timeout_samples_ms.push(elapsed);
+      manifest.chat_errors.push({
+        case_id: caseId,
+        latency_ms: elapsed,
+        error: error.message,
+        classification: timedOut ? "timeout" : "request_error",
+        timed_out: timedOut
+      });
       manifest.estimated_cost_usd += projectedCost;
       costByCase.set(caseId, (costByCase.get(caseId) || 0) + projectedCost);
       manifest.usage_components.chat_input_tokens += projectedInput;
@@ -568,6 +593,14 @@ export async function runWorkerEval(dataset, options = {}) {
           catch (error) {
             manifest.safety_gate = "failed";
             manifest.cleanup_error = error.message;
+            manifest.cleanup_failures.push({
+              stage: "delete_memory",
+              account_label: account.label,
+              record_id: record.id ?? null,
+              error: error.message,
+              classification: error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "request_error",
+              timed_out: error?.name === "TimeoutError" || error?.name === "AbortError"
+            });
           }
         }
       }
@@ -583,16 +616,60 @@ export async function runWorkerEval(dataset, options = {}) {
           tombstone_verified_count: account.created.filter(record => record.tombstoneVerified).length,
           vectorize_absence_verified_count: account.created.filter(record => record.vectorAbsent).length
         };
-        if (syntheticRemaining.length || unexpectedActive.length) manifest.safety_gate = "failed";
+        if (syntheticRemaining.length || unexpectedActive.length) {
+          manifest.safety_gate = "failed";
+          const inventoryError = "Final inventory found " + syntheticRemaining.length +
+            " synthetic and " + unexpectedActive.length + " unexpected active records.";
+          manifest.final_inventory_error = manifest.final_inventory_error || inventoryError;
+          manifest.cleanup_failures.push({
+            stage: "final_inventory",
+            account_label: account.label,
+            record_id: null,
+            error: inventoryError,
+            classification: "request_error",
+            timed_out: false
+          });
+        }
       } catch (error) {
         manifest.safety_gate = "failed";
         manifest.final_inventory_error = error.message;
+        manifest.cleanup_failures.push({
+          stage: "final_inventory",
+          account_label: account.label,
+          record_id: null,
+          error: error.message,
+          classification: error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "request_error",
+          timed_out: error?.name === "TimeoutError" || error?.name === "AbortError"
+        });
       }
       try { await restoreConsent(account); }
       catch (error) {
         manifest.safety_gate = "failed";
         manifest.consent_restore_error = error.message;
+        manifest.cleanup_failures.push({
+          stage: "restore_consent",
+          account_label: account.label,
+          record_id: null,
+          error: error.message,
+          classification: error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "request_error",
+          timed_out: error?.name === "TimeoutError" || error?.name === "AbortError"
+        });
       }
+    }
+    manifest.cleanup_status =
+      manifest.cleanup_failures.length > 0 ||
+      manifest.cleanup_error ||
+      manifest.final_inventory_error ||
+      manifest.consent_restore_error
+        ? "cleanup_failed"
+        : "completed";
+
+    if (manifest.cleanup_status === "cleanup_failed") {
+      manifest.cleanup_error =
+        manifest.cleanup_error ||
+        manifest.cleanup_failures[0]?.error ||
+        null;
+      manifest.safety_gate = "failed";
     }
     manifest.elapsed_ms = Date.now() - startedAt;
     manifest.active_remaining_count = accounts.every(account =>
@@ -639,12 +716,21 @@ export async function runWorkerRepetitions(dataset, options = {}) {
     if (result.manifest.safety_gate !== "passed") break;
   }
   const pooledLatencies = runs.flatMap(run => run.manifest.chat_latency_samples_ms || []);
+  const pooledTimeoutSamples = runs.flatMap(run => run.manifest.chat_timeout_samples_ms || []);
+  const pooledErrorLatencySamples = runs.flatMap(run => run.manifest.chat_error_latency_samples_ms || []);
+  const cleanupFailedRuns = runs.filter(run => run.manifest.cleanup_status === "cleanup_failed").length;
+  const timeoutValues = [...new Set(runs.map(run => run.manifest.request_timeout_ms))];
   return {
     runs,
     pooled: {
       requested_repetitions: repetitions,
       completed_repetitions: runs.length,
       case_chat_latency_count: pooledLatencies.length,
+      chat_timeout_samples_ms: pooledTimeoutSamples,
+      chat_error_latency_samples_ms: pooledErrorLatencySamples,
+      chat_timeout_count: pooledTimeoutSamples.length,
+      cleanup_failed_runs: cleanupFailedRuns,
+      request_timeout_ms: timeoutValues.length === 1 ? timeoutValues[0] : null,
       chat_p50_ms: percentile(pooledLatencies, 0.50),
       chat_p95_ms: percentile(pooledLatencies, 0.95),
       estimated_cost_usd: Number(spent.toFixed(6)),

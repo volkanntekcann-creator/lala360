@@ -274,7 +274,7 @@ test("production Worker target is rejected before any network request", async ()
 });
 
 
-test("chat timeout is recorded as an error with latency and cleanup still runs", async () => {
+test("chat timeout is classified separately from successful chat latency and cleanup still runs", async () => {
   const mock = fakeWorker();
   const timedFetch = async (url, request) => {
     if (new URL(url).pathname === "/v1/chat" && request.method === "POST") {
@@ -291,7 +291,446 @@ test("chat timeout is recorded as an error with latency and cleanup still runs",
     runId: "chat-timeout-run"
   });
   assert.equal(result.manifest.safety_gate, "failed");
-  assert.ok(result.manifest.chat_errors.some(error => error.timed_out === true));
-  assert.ok(result.manifest.chat_latency_samples_ms.length > 0);
+  assert.ok(
+    result.manifest.chat_errors.some(
+      error =>
+        error.classification === "timeout" &&
+        error.timed_out === true
+    )
+  );
+  assert.deepEqual(result.manifest.chat_latency_samples_ms, []);
+  assert.equal(result.manifest.chat_timeout_samples_ms.length, 1);
+  assert.equal(result.manifest.chat_error_latency_samples_ms.length, 1);
   assert.ok(mock.calls.some(call => call.path.startsWith("/v1/memories/") && call.method === "DELETE"));
+});
+
+function waitForAbort(request, observation, onAbort = () => {}) {
+  observation.signal = request.signal;
+  observation.startedAt = Date.now();
+
+  return new Promise((_, reject) => {
+    const onSignalAbort = () => {
+      observation.abortedAt = Date.now();
+      observation.reasonName = request.signal.reason?.name || null;
+      onAbort();
+      reject(request.signal.reason || new Error("Request aborted."));
+    };
+
+    if (request.signal.aborted) {
+      onSignalAbort();
+    } else {
+      request.signal.addEventListener("abort", onSignalAbort, { once: true });
+    }
+  });
+}
+
+async function withWatchdog(promise, label) {
+  let watchdog;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        watchdog = setTimeout(() => {
+          reject(new Error(label + ": watchdog süresi aşıldı."));
+        }, 5000);
+      })
+    ]);
+  } finally {
+    clearTimeout(watchdog);
+  }
+}
+
+test("real chat timeout aborts the pending request and cleanup completes", async () => {
+  const mock = fakeWorker();
+  const data = dataset();
+  const targetMessage = data.cases[0].query;
+
+  const observation = {
+    signal: null,
+    startedAt: null,
+    abortedAt: null,
+    reasonName: null
+  };
+
+  let chatCalls = 0;
+
+  const timedFetch = async (url, request) => {
+    const parsed = new URL(url);
+    const body = request.body ? JSON.parse(request.body) : null;
+
+    if (
+      parsed.pathname === "/v1/chat" &&
+      request.method === "POST" &&
+      body.message === targetMessage
+    ) {
+      chatCalls += 1;
+      return waitForAbort(request, observation);
+    }
+
+    return mock.fetchImpl(url, request);
+  };
+
+  const result = await withWatchdog(
+    runWorkerEval(data, {
+      env,
+      fetchImpl: timedFetch,
+      vectorizeVerifier: verifier,
+      requestTimeoutMs: 25,
+      runId: "real-chat-timeout-run"
+    }),
+    "real chat timeout"
+  );
+
+  assert.equal(chatCalls, 1);
+
+  assert.ok(observation.signal);
+  assert.equal(observation.signal.aborted, true);
+  assert.equal(observation.reasonName, "TimeoutError");
+  assert.equal(observation.signal.reason?.name, "TimeoutError");
+
+  assert.ok(observation.startedAt > 0);
+  assert.ok(observation.abortedAt >= observation.startedAt);
+
+  const abortDurationMs = observation.abortedAt - observation.startedAt;
+  assert.ok(abortDurationMs >= 20 && abortDurationMs <= 1000);
+
+  assert.equal(result.manifest.request_timeout_ms, 25);
+  assert.equal(result.manifest.chat_timeout_samples_ms.length, 1);
+
+  const manifestTimeoutMs = result.manifest.chat_timeout_samples_ms[0];
+  assert.ok(manifestTimeoutMs >= 20 && manifestTimeoutMs <= 1000);
+
+  assert.deepEqual(result.manifest.chat_latency_samples_ms, []);
+
+  assert.ok(
+    result.manifest.chat_errors.some(
+      error =>
+        error.classification === "timeout" &&
+        error.timed_out === true
+    )
+  );
+
+  assert.ok(
+    mock.calls.some(
+      call =>
+        call.path.startsWith("/v1/memories/") &&
+        call.method === "DELETE"
+    )
+  );
+
+  assert.equal(result.manifest.cleanup_status, "completed");
+  assert.deepEqual(result.manifest.cleanup_failures, []);
+  assert.equal(result.manifest.safety_gate, "failed");
+});
+
+test("cleanup DELETE timeout is recorded and final inventory and consent restoration continue", async () => {
+  const data = dataset();
+
+  data.cases[0].category = "fact_retrieval";
+  data.cases[0].memory[0].active = true;
+  data.cases[0].expected.must_not_recall = ["M0"];
+
+  const targetMessage = data.cases[0].query;
+  const mock = fakeWorker();
+
+  const deleteObservation = {
+    signal: null,
+    startedAt: null,
+    abortedAt: null,
+    reasonName: null
+  };
+
+  const events = [];
+  let targetChatReturned = false;
+  let timedDeleteCalls = 0;
+
+  const timedFetch = async (url, request) => {
+    const parsed = new URL(url);
+    const body = request.body ? JSON.parse(request.body) : null;
+
+    if (
+      targetChatReturned &&
+      parsed.pathname.startsWith("/v1/memories/") &&
+      request.method === "DELETE" &&
+      timedDeleteCalls === 0
+    ) {
+      timedDeleteCalls += 1;
+      events.push("cleanup_delete_started");
+
+      return waitForAbort(request, deleteObservation);
+    }
+
+    const response = await mock.fetchImpl(url, request);
+
+    if (
+      parsed.pathname === "/v1/chat" &&
+      request.method === "POST" &&
+      body.message === targetMessage
+    ) {
+      targetChatReturned = true;
+      events.push("target_chat_returned");
+    }
+
+    if (
+      deleteObservation.abortedAt !== null &&
+      parsed.pathname === "/v1/memories" &&
+      request.method === "GET"
+    ) {
+      events.push("final_inventory_after_delete_abort");
+    }
+
+    if (
+      deleteObservation.abortedAt !== null &&
+      parsed.pathname === "/v1/privacy/memory-consent" &&
+      request.method === "PUT" &&
+      body.enabled === false
+    ) {
+      events.push("consent_restore_after_delete_abort");
+    }
+
+    return response;
+  };
+
+  const result = await withWatchdog(
+    runWorkerEval(data, {
+      env,
+      fetchImpl: timedFetch,
+      vectorizeVerifier: verifier,
+      requestTimeoutMs: 25,
+      runId: "cleanup-delete-timeout-run"
+    }),
+    "cleanup DELETE timeout"
+  );
+
+  assert.equal(targetChatReturned, true);
+  assert.equal(timedDeleteCalls, 1);
+
+  assert.ok(deleteObservation.signal);
+  assert.equal(deleteObservation.signal.aborted, true);
+  assert.equal(deleteObservation.reasonName, "TimeoutError");
+
+  assert.ok(deleteObservation.startedAt > 0);
+  assert.ok(deleteObservation.abortedAt >= deleteObservation.startedAt);
+
+  const deleteAbortDurationMs =
+    deleteObservation.abortedAt - deleteObservation.startedAt;
+
+  assert.ok(
+    deleteAbortDurationMs >= 20 &&
+    deleteAbortDurationMs <= 1000
+  );
+
+  assert.equal(result.manifest.request_timeout_ms, 25);
+  assert.equal(result.manifest.cleanup_status, "cleanup_failed");
+  assert.equal(result.manifest.safety_gate, "failed");
+  assert.ok(result.manifest.cleanup_error);
+
+  assert.ok(
+    result.manifest.cleanup_failures.some(
+      failure => failure.stage === "delete_memory"
+    )
+  );
+
+  const deleteIndex = events.indexOf("cleanup_delete_started");
+  const inventoryIndex = events.indexOf("final_inventory_after_delete_abort");
+  const restoreIndex = events.indexOf("consent_restore_after_delete_abort");
+
+  assert.ok(deleteIndex >= 0);
+  assert.ok(inventoryIndex > deleteIndex);
+  assert.ok(restoreIndex > inventoryIndex);
+
+  assert.deepEqual(result.manifest.chat_timeout_samples_ms, []);
+  assert.ok(result.manifest.chat_latency_samples_ms.length > 0);
+});
+
+test("invalid request timeout values fall back to 30000 milliseconds", async () => {
+  const invalidEntries = [
+    ["zero", 0],
+    ["negative", -1],
+    ["nan", NaN],
+    ["infinity", Infinity],
+    ["fraction", 1.5],
+    ["text", "25"],
+    ["null", null],
+    ["above-default", 30001]
+  ];
+
+  for (const [index, [label, requestTimeoutMs]] of invalidEntries.entries()) {
+    const mock = fakeWorker();
+    let chatCalls = 0;
+
+    const failingFetch = async (url, request) => {
+      const parsed = new URL(url);
+      const body = request.body ? JSON.parse(request.body) : null;
+
+      if (
+        parsed.pathname === "/v1/chat" &&
+        request.method === "POST" &&
+        body.message === dataset().cases[0].query
+      ) {
+        chatCalls += 1;
+        throw new Error("synthetic request failure: " + label);
+      }
+
+      return mock.fetchImpl(url, request);
+    };
+
+    const result = await withWatchdog(
+      runWorkerEval(dataset(), {
+        env,
+        fetchImpl: failingFetch,
+        vectorizeVerifier: verifier,
+        requestTimeoutMs,
+        runId: "invalid-timeout-" + index
+      }),
+      "invalid request timeout " + label
+    );
+
+    assert.equal(chatCalls, 1, label);
+    assert.equal(result.manifest.request_timeout_ms, 30000, label);
+  }
+});
+
+test("pooled timeout and cleanup metrics identify the second repetition deterministically", async () => {
+  const mock = fakeWorker();
+  const data = dataset();
+  const targetMessage = data.cases[0].query;
+
+  const chatObservation = {
+    signal: null,
+    startedAt: null,
+    abortedAt: null,
+    reasonName: null
+  };
+
+  const deleteObservation = {
+    signal: null,
+    startedAt: null,
+    abortedAt: null,
+    reasonName: null
+  };
+
+  let accountBRestorePutSeen = false;
+  let firstRunRestored = false;
+  let secondRunStarted = false;
+  let secondRunChatAborted = false;
+  let timedDeleteCalls = 0;
+
+  const timedFetch = async (url, request) => {
+    const parsed = new URL(url);
+    const body = request.body ? JSON.parse(request.body) : null;
+
+    if (
+      secondRunChatAborted &&
+      parsed.pathname.startsWith("/v1/memories/") &&
+      request.method === "DELETE" &&
+      timedDeleteCalls === 0
+    ) {
+      timedDeleteCalls += 1;
+
+      return waitForAbort(request, deleteObservation);
+    }
+
+    if (
+      secondRunStarted &&
+      parsed.pathname === "/v1/chat" &&
+      request.method === "POST" &&
+      body.message === targetMessage
+    ) {
+      return waitForAbort(request, chatObservation, () => {
+        secondRunChatAborted = true;
+      });
+    }
+
+    const response = await mock.fetchImpl(url, request);
+    const call = mock.calls[mock.calls.length - 1];
+
+    const accountA = mock.accounts.get("synthetic-account-a");
+    const accountB = mock.accounts.get("synthetic-account-b");
+
+    if (
+      parsed.pathname === "/v1/privacy/memory-consent" &&
+      request.method === "PUT" &&
+      call.account === accountB &&
+      body.enabled === false
+    ) {
+      accountBRestorePutSeen = true;
+    }
+
+    if (
+      parsed.pathname === "/v1/privacy/memory-consent" &&
+      request.method === "GET" &&
+      call.account === accountB &&
+      accountBRestorePutSeen &&
+      accountB.consent === false
+    ) {
+      firstRunRestored = true;
+    }
+
+    if (
+      !secondRunStarted &&
+      firstRunRestored &&
+      parsed.pathname === "/v1/memories" &&
+      request.method === "GET" &&
+      call.account === accountA
+    ) {
+      secondRunStarted = true;
+      firstRunRestored = false;
+      accountBRestorePutSeen = false;
+    }
+
+    return response;
+  };
+
+  const result = await withWatchdog(
+    runWorkerRepetitions(data, {
+      repetitions: 2,
+      env,
+      fetchImpl: timedFetch,
+      vectorizeVerifier: verifier,
+      requestTimeoutMs: 25
+    }),
+    "pooled timeout test"
+  );
+
+  assert.equal(result.runs.length, 2);
+  assert.equal(result.runs[0].manifest.repetition, 1);
+  assert.equal(result.runs[1].manifest.repetition, 2);
+
+  assert.equal(result.runs[0].manifest.safety_gate, "passed");
+  assert.ok(result.runs[0].manifest.chat_latency_samples_ms.length > 0);
+
+  assert.ok(chatObservation.signal);
+  assert.equal(chatObservation.signal.aborted, true);
+  assert.equal(chatObservation.reasonName, "TimeoutError");
+
+  assert.ok(deleteObservation.signal);
+  assert.equal(deleteObservation.signal.aborted, true);
+  assert.equal(deleteObservation.reasonName, "TimeoutError");
+
+  assert.equal(timedDeleteCalls, 1);
+
+  assert.equal(result.runs[1].manifest.request_timeout_ms, 25);
+  assert.equal(result.runs[1].manifest.chat_timeout_samples_ms.length, 1);
+  assert.equal(result.runs[1].manifest.cleanup_status, "cleanup_failed");
+  assert.equal(result.runs[1].manifest.safety_gate, "failed");
+
+  assert.equal(result.pooled.chat_timeout_samples_ms.length, 1);
+  assert.equal(result.pooled.chat_timeout_count, 1);
+  assert.equal(result.pooled.cleanup_failed_runs, 1);
+  assert.equal(result.pooled.request_timeout_ms, 25);
+
+  assert.deepEqual(result.pooled.chat_error_latency_samples_ms, []);
+
+  const expectedSuccessfulLatencyCount = result.runs.reduce(
+    (sum, run) => sum + run.manifest.chat_latency_samples_ms.length,
+    0
+  );
+
+  assert.equal(
+    result.pooled.case_chat_latency_count,
+    expectedSuccessfulLatencyCount
+  );
+
+  assert.ok(result.pooled.case_chat_latency_count > 0);
 });
