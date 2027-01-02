@@ -79,7 +79,7 @@ function validateCase(item) {
 async function request(fetchImpl, url, token, options = {}, expectedErrorCode = null, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
   const response = await fetchImpl(url, {
     ...options,
-    signal: new AbortController().signal,
+    signal: AbortSignal.timeout(requestTimeoutMs),
     redirect: "error",
     headers: {
       Authorization: "Bearer " + token,
